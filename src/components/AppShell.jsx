@@ -92,13 +92,14 @@ export default function AppShell({
           <button
             type="button"
             onClick={() => setDemoPanelOpen(true)}
-            title={t(lang, 'settings')}
-            className="flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 text-left text-xs text-zinc-400 transition-colors hover:bg-white/5 hover:text-zinc-200"
+            title="Live Demo"
+            className="flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 text-left text-xs font-medium text-zinc-300 transition-colors hover:bg-white/5 hover:text-white"
           >
-            <span className="truncate">
-              {activeShift ? `${activeShift.shiftLabel} (${activeShift.cashierName})` : t(lang, 'shiftNotOpen')}
+            <span className="flex items-center gap-2 truncate">
+              <span className="h-2 w-2 rounded-full bg-[#D06512]" aria-hidden="true" />
+              <span>Live Demo</span>
             </span>
-            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 opacity-60" aria-hidden="true" />
+            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
           </button>
         </div>
       </aside>
@@ -158,9 +159,12 @@ export default function AppShell({
                   setMobileMenuOpen(false)
                   setDemoPanelOpen(true)
                 }}
-                className="flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 text-xs text-zinc-400 hover:bg-white/5 hover:text-zinc-200"
+                className="flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 text-xs font-medium text-zinc-300 hover:bg-white/5 hover:text-white"
               >
-                <span>{t(lang, 'settings')}</span>
+                <span className="flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-[#D06512]" aria-hidden="true" />
+                  <span>Live Demo</span>
+                </span>
                 <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>

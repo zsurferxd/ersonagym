@@ -43,10 +43,21 @@ function loadSnapshot() {
   }
 }
 
+const VALID_TABS = ['dashboard', 'visitors', 'members', 'pos', 'shift']
+
+function resolveInitialTab(role) {
+  const defaultTab = role === 'kasir' ? 'visitors' : 'dashboard'
+  if (typeof window === 'undefined') return defaultTab
+  const param = new URLSearchParams(window.location.search).get('tab')
+  if (!param || !VALID_TABS.includes(param)) return defaultTab
+  if (role === 'kasir' && param === 'dashboard') return 'visitors'
+  return param
+}
+
 export default function App() {
   const [data, setData] = useState(() => loadSnapshot())
   const [activeTab, setActiveTab] = useState(() =>
-    data.settings.demoRole === 'kasir' ? 'visitors' : 'dashboard'
+    resolveInitialTab(data.settings.demoRole)
   )
   const [dashboardRange, setDashboardRange] = useState(() => ({
     preset: 'month',
@@ -63,6 +74,43 @@ export default function App() {
   const refresh = useCallback(() => {
     setData(loadSnapshot())
   }, [])
+
+  const navigateToTab = useCallback(
+    (nextTab) => {
+      if (!VALID_TABS.includes(nextTab)) return
+      setActiveTab((prev) => {
+        if (prev === nextTab) return prev
+        if (typeof window !== 'undefined') {
+          const url = new URL(window.location.href)
+          url.searchParams.set('tab', nextTab)
+          window.history.pushState({ tab: nextTab }, '', url)
+        }
+        return nextTab
+      })
+    },
+    []
+  )
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || cardCodeParam) return undefined
+    const url = new URL(window.location.href)
+    if (!url.searchParams.get('tab')) {
+      url.searchParams.set('tab', activeTab)
+      window.history.replaceState({ tab: activeTab }, '', url)
+    }
+
+    const handlePopState = (e) => {
+      const next = e.state?.tab || resolveInitialTab(data.settings.demoRole)
+      if (data.settings.demoRole === 'kasir' && next === 'dashboard') {
+        setActiveTab('visitors')
+      } else if (VALID_TABS.includes(next)) {
+        setActiveTab(next)
+      }
+    }
+
+    window.addEventListener('popstate', handlePopState)
+    return () => window.removeEventListener('popstate', handlePopState)
+  }, [activeTab, cardCodeParam, data.settings.demoRole])
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -116,7 +164,7 @@ export default function App() {
   const handleChangeRole = (role) => {
     settingsRepo.setDemoRole(role)
     if (role === 'kasir' && activeTab === 'dashboard') {
-      setActiveTab('visitors')
+      navigateToTab('visitors')
     }
     refresh()
   }
@@ -129,7 +177,7 @@ export default function App() {
   const handleConfirmReset = () => {
     settingsRepo.resetDemoData()
     setResetDialogOpen(false)
-    setActiveTab('dashboard')
+    navigateToTab('dashboard')
     refresh()
   }
 
@@ -210,7 +258,7 @@ export default function App() {
   return (
     <AppShell
       activeTab={activeTab}
-      onSelectTab={setActiveTab}
+      onSelectTab={navigateToTab}
       demoRole={data.settings.demoRole}
       onChangeRole={handleChangeRole}
       lang={lang}
@@ -235,7 +283,7 @@ export default function App() {
             memberMonthlyPrice: data.settings.memberMonthlyPrice,
           }}
           onUpdatePricing={handleUpdatePricing}
-          onNavigate={setActiveTab}
+          onNavigate={navigateToTab}
         />
       )}
 
