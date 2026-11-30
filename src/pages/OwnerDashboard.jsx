@@ -1,0 +1,554 @@
+import { useEffect, useState } from 'react'
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Footprints,
+  Plus,
+} from 'lucide-react'
+import { formatDate, formatRupiah, getLocalDateKey } from '../utils/formatters'
+import { t } from '../utils/i18n'
+
+const RANGE_PRESETS = [
+  { id: 'month', labelKey: 'monthThis' },
+  { id: 'today', labelKey: 'today' },
+  { id: 'week', labelKey: 'last7Days' },
+  { id: 'custom', labelKey: 'customRange' },
+]
+
+export default function OwnerDashboard({
+  lang = 'id',
+  range,
+  onChangeRange,
+  revenue,
+  series,
+  ledgerEntries,
+  onAddLedgerEntry,
+  visitorCount,
+  activeShift,
+  shiftSummary,
+  pricing,
+  onUpdatePricing,
+  onNavigate,
+}) {
+  const [walkinInput, setWalkinInput] = useState(String(pricing.walkinPrice))
+  const [memberInput, setMemberInput] = useState(String(pricing.memberMonthlyPrice))
+  const [pricingSaved, setPricingSaved] = useState(false)
+
+  // Manual income / expense form
+  const [ledgerType, setLedgerType] = useState('expense')
+  const [ledgerTitle, setLedgerTitle] = useState('')
+  const [ledgerCategory, setLedgerCategory] = useState('Operasional')
+  const [ledgerAmount, setLedgerAmount] = useState('')
+  const [ledgerPayment, setLedgerPayment] = useState('Tunai')
+  const [ledgerNotes, setLedgerNotes] = useState('')
+
+  useEffect(() => {
+    setWalkinInput(String(pricing.walkinPrice))
+    setMemberInput(String(pricing.memberMonthlyPrice))
+  }, [pricing.walkinPrice, pricing.memberMonthlyPrice])
+
+  const handlePricingSubmit = (e) => {
+    e.preventDefault()
+    onUpdatePricing({
+      walkinPrice: Number(walkinInput) || 0,
+      memberMonthlyPrice: Number(memberInput) || 0,
+    })
+    setPricingSaved(true)
+    setTimeout(() => setPricingSaved(false), 2500)
+  }
+
+  const handleLedgerSubmit = (e) => {
+    e.preventDefault()
+    if (!ledgerTitle.trim() || !ledgerAmount) return
+    onAddLedgerEntry({
+      type: ledgerType,
+      title: ledgerTitle,
+      category: ledgerCategory,
+      amount: Number(ledgerAmount) || 0,
+      paymentMethod: ledgerPayment,
+      notes: ledgerNotes,
+    })
+    setLedgerTitle('')
+    setLedgerAmount('')
+    setLedgerNotes('')
+  }
+
+  const maxBarRevenue = Math.max(...series.map((d) => d.total), 1)
+  const totalSeries = series.reduce((sum, d) => sum + d.total, 0)
+
+  const applyPreset = (presetId) => {
+    const now = new Date()
+    const todayKey = getLocalDateKey(now.toISOString())
+
+    if (presetId === 'today') {
+      onChangeRange({ preset: 'today', startDate: todayKey, endDate: todayKey })
+      return
+    }
+    if (presetId === 'week') {
+      const d = new Date(now)
+      d.setDate(d.getDate() - 6)
+      onChangeRange({
+        preset: 'week',
+        startDate: getLocalDateKey(d.toISOString()),
+        endDate: todayKey,
+      })
+      return
+    }
+    if (presetId === 'month') {
+      const firstDay = new Date(now.getFullYear(), now.getMonth(), 1)
+      onChangeRange({
+        preset: 'month',
+        startDate: getLocalDateKey(firstDay.toISOString()),
+        endDate: todayKey,
+      })
+      return
+    }
+    onChangeRange({ ...range, preset: 'custom' })
+  }
+
+  const periodLabel =
+    range.preset === 'month'
+      ? t(lang, 'monthThis')
+      : range.preset === 'today'
+        ? t(lang, 'today')
+        : range.preset === 'week'
+          ? t(lang, 'last7Days')
+          : `${formatDate(range.startDate)} - ${formatDate(range.endDate)}`
+
+  return (
+    <div className="space-y-6">
+      {/* Filter Rentang Waktu */}
+      <div className="flex flex-col gap-3 rounded-xl border border-[#E4E4E7] bg-white p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Rentang waktu">
+          {RANGE_PRESETS.map((p) => {
+            const active = range.preset === p.id
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => applyPreset(p.id)}
+                className={`inline-flex min-h-[44px] items-center rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'border-[#121512] bg-[#121512] text-white'
+                    : 'border-[#E4E4E7] bg-white text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#121512]'
+                }`}
+              >
+                {t(lang, p.labelKey)}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Calendar className="h-4 w-4 text-[#52525B]" aria-hidden="true" />
+          <input
+            type="date"
+            aria-label="Tanggal mulai"
+            value={range.startDate}
+            max={range.endDate}
+            onChange={(e) =>
+              onChangeRange({
+                preset: 'custom',
+                startDate: e.target.value,
+                endDate: range.endDate,
+              })
+            }
+            className="min-h-[44px] rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] px-3 text-xs font-medium text-[#121512] tabular-nums"
+          />
+          <span className="text-xs text-[#52525B]">{t(lang, 'to')}</span>
+          <input
+            type="date"
+            aria-label="Tanggal akhir"
+            value={range.endDate}
+            min={range.startDate}
+            onChange={(e) =>
+              onChangeRange({
+                preset: 'custom',
+                startDate: range.startDate,
+                endDate: e.target.value,
+              })
+            }
+            className="min-h-[44px] rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] px-3 text-xs font-medium text-[#121512] tabular-nums"
+          />
+        </div>
+      </div>
+
+      {/* Ringkasan Omzet Aktual & Pengeluaran */}
+      <section className="grid gap-4 lg:grid-cols-12">
+        <div className="min-w-0 rounded-xl border border-[#E4E4E7] bg-white p-5 lg:col-span-7">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-medium text-[#52525B]">
+                {t(lang, 'revenue')} ({periodLabel})
+              </p>
+              <p className="mt-1 text-2xl font-bold tracking-tight text-[#121512] tabular-nums sm:text-3xl">
+                {formatRupiah(revenue.total)}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-3 text-right">
+              <div>
+                <p className="text-[11px] font-medium text-[#52525B]">Pengeluaran</p>
+                <p className="text-sm font-bold text-red-800 tabular-nums">
+                  -{formatRupiah(revenue.expense)}
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-medium text-[#52525B]">Saldo Bersih</p>
+                <p className="text-sm font-bold text-[#A84805] tabular-nums">
+                  {formatRupiah(revenue.netProfit)}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-5 grid gap-3 border-t border-[#E4E4E7] pt-4 sm:grid-cols-4">
+            <div className="rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] p-3">
+              <p className="text-xs font-medium text-[#52525B]">{t(lang, 'dailyTicket')}</p>
+              <p className="mt-1 text-sm font-bold text-[#121512] tabular-nums">
+                {formatRupiah(revenue.tiketHarian)}
+              </p>
+            </div>
+            <div className="rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] p-3">
+              <p className="text-xs font-medium text-[#52525B]">{t(lang, 'membership')}</p>
+              <p className="mt-1 text-sm font-bold text-[#121512] tabular-nums">
+                {formatRupiah(revenue.membership)}
+              </p>
+            </div>
+            <div className="rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] p-3">
+              <p className="text-xs font-medium text-[#52525B]">{t(lang, 'shop')}</p>
+              <p className="mt-1 text-sm font-bold text-[#121512] tabular-nums">
+                {formatRupiah(revenue.belanja)}
+              </p>
+            </div>
+            <div className="rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] p-3">
+              <p className="text-xs font-medium text-[#52525B]">Pemasukan Manual</p>
+              <p className="mt-1 text-sm font-bold text-[#121512] tabular-nums">
+                {formatRupiah(revenue.manualIncome)}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="min-w-0 flex flex-col justify-between rounded-xl border border-[#E4E4E7] bg-white p-5 lg:col-span-5">
+          <div className="flex items-center justify-between rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] p-4">
+            <div>
+              <div className="flex items-center gap-2 text-xs font-medium text-[#52525B]">
+                <Footprints className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
+                <span>
+                  {t(lang, 'dailyVisitors')} ({periodLabel})
+                </span>
+              </div>
+              <p className="mt-1.5 text-2xl font-bold text-[#121512] tabular-nums">
+                {visitorCount} {t(lang, 'people')}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('visitors')}
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
+            >
+              <span>{t(lang, 'record')}</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E4E7] pt-4">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-xs font-medium text-[#52525B]">
+                <Clock className="h-4 w-4 text-[#121512]" aria-hidden="true" />
+                <span>{t(lang, 'cashierShift')}</span>
+              </div>
+              {activeShift ? (
+                <p className="mt-1 truncate text-sm font-semibold text-[#121512]">
+                  {activeShift.cashierName} | {activeShift.timeRange} | {t(lang, 'drawer')}{' '}
+                  <span className="tabular-nums">
+                    {formatRupiah(shiftSummary?.expectedCash || activeShift.openingCash)}
+                  </span>
+                </p>
+              ) : (
+                <p className="mt-1 text-sm font-semibold text-[#A84805]">
+                  {t(lang, 'noActiveShift')}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('shift')}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3.5 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
+            >
+              <span>{t(lang, 'manageShift')}</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* Grafik Pendapatan + Catat Pengeluaran / Pemasukan Manual */}
+      <section className="grid gap-4 lg:grid-cols-12">
+        <div className="min-w-0 rounded-xl border border-[#E4E4E7] bg-white p-5 lg:col-span-7">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-base font-semibold text-[#121512]">
+              {t(lang, 'revenueChart')} ({periodLabel})
+            </h2>
+            <p className="text-sm font-bold text-[#121512] tabular-nums">
+              {formatRupiah(totalSeries)}
+            </p>
+          </div>
+
+          <div
+            className="mt-6 flex h-52 items-end gap-2 sm:gap-3"
+            role="img"
+            aria-label={`Grafik pendapatan ${periodLabel}`}
+          >
+            {series.map((bar, idx) => {
+              const heightPct = Math.max(6, Math.round((bar.total / maxBarRevenue) * 100))
+              const isLatest = idx === series.length - 1
+              return (
+                <div key={bar.key} className="flex min-w-0 flex-1 flex-col items-center gap-2">
+                  <span className="truncate text-[11px] font-medium text-[#52525B] tabular-nums">
+                    {bar.total > 0 ? `${Math.round(bar.total / 1000)}rb` : '0'}
+                  </span>
+                  <div className="flex h-36 w-full items-end">
+                    <div
+                      title={`${bar.tooltip}: ${formatRupiah(bar.total)}`}
+                      style={{ height: `${heightPct}%` }}
+                      className={`w-full rounded-t-md transition-all ${
+                        isLatest ? 'bg-[#A84805]' : 'bg-[#121512]/80 hover:bg-[#121512]'
+                      }`}
+                    />
+                  </div>
+                  <span
+                    className={`truncate text-center text-[11px] ${
+                      isLatest ? 'font-bold text-[#A84805]' : 'font-medium text-[#52525B]'
+                    }`}
+                  >
+                    {bar.label}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+
+        {/* Form Catat Pengeluaran / Pemasukan Manual */}
+        <div className="min-w-0 rounded-xl border border-[#E4E4E7] bg-white p-5 lg:col-span-5">
+          <h2 className="text-base font-semibold text-[#121512]">
+            Catat Pengeluaran & Pemasukan Manual
+          </h2>
+
+          <form onSubmit={handleLedgerSubmit} className="mt-4 space-y-3">
+            <div className="grid grid-cols-2 gap-2 rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setLedgerType('expense')
+                  setLedgerCategory('Operasional')
+                }}
+                className={`min-h-[44px] rounded-md text-xs font-semibold transition-colors ${
+                  ledgerType === 'expense'
+                    ? 'bg-[#121512] text-white'
+                    : 'text-[#52525B] hover:text-[#121512]'
+                }`}
+              >
+                Pengeluaran
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLedgerType('income')
+                  setLedgerCategory('Lainnya')
+                }}
+                className={`min-h-[44px] rounded-md text-xs font-semibold transition-colors ${
+                  ledgerType === 'income'
+                    ? 'bg-[#A84805] text-white'
+                    : 'text-[#52525B] hover:text-[#121512]'
+                }`}
+              >
+                Pemasukan Manual
+              </button>
+            </div>
+
+            <div>
+              <label htmlFor="ledger-title" className="mb-1 block text-xs font-medium text-[#52525B]">
+                Keterangan
+              </label>
+              <input
+                id="ledger-title"
+                type="text"
+                required
+                value={ledgerTitle}
+                onChange={(e) => setLedgerTitle(e.target.value)}
+                placeholder={
+                  ledgerType === 'expense'
+                    ? 'Mis. Beli air galon, listrik'
+                    : 'Mis. Sewa ruangan, sponsor'
+                }
+                className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512]"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="ledger-amount" className="mb-1 block text-xs font-medium text-[#52525B]">
+                  Nominal (Rp)
+                </label>
+                <input
+                  id="ledger-amount"
+                  type="number"
+                  min={0}
+                  step={1000}
+                  required
+                  value={ledgerAmount}
+                  onChange={(e) => setLedgerAmount(e.target.value)}
+                  placeholder="50000"
+                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm font-semibold text-[#121512] tabular-nums"
+                />
+              </div>
+              <div>
+                <label htmlFor="ledger-payment" className="mb-1 block text-xs font-medium text-[#52525B]">
+                  Metode
+                </label>
+                <select
+                  id="ledger-payment"
+                  value={ledgerPayment}
+                  onChange={(e) => setLedgerPayment(e.target.value)}
+                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512]"
+                >
+                  <option value="Tunai">Tunai</option>
+                  <option value="Transfer">Transfer</option>
+                  <option value="QRIS">QRIS</option>
+                </select>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03]"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>
+                {ledgerType === 'expense' ? 'Simpan Pengeluaran' : 'Simpan Pemasukan'}
+              </span>
+            </button>
+          </form>
+        </div>
+      </section>
+
+      {/* Daftar Catatan Pengeluaran & Pemasukan Manual */}
+      <section className="rounded-xl border border-[#E4E4E7] bg-white p-5">
+        <h2 className="text-base font-semibold text-[#121512]">
+          Catatan Pengeluaran & Pemasukan Manual ({periodLabel})
+        </h2>
+
+        {ledgerEntries.length === 0 ? (
+          <div className="mt-4 rounded-lg border border-dashed border-[#E4E4E7] bg-[#FBFBFA] p-6 text-center text-sm text-[#52525B]">
+            Belum ada catatan pengeluaran atau pemasukan manual pada rentang waktu ini.
+          </div>
+        ) : (
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full min-w-[540px] text-left text-sm">
+              <thead>
+                <tr className="border-b border-[#E4E4E7] text-xs font-semibold text-[#52525B]">
+                  <th className="py-2.5 pr-4">Tanggal</th>
+                  <th className="py-2.5 pr-4">Jenis</th>
+                  <th className="py-2.5 pr-4">Keterangan</th>
+                  <th className="py-2.5 pr-4">Metode</th>
+                  <th className="py-2.5 text-right">Nominal</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E4E4E7]">
+                {ledgerEntries.map((entry) => (
+                  <tr key={entry.id}>
+                    <td className="py-3 pr-4 text-xs text-[#52525B] tabular-nums">
+                      {formatDate(entry.createdAt)}
+                    </td>
+                    <td className="py-3 pr-4">
+                      {entry.type === 'income' ? (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-[#E4E4E7] bg-white px-2 py-0.5 text-xs font-medium text-[#121512]">
+                          <ArrowDownLeft className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
+                          Pemasukan
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50/70 px-2 py-0.5 text-xs font-medium text-red-800">
+                          <ArrowUpRight className="h-3.5 w-3.5 text-[#B91C1C]" aria-hidden="true" />
+                          Pengeluaran
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-3 pr-4 font-medium text-[#121512]">{entry.title}</td>
+                    <td className="py-3 pr-4 text-xs text-[#52525B]">{entry.paymentMethod}</td>
+                    <td
+                      className={`py-3 text-right font-semibold tabular-nums ${
+                        entry.type === 'income' ? 'text-[#121512]' : 'text-red-800'
+                      }`}
+                    >
+                      {entry.type === 'income' ? '+' : '-'}
+                      {formatRupiah(entry.amount)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* Pengaturan Tarif */}
+      <section className="rounded-xl border border-[#E4E4E7] bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-[#121512]">
+            {t(lang, 'pricingSettings')}
+          </h2>
+          {pricingSaved && (
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#15803D]">
+              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+              {t(lang, 'pricingSaved')}
+            </span>
+          )}
+        </div>
+
+        <form onSubmit={handlePricingSubmit} className="mt-4 grid gap-4 sm:grid-cols-3 sm:items-end">
+          <div>
+            <label htmlFor="dash-walkin-price" className="mb-1 block text-xs font-medium text-[#52525B]">
+              {t(lang, 'dailyVisitorPrice')}
+            </label>
+            <input
+              id="dash-walkin-price"
+              type="number"
+              min={0}
+              step={1000}
+              required
+              value={walkinInput}
+              onChange={(e) => setWalkinInput(e.target.value)}
+              className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm font-semibold text-[#121512] tabular-nums"
+            />
+          </div>
+          <div>
+            <label htmlFor="dash-member-price" className="mb-1 block text-xs font-medium text-[#52525B]">
+              {t(lang, 'memberMonthlyPrice')}
+            </label>
+            <input
+              id="dash-member-price"
+              type="number"
+              min={0}
+              step={5000}
+              required
+              value={memberInput}
+              onChange={(e) => setMemberInput(e.target.value)}
+              className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm font-semibold text-[#121512] tabular-nums"
+            />
+          </div>
+          <button
+            type="submit"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#A84805] px-5 text-sm font-semibold text-white hover:bg-[#8C3B03]"
+          >
+            {t(lang, 'savePricing')}
+          </button>
+        </form>
+      </section>
+    </div>
+  )
+}

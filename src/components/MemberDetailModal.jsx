@@ -1,0 +1,164 @@
+import { useEffect, useState } from 'react'
+import { Check, Copy, ExternalLink, ImagePlus, X } from 'lucide-react'
+import { formatDate } from '../utils/formatters'
+import { convertImageToWebP } from '../utils/imageConverter'
+import MemberCard, { getMemberCardUrl } from './MemberCard'
+
+export default function MemberDetailModal({ member, onClose, onUpdatePhoto }) {
+  const [copied, setCopied] = useState(false)
+  const [uploading, setUploading] = useState(false)
+
+  useEffect(() => {
+    if (!member) return undefined
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [member, onClose])
+
+  if (!member) return null
+
+  const cardUrl = getMemberCardUrl(member.memberCode)
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(cardUrl)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      // Fallback
+    }
+  }
+
+  const handlePhotoUpload = async (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setUploading(true)
+    try {
+      const webp = await convertImageToWebP(file, 600, 0.85)
+      onUpdatePhoto(member.id, webp)
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="member-detail-title"
+      onClick={onClose}
+    >
+      <div
+        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-xl"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
+          <div>
+            <h2 id="member-detail-title" className="text-base font-bold text-[#121512]">
+              Detail Member: {member.name}
+            </h2>
+            <p className="font-mono text-xs text-[#52525B]">{member.memberCode}</p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup detail member"
+            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F4F4F5]"
+          >
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        <div className="mt-5 grid gap-6 md:grid-cols-12">
+          {/* Left: 3:4 Member Card + Link + Photo Upload */}
+          <div className="space-y-3 md:col-span-6">
+            <MemberCard member={member} />
+
+            <div className="flex flex-wrap gap-2">
+              <label className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]">
+                <ImagePlus className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
+                <span>{uploading ? 'Memproses...' : 'Foto Member'}</span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoUpload}
+                  className="sr-only"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={handleCopy}
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
+              >
+                {copied ? (
+                  <>
+                    <Check className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
+                    <span>Tersalin</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
+                    <span>Salin Link</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <a
+              href={cardUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#121512] px-4 text-xs font-semibold text-white hover:bg-zinc-800"
+            >
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              <span>Buka Halaman Kartu Member</span>
+            </a>
+          </div>
+
+          {/* Right: Info & Membership History Timeline */}
+          <div className="space-y-4 md:col-span-6">
+            <div className="rounded-xl border border-[#E4E4E7] bg-[#FBFBFA] p-4 text-sm">
+              <dl className="space-y-2">
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[#52525B]">Telepon</dt>
+                  <dd className="font-semibold tabular-nums text-[#121512]">{member.phone}</dd>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <dt className="text-[#52525B]">Catatan</dt>
+                  <dd className="text-right text-[#121512]">{member.notes || '-'}</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div>
+              <h3 className="text-sm font-bold text-[#121512]">Riwayat Masa Aktif</h3>
+              <ul className="mt-2.5 space-y-2">
+                {[...(member.membershipHistory || [])].reverse().map((period, idx) => (
+                  <li
+                    key={idx}
+                    className="rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] p-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[#121512] tabular-nums">
+                        {formatDate(period.startDate)} - {formatDate(period.endDate)}
+                      </span>
+                      <span className="rounded border border-[#E4E4E7] bg-white px-2 py-0.5 font-medium text-[#52525B] tabular-nums">
+                        {period.months || 1} bln
+                      </span>
+                    </div>
+                    {period.note && (
+                      <p className="mt-1 text-[#52525B]">{period.note}</p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
