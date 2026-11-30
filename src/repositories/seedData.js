@@ -45,6 +45,11 @@ export function createSeedPayload() {
         { startDate: daysOffsetIso(-45), endDate: daysOffsetIso(-15), months: 1, note: 'Aktif kembali' },
         { startDate: daysOffsetIso(-12), endDate: daysOffsetIso(18), months: 1, note: 'Perpanjang' },
       ],
+      visitHistory: [
+        { id: 'v-m1-1', visitedAt: daysOffsetIso(-1, 8, 15), method: 'qr' },
+        { id: 'v-m1-2', visitedAt: daysOffsetIso(-3, 7, 45), method: 'qr' },
+        { id: 'v-m1-3', visitedAt: daysOffsetIso(-6, 8, 5), method: 'manual' },
+      ],
       createdAt: daysOffsetIso(-90),
     },
     {
@@ -60,6 +65,10 @@ export function createSeedPayload() {
         { startDate: daysOffsetIso(-100), endDate: daysOffsetIso(-70), months: 1, note: 'Pendaftaran awal' },
         { startDate: daysOffsetIso(-40), endDate: daysOffsetIso(20), months: 2, note: 'Paket 2 bulan' },
       ],
+      visitHistory: [
+        { id: 'v-m2-1', visitedAt: daysOffsetIso(0, 9, 20), method: 'qr' },
+        { id: 'v-m2-2', visitedAt: daysOffsetIso(-2, 17, 10), method: 'qr' },
+      ],
       createdAt: daysOffsetIso(-100),
     },
     {
@@ -73,6 +82,9 @@ export function createSeedPayload() {
       endDate: daysOffsetIso(24),
       membershipHistory: [
         { startDate: daysOffsetIso(-6), endDate: daysOffsetIso(24), months: 1, note: 'Member baru' },
+      ],
+      visitHistory: [
+        { id: 'v-m3-1', visitedAt: daysOffsetIso(-4, 18, 30), method: 'qr' },
       ],
       createdAt: daysOffsetIso(-6),
     },
@@ -88,6 +100,9 @@ export function createSeedPayload() {
       membershipHistory: [
         { startDate: daysOffsetIso(-58), endDate: daysOffsetIso(-28), months: 1, note: 'Pendaftaran awal' },
         { startDate: daysOffsetIso(-28), endDate: daysOffsetIso(2), months: 1, note: 'Perpanjang' },
+      ],
+      visitHistory: [
+        { id: 'v-m4-1', visitedAt: daysOffsetIso(-2, 16, 40), method: 'qr' },
       ],
       createdAt: daysOffsetIso(-58),
     },

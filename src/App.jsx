@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import AppShell from './components/AppShell'
 import MemberCard from './components/MemberCard'
+import MemberCheckInPage from './components/MemberCheckInPage'
 import ReceiptModal from './components/ReceiptModal'
 import ResetConfirmModal from './components/ResetConfirmModal'
 import MembersPage from './pages/MembersPage'
@@ -71,6 +72,11 @@ export default function App() {
     return new URLSearchParams(window.location.search).get('card')
   }, [])
 
+  const checkInCodeParam = useMemo(() => {
+    if (typeof window === 'undefined') return null
+    return new URLSearchParams(window.location.search).get('checkin')
+  }, [])
+
   const refresh = useCallback(() => {
     setData(loadSnapshot())
   }, [])
@@ -92,7 +98,7 @@ export default function App() {
   )
 
   useEffect(() => {
-    if (typeof window === 'undefined' || cardCodeParam) return undefined
+    if (typeof window === 'undefined' || cardCodeParam || checkInCodeParam) return undefined
     const url = new URL(window.location.href)
     if (!url.searchParams.get('tab')) {
       url.searchParams.set('tab', activeTab)
@@ -110,7 +116,7 @@ export default function App() {
 
     window.addEventListener('popstate', handlePopState)
     return () => window.removeEventListener('popstate', handlePopState)
-  }, [activeTab, cardCodeParam, data.settings.demoRole])
+  }, [activeTab, cardCodeParam, checkInCodeParam, data.settings.demoRole])
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -134,6 +140,26 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dashboardRange, data.transactions, data.allVisits, data.ledger])
+
+  const handleRecordMemberVisit = useCallback(
+    (codeOrId, options) => {
+      const res = memberRepo.recordVisit(codeOrId, options)
+      refresh()
+      return res
+    },
+    [refresh]
+  )
+
+  // Public QR Check-in Route (?checkin=ERS-001)
+  if (checkInCodeParam) {
+    return (
+      <MemberCheckInPage
+        lang={data.settings.language}
+        memberCode={checkInCodeParam}
+        onCheckIn={handleRecordMemberVisit}
+      />
+    )
+  }
 
   // Public 3:4 Member Card Route (?card=ERS-001)
   if (cardCodeParam) {
@@ -312,6 +338,7 @@ export default function App() {
           onCreateMember={handleCreateMember}
           onRenewMember={handleRenewMember}
           onUpdateMemberPhoto={handleUpdateMemberPhoto}
+          onRecordVisit={handleRecordMemberVisit}
         />
       )}
 

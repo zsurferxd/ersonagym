@@ -12,18 +12,44 @@ function nextMemberCode(members) {
   return `ERS-${String(maxNum + 1).padStart(3, '0')}`
 }
 
+function extractMemberCode(rawInput) {
+  const raw = String(rawInput || '').trim()
+  if (!raw) return ''
+  try {
+    if (raw.includes('http://') || raw.includes('https://') || raw.startsWith('/?')) {
+      const url = new URL(raw, 'https://ersonagym.local')
+      const fromParam = url.searchParams.get('checkin') || url.searchParams.get('card')
+      if (fromParam) return fromParam.trim()
+    }
+  } catch {
+    // Fallback to raw string matching
+  }
+  return raw
+}
+
+const CHECKIN_COOLDOWN_MS = 60 * 1000
+
 export const memberRepo = {
   getAll() {
     ensureSeeded()
     const members = readStorage(STORAGE_KEYS.MEMBERS, [])
     return members
-      .map((member) => ({
-        ...member,
-        membershipHistory: Array.isArray(member.membershipHistory)
-          ? member.membershipHistory
-          : [{ startDate: member.startDate, endDate: member.endDate, months: 1, note: 'Aktif' }],
-        status: getMemberStatus(member.endDate),
-      }))
+      .map((member) => {
+        const visitHistory = Array.isArray(member.visitHistory)
+          ? [...member.visitHistory].sort(
+              (a, b) => new Date(b.visitedAt) - new Date(a.visitedAt)
+            )
+          : []
+        return {
+          ...member,
+          membershipHistory: Array.isArray(member.membershipHistory)
+            ? member.membershipHistory
+            : [{ startDate: member.startDate, endDate: member.endDate, months: 1, note: 'Aktif' }],
+          visitHistory,
+          lastVisitAt: visitHistory[0]?.visitedAt || null,
+          status: getMemberStatus(member.endDate),
+        }
+      })
       .sort((a, b) => a.memberCode.localeCompare(b.memberCode))
   },
 
@@ -87,6 +113,7 @@ export const memberRepo = {
           note: 'Member baru',
         },
       ],
+      visitHistory: [],
       createdAt: new Date().toISOString(),
     }
 
@@ -184,5 +211,54 @@ export const memberRepo = {
     const next = members.map((m) => (m.id === memberId ? { ...m, photoWebp } : m))
     writeStorage(STORAGE_KEYS.MEMBERS, next)
     return this.getById(memberId)
+  },
+
+  recordVisit(codeOrId, { method = 'qr', force = false } = {}) {
+    ensureSeeded()
+    const extracted = extractMemberCode(codeOrId)
+    const normalized = extracted.toLowerCase()
+    const members = readStorage(STORAGE_KEYS.MEMBERS, [])
+    const idx = members.findIndex(
+      (m) => m.id === extracted || m.memberCode.toLowerCase() === normalized
+    )
+    if (idx === -1) {
+      return { status: 'not_found', member: null, visit: null }
+    }
+
+    const rawMember = members[idx]
+    const currentMember = this.getById(rawMember.id)
+    if (currentMember.status === 'expired' && !force) {
+      return { status: 'expired', member: currentMember, visit: null }
+    }
+
+    const existingVisits = Array.isArray(rawMember.visitHistory)
+      ? [...rawMember.visitHistory].sort(
+          (a, b) => new Date(b.visitedAt) - new Date(a.visitedAt)
+        )
+      : []
+
+    const latest = existingVisits[0]
+    if (latest && Date.now() - new Date(latest.visitedAt).getTime() < CHECKIN_COOLDOWN_MS) {
+      return { status: 'already_checked_in', member: currentMember, visit: latest }
+    }
+
+    const newVisit = {
+      id: generateId(),
+      visitedAt: new Date().toISOString(),
+      method,
+    }
+
+    const nextList = [...members]
+    nextList[idx] = {
+      ...rawMember,
+      visitHistory: [newVisit, ...existingVisits],
+    }
+    writeStorage(STORAGE_KEYS.MEMBERS, nextList)
+
+    return {
+      status: 'checked_in',
+      member: this.getById(rawMember.id),
+      visit: newVisit,
+    }
   },
 }

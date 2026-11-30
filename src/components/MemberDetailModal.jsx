@@ -1,13 +1,20 @@
 import { useEffect, useState } from 'react'
-import { Check, Copy, ExternalLink, ImagePlus, X } from 'lucide-react'
-import { formatDate } from '../utils/formatters'
+import { Check, CheckCircle2, Copy, ExternalLink, ImagePlus, X } from 'lucide-react'
+import { formatDate, formatDateTime } from '../utils/formatters'
 import { t } from '../utils/i18n'
 import { convertImageToWebP } from '../utils/imageConverter'
 import MemberCard, { getMemberCardUrl } from './MemberCard'
 
-export default function MemberDetailModal({ lang = 'id', member, onClose, onUpdatePhoto }) {
+export default function MemberDetailModal({
+  lang = 'id',
+  member,
+  onClose,
+  onUpdatePhoto,
+  onRecordVisit,
+}) {
   const [copied, setCopied] = useState(false)
   const [uploading, setUploading] = useState(false)
+  const [checkInFeedback, setCheckInFeedback] = useState('')
 
   useEffect(() => {
     if (!member) return undefined
@@ -42,6 +49,17 @@ export default function MemberDetailModal({ lang = 'id', member, onClose, onUpda
     } finally {
       setUploading(false)
     }
+  }
+
+  const handleManualCheckIn = () => {
+    if (!onRecordVisit) return
+    const res = onRecordVisit(member.id, { method: 'manual', force: true })
+    if (res?.status === 'already_checked_in') {
+      setCheckInFeedback(t(lang, 'alreadyCheckedInRecently'))
+    } else if (res?.status === 'checked_in') {
+      setCheckInFeedback(t(lang, 'checkInRecorded'))
+    }
+    setTimeout(() => setCheckInFeedback(''), 3000)
   }
 
   return (
@@ -108,18 +126,35 @@ export default function MemberDetailModal({ lang = 'id', member, onClose, onUpda
               </button>
             </div>
 
-            <a
-              href={cardUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#121512] px-4 text-xs font-semibold text-white hover:bg-zinc-800"
-            >
-              <ExternalLink className="h-4 w-4" aria-hidden="true" />
-              <span>{t(lang, 'openCardPage')}</span>
-            </a>
+            <div className="flex flex-col gap-2">
+              {onRecordVisit && (
+                <button
+                  type="button"
+                  onClick={handleManualCheckIn}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#A84805] px-4 text-xs font-semibold text-white hover:bg-[#8C3B03]"
+                >
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  <span>{t(lang, 'recordCheckIn')}</span>
+                </button>
+              )}
+              {checkInFeedback && (
+                <p className="rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-center text-xs font-semibold text-[#15803D]">
+                  {checkInFeedback}
+                </p>
+              )}
+              <a
+                href={cardUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#121512] px-4 text-xs font-semibold text-white hover:bg-zinc-800"
+              >
+                <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                <span>{t(lang, 'openCardPage')}</span>
+              </a>
+            </div>
           </div>
 
-          {/* Right: Info & Membership History Timeline */}
+          {/* Right: Info, Visit History & Membership History */}
           <div className="space-y-4 md:col-span-6">
             <div className="rounded-xl border border-[#E4E4E7] bg-[#FBFBFA] p-4 text-sm">
               <dl className="space-y-2">
@@ -132,6 +167,36 @@ export default function MemberDetailModal({ lang = 'id', member, onClose, onUpda
                   <dd className="text-right text-[#121512]">{member.notes || '-'}</dd>
                 </div>
               </dl>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-bold text-[#121512]">{t(lang, 'visitHistoryMember')}</h3>
+                <span className="rounded border border-[#E4E4E7] bg-[#FBFBFA] px-2 py-0.5 text-xs font-semibold text-[#52525B] tabular-nums">
+                  {member.visitHistory?.length || 0}x
+                </span>
+              </div>
+              {member.visitHistory?.length > 0 ? (
+                <ul className="mt-2.5 max-h-48 space-y-1.5 overflow-y-auto">
+                  {member.visitHistory.map((visit) => (
+                    <li
+                      key={visit.id}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] px-3 py-2 text-xs"
+                    >
+                      <span className="font-medium text-[#121512] tabular-nums">
+                        {formatDateTime(visit.visitedAt)}
+                      </span>
+                      <span className="rounded border border-[#E4E4E7] bg-white px-2 py-0.5 font-mono text-[10px] uppercase text-[#52525B]">
+                        {visit.method === 'manual' ? 'Manual' : 'QR'}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-2 rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] p-3 text-xs text-[#52525B]">
+                  {t(lang, 'noVisitsYet')}
+                </p>
+              )}
             </div>
 
             <div>

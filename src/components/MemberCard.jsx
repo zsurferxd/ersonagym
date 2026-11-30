@@ -6,9 +6,14 @@ export function getMemberCardUrl(memberCode) {
   return `${window.location.origin}/?card=${encodeURIComponent(memberCode)}`
 }
 
+export function getMemberCheckInUrl(memberCode) {
+  if (typeof window === 'undefined') return `/?checkin=${memberCode}`
+  return `${window.location.origin}/?checkin=${encodeURIComponent(memberCode)}`
+}
+
 export default function MemberCard({ member }) {
   const left = daysRemaining(member.endDate)
-  const cardUrl = getMemberCardUrl(member.memberCode)
+  const checkInUrl = getMemberCheckInUrl(member.memberCode)
   const initials = String(member.name || 'M')
     .split(' ')
     .slice(0, 2)
@@ -78,10 +83,10 @@ export default function MemberCard({ member }) {
       {/* Scannable QR Code */}
       <div className="flex flex-col items-center border-t border-[#E4E4E7] bg-[#FBFBFA] px-4 py-3">
         <div className="rounded-lg border border-[#E4E4E7] bg-white p-2">
-          <QRCodeSVG value={cardUrl} size={84} level="M" />
+          <QRCodeSVG value={checkInUrl} size={84} level="M" />
         </div>
         <p className="mt-1.5 font-mono text-[10px] text-[#52525B]">
-          Tunjukkan kartu ini saat masuk
+          Scan QR untuk catat kunjungan
         </p>
       </div>
     </div>

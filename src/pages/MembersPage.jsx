@@ -13,11 +13,13 @@ import {
   X,
 } from 'lucide-react'
 import MemberDetailModal from '../components/MemberDetailModal'
+import QrCheckInModal from '../components/QrCheckInModal'
 import QrisProofUpload from '../components/QrisProofUpload'
 import {
   buildWhatsAppUrl,
   daysRemaining,
   formatDate,
+  formatDateTime,
   formatRupiah,
 } from '../utils/formatters'
 import { t } from '../utils/i18n'
@@ -54,6 +56,7 @@ export default function MembersPage({
   onCreateMember,
   onRenewMember,
   onUpdateMemberPhoto,
+  onRecordVisit,
 }) {
   // Default filter: Member Aktif
   const [filter, setFilter] = useState('aktif')
@@ -61,6 +64,7 @@ export default function MembersPage({
   const [sortBy, setSortBy] = useState('memberCode')
   const [sortDir, setSortDir] = useState('asc')
   const [showAddForm, setShowAddForm] = useState(false)
+  const [showQrModal, setShowQrModal] = useState(false)
   const [detailMemberId, setDetailMemberId] = useState(null)
 
   // New member state
@@ -132,6 +136,11 @@ export default function MembersPage({
       }
       if (sortBy === 'status') {
         return a.status.localeCompare(b.status) * dir
+      }
+      if (sortBy === 'lastVisit') {
+        const aTime = a.lastVisitAt ? new Date(a.lastVisitAt).getTime() : 0
+        const bTime = b.lastVisitAt ? new Date(b.lastVisitAt).getTime() : 0
+        return (aTime - bTime) * dir
       }
       return a.memberCode.localeCompare(b.memberCode) * dir
     })
@@ -331,14 +340,24 @@ export default function MembersPage({
             />
           </div>
 
-          <button
-            type="button"
-            onClick={() => setShowAddForm((prev) => !prev)}
-            className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03]"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>{t(lang, 'addMember')}</span>
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setShowQrModal(true)}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#121512] hover:bg-[#F4F4F5] sm:flex-none"
+            >
+              <QrCode className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
+              <span>{t(lang, 'scanQrCheckIn')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAddForm((prev) => !prev)}
+              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03] sm:flex-none"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>{t(lang, 'addMember')}</span>
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -591,6 +610,14 @@ export default function MembersPage({
                     </span>
                     {renderDaysLeft(member.endDate)}
                   </div>
+                  <div className="flex items-center justify-between rounded bg-[#FBFBFA] px-2.5 py-1.5 text-xs text-[#52525B]">
+                    <span>{t(lang, 'lastVisit')}</span>
+                    <span className="font-medium text-[#121512] tabular-nums">
+                      {member.lastVisitAt
+                        ? `${formatDateTime(member.lastVisitAt)} (${member.visitHistory?.length || 0}x)`
+                        : t(lang, 'noVisitsYet')}
+                    </span>
+                  </div>
                   <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"
@@ -662,6 +689,16 @@ export default function MembersPage({
                     <th className="px-4 py-3">
                       <button
                         type="button"
+                        onClick={() => toggleSort('lastVisit')}
+                        className="inline-flex min-h-[44px] items-center gap-1 font-semibold hover:text-[#121512]"
+                      >
+                        <span>{t(lang, 'lastVisit')}</span>
+                        {renderSortIcon('lastVisit')}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3">
+                      <button
+                        type="button"
                         onClick={() => toggleSort('status')}
                         className="inline-flex min-h-[44px] items-center gap-1 font-semibold hover:text-[#121512]"
                       >
@@ -693,6 +730,18 @@ export default function MembersPage({
                         {formatDate(member.startDate)} - {formatDate(member.endDate)}
                       </td>
                       <td className="px-4 py-3.5">{renderDaysLeft(member.endDate)}</td>
+                      <td className="px-4 py-3.5 text-xs text-[#52525B] tabular-nums">
+                        {member.lastVisitAt ? (
+                          <div>
+                            <p className="font-medium text-[#121512]">{formatDateTime(member.lastVisitAt)}</p>
+                            <p className="text-[11px] text-[#52525B]">
+                              {member.visitHistory?.length || 0}x {t(lang, 'visitsCountLabel')}
+                            </p>
+                          </div>
+                        ) : (
+                          <span>-</span>
+                        )}
+                      </td>
                       <td className="px-4 py-3.5">{renderStatusBadge(member.status)}</td>
                       <td className="px-5 py-3.5" onClick={(e) => e.stopPropagation()}>
                         <div className="flex justify-end gap-2">
@@ -742,7 +791,17 @@ export default function MembersPage({
         member={detailMember}
         onClose={() => setDetailMemberId(null)}
         onUpdatePhoto={onUpdateMemberPhoto}
+        onRecordVisit={onRecordVisit}
       />
+
+      {/* Modal Scan QR / Check-in Member */}
+      {showQrModal && (
+        <QrCheckInModal
+          lang={lang}
+          onClose={() => setShowQrModal(false)}
+          onRecordVisit={onRecordVisit}
+        />
+      )}
 
       {/* Modal Perpanjang Member */}
       {renewTarget && (
