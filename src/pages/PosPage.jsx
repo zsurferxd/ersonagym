@@ -138,7 +138,7 @@ export default function PosPage({
                   id="menu-price"
                   type="number"
                   min={0}
-                  step={500}
+                  step={1}
                   required
                   value={newMenuPrice}
                   onChange={(e) => setNewMenuPrice(e.target.value)}

@@ -185,7 +185,7 @@ export default function ShiftPage({
                 id="open-cash-amount"
                 type="number"
                 min={0}
-                step={1000}
+                step={1}
                 required
                 value={openingCash}
                 onChange={(e) => setOpeningCash(e.target.value)}
@@ -424,7 +424,7 @@ export default function ShiftPage({
                     id="actual-cash"
                     type="number"
                     min={0}
-                    step={500}
+                    step={1}
                     required
                     value={actualCash}
                     onChange={(e) => setActualCash(e.target.value)}

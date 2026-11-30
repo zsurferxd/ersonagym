@@ -63,7 +63,7 @@ export default function OwnerDashboard({
   const [ledgerTitle, setLedgerTitle] = useState('')
   const [ledgerCategory, setLedgerCategory] = useState('Operasional')
   const [ledgerAmount, setLedgerAmount] = useState('')
-  const [ledgerPayment, setLedgerPayment] = useState('Tunai')
+  const [ledgerDate, setLedgerDate] = useState(() => getLocalDateKey(new Date().toISOString()))
   const [ledgerNotes, setLedgerNotes] = useState('')
 
   useEffect(() => {
@@ -89,7 +89,7 @@ export default function OwnerDashboard({
       title: ledgerTitle,
       category: ledgerCategory,
       amount: Number(ledgerAmount) || 0,
-      paymentMethod: ledgerPayment,
+      date: ledgerDate,
       notes: ledgerNotes,
     })
     setLedgerTitle('')
@@ -418,28 +418,26 @@ export default function OwnerDashboard({
                   id="ledger-amount"
                   type="number"
                   min={0}
-                  step={1000}
+                  step={1}
                   required
                   value={ledgerAmount}
                   onChange={(e) => setLedgerAmount(e.target.value)}
-                  placeholder="50000"
+                  placeholder="12500"
                   className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm font-semibold text-[#121512] tabular-nums"
                 />
               </div>
               <div>
-                <label htmlFor="ledger-payment" className="mb-1 block text-xs font-medium text-[#52525B]">
-                  Metode
+                <label htmlFor="ledger-date" className="mb-1 block text-xs font-medium text-[#52525B]">
+                  Tanggal
                 </label>
-                <select
-                  id="ledger-payment"
-                  value={ledgerPayment}
-                  onChange={(e) => setLedgerPayment(e.target.value)}
-                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512]"
-                >
-                  <option value="Tunai">Tunai</option>
-                  <option value="Transfer">Transfer</option>
-                  <option value="QRIS">QRIS</option>
-                </select>
+                <input
+                  id="ledger-date"
+                  type="date"
+                  required
+                  value={ledgerDate}
+                  onChange={(e) => setLedgerDate(e.target.value)}
+                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-medium text-[#121512] tabular-nums"
+                />
               </div>
             </div>
 
@@ -546,7 +544,7 @@ export default function OwnerDashboard({
                 <div key={entry.id} className="space-y-1.5 p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs text-[#52525B] tabular-nums">
-                      {formatDate(entry.createdAt)} | {entry.paymentMethod}
+                      {formatDate(entry.createdAt)}
                     </span>
                     {entry.type === 'income' ? (
                       <span className="inline-flex items-center gap-1 rounded-md border border-[#E4E4E7] bg-white px-2 py-0.5 text-[11px] font-medium text-[#121512]">
@@ -582,7 +580,6 @@ export default function OwnerDashboard({
                     <th className="py-2.5 pr-4">Tanggal</th>
                     <th className="py-2.5 pr-4">Jenis</th>
                     <th className="py-2.5 pr-4">Keterangan</th>
-                    <th className="py-2.5 pr-4">Metode</th>
                     <th className="py-2.5 text-right">Nominal</th>
                   </tr>
                 </thead>
@@ -606,7 +603,6 @@ export default function OwnerDashboard({
                         )}
                       </td>
                       <td className="py-3 pr-4 font-medium text-[#121512]">{entry.title}</td>
-                      <td className="py-3 pr-4 text-xs text-[#52525B]">{entry.paymentMethod}</td>
                       <td
                         className={`py-3 text-right font-semibold tabular-nums ${
                           entry.type === 'income' ? 'text-[#121512]' : 'text-red-800'
@@ -647,7 +643,7 @@ export default function OwnerDashboard({
               id="dash-walkin-price"
               type="number"
               min={0}
-              step={1000}
+              step={1}
               required
               value={walkinInput}
               onChange={(e) => setWalkinInput(e.target.value)}
@@ -662,7 +658,7 @@ export default function OwnerDashboard({
               id="dash-member-price"
               type="number"
               min={0}
-              step={5000}
+              step={1}
               required
               value={memberInput}
               onChange={(e) => setMemberInput(e.target.value)}

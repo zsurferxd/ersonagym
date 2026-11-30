@@ -28,17 +28,32 @@ export const ledgerRepo = {
     return { manualIncome, expense, entries }
   },
 
-  addEntry({ type, title, category, amount, paymentMethod = 'Tunai', notes = '' }) {
+  addEntry({ type, title, category, amount, date, notes = '' }) {
     ensureSeeded()
+    let createdAt = new Date().toISOString()
+    if (date) {
+      const now = new Date()
+      const [y, m, d] = String(date).split('-').map(Number)
+      if (y && m && d) {
+        createdAt = new Date(
+          y,
+          m - 1,
+          d,
+          now.getHours(),
+          now.getMinutes(),
+          now.getSeconds()
+        ).toISOString()
+      }
+    }
+
     const entry = {
       id: generateId(),
       type: type === 'expense' ? 'expense' : 'income',
       title: title.trim(),
       category: category.trim() || (type === 'expense' ? 'Operasional' : 'Lainnya'),
       amount: Math.max(0, Number(amount) || 0),
-      paymentMethod,
       notes: notes.trim(),
-      createdAt: new Date().toISOString(),
+      createdAt,
     }
     const existing = readStorage(STORAGE_KEYS.LEDGER, [])
     writeStorage(STORAGE_KEYS.LEDGER, [entry, ...existing])
