@@ -71,7 +71,7 @@ export default function MemberDetailModal({
       onClick={onClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-xl"
+        className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-xl sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">

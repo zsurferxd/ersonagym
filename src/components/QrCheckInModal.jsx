@@ -117,8 +117,11 @@ export default function QrCheckInModal({
 
   const matchingMembers = useMemo(() => {
     const q = inputCode.trim().toLowerCase()
-    if (!q || q.includes('http://') || q.includes('https://') || q.startsWith('/?')) {
+    if (q.includes('http://') || q.includes('https://') || q.startsWith('/?')) {
       return []
+    }
+    if (!q) {
+      return members.slice(0, 12)
     }
     return members
       .filter(
@@ -127,7 +130,7 @@ export default function QrCheckInModal({
           m.memberCode.toLowerCase().includes(q) ||
           (m.phone || '').toLowerCase().includes(q)
       )
-      .slice(0, 6)
+      .slice(0, 12)
   }, [inputCode, members])
 
   const handleSelectMember = (member) => {
@@ -165,7 +168,7 @@ export default function QrCheckInModal({
       onClick={handleClose}
     >
       <div
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-xl"
+        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-xl sm:p-6"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
@@ -218,7 +221,7 @@ export default function QrCheckInModal({
           </div>
 
           {matchingMembers.length > 0 && (
-            <ul className="divide-y divide-[#E4E4E7] overflow-hidden rounded-lg border border-[#E4E4E7] bg-[#FBFBFA]">
+            <ul className="max-h-64 divide-y divide-[#E4E4E7] overflow-y-auto rounded-lg border border-[#E4E4E7] bg-[#FBFBFA]">
               {matchingMembers.map((m) => (
                 <li key={m.id}>
                   <button

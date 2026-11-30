@@ -193,19 +193,6 @@ export default function AppShell({
             </div>
 
             <div className="flex items-center gap-2.5">
-              {activeShift ? (
-                <div className="hidden items-center gap-2 rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] px-3 py-1.5 text-xs text-[#52525B] sm:flex">
-                  <span className="h-2 w-2 rounded-full bg-[#15803D]" aria-hidden="true" />
-                  <span className="font-medium text-[#121512]">{activeShift.shiftLabel}</span>
-                  <span className="tabular-nums">({activeShift.timeRange})</span>
-                </div>
-              ) : (
-                <div className="hidden items-center gap-2 rounded-lg border border-[#F3D9C4] bg-[#FFF7ED] px-3 py-1.5 text-xs font-medium text-[#A84805] sm:flex">
-                  <span className="h-2 w-2 rounded-full bg-[#D06512]" aria-hidden="true" />
-                  <span>{t(lang, 'shiftNotOpen')}</span>
-                </div>
-              )}
-
               {/* Language Switcher EN / ID */}
               <div
                 className="inline-flex items-center rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] p-0.5"
@@ -241,8 +228,8 @@ export default function AppShell({
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 p-4 pb-24 sm:p-6 lg:pb-6">
-          <div className="mx-auto max-w-6xl">{children}</div>
+        <main className="min-w-0 flex-1 p-4 pb-24 sm:p-6 lg:px-8 lg:pb-6">
+          <div className="mx-auto w-full max-w-[1600px]">{children}</div>
         </main>
 
         {/* Mobile Bottom Navigation */}

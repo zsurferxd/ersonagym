@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { AlertCircle, CheckCircle2, Clock, Lock, PlayCircle, X } from 'lucide-react'
-import { SHIFT_SCHEDULES } from '../repositories/seedData'
 import { formatDateTime, formatRupiah, formatTime } from '../utils/formatters'
 import { t, translateCategory } from '../utils/i18n'
 
@@ -14,9 +13,9 @@ export default function ShiftPage({
   onCloseShift,
 }) {
   const [cashierName, setCashierName] = useState('Rina Kusuma')
-  const [selectedSchedule, setSelectedSchedule] = useState(SHIFT_SCHEDULES[0].id)
   const [customTimeRange, setCustomTimeRange] = useState('08:00 - 17:00')
   const [openingCash, setOpeningCash] = useState('500000')
+  const [openNotes, setOpenNotes] = useState('')
   const [actualCash, setActualCash] = useState(
     shiftSummary ? String(shiftSummary.expectedCash) : ''
   )
@@ -28,26 +27,21 @@ export default function ShiftPage({
   const parsedActual = Number(actualCash) || 0
   const liveVariance = parsedActual - expectedCash
 
-  const handleScheduleChange = (id) => {
-    setSelectedSchedule(id)
-    const found = SHIFT_SCHEDULES.find((s) => s.id === id)
-    if (found) setCustomTimeRange(found.timeRange)
-  }
-
   const handleOpenSubmit = (e) => {
     e.preventDefault()
     try {
-      const found = SHIFT_SCHEDULES.find((s) => s.id === selectedSchedule)
       const opened = onOpenShift({
         cashierName,
-        shiftLabel: found?.label || 'Shift',
-        timeRange: customTimeRange.trim() || found?.timeRange || '08:00 - 17:00',
+        shiftLabel: 'Shift Manual',
+        timeRange: customTimeRange.trim() || '08:00 - 17:00',
         openingCash: Number(openingCash) || 0,
+        notes: openNotes,
       })
       setActualCash(String(opened.openingCash))
+      setOpenNotes('')
       setFeedback({
         type: 'success',
-        text: `${opened.shiftLabel} (${opened.timeRange}) atas nama ${opened.cashierName} dibuka.`,
+        text: `Shift (${opened.timeRange}) atas nama ${opened.cashierName} dicatat.`,
       })
     } catch (err) {
       setFeedback({ type: 'error', text: err.message })
@@ -125,13 +119,13 @@ export default function ShiftPage({
         <section className="max-w-xl rounded-xl border border-[#E4E4E7] bg-white p-6">
           <div className="flex items-center gap-2.5">
             <PlayCircle className="h-5 w-5 text-[#A84805]" aria-hidden="true" />
-            <h2 className="text-base font-semibold text-[#121512]">Buka Shift Kasir</h2>
+            <h2 className="text-base font-semibold text-[#121512]">Catat Shift Karyawan</h2>
           </div>
 
           <form onSubmit={handleOpenSubmit} className="mt-5 space-y-4">
             <div>
               <label htmlFor="open-cashier-name" className="mb-1 block text-xs font-medium text-[#52525B]">
-                Nama Kasir
+                Nama Karyawan
               </label>
               <input
                 id="open-cashier-name"
@@ -145,25 +139,8 @@ export default function ShiftPage({
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor="open-shift-schedule" className="mb-1 block text-xs font-medium text-[#52525B]">
-                  Jadwal Shift
-                </label>
-                <select
-                  id="open-shift-schedule"
-                  value={selectedSchedule}
-                  onChange={(e) => handleScheduleChange(e.target.value)}
-                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512]"
-                >
-                  {SHIFT_SCHEDULES.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label} ({s.timeRange})
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
                 <label htmlFor="open-time-range" className="mb-1 block text-xs font-medium text-[#52525B]">
-                  Rentang Waktu
+                  Jam Shift
                 </label>
                 <input
                   id="open-time-range"
@@ -175,21 +152,34 @@ export default function ShiftPage({
                   className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512] tabular-nums"
                 />
               </div>
+              <div>
+                <label htmlFor="open-cash-amount" className="mb-1 block text-xs font-medium text-[#52525B]">
+                  Cash Awal Laci (Rp)
+                </label>
+                <input
+                  id="open-cash-amount"
+                  type="number"
+                  min={0}
+                  step={1}
+                  required
+                  value={openingCash}
+                  onChange={(e) => setOpeningCash(e.target.value)}
+                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512] tabular-nums"
+                />
+              </div>
             </div>
 
             <div>
-              <label htmlFor="open-cash-amount" className="mb-1 block text-xs font-medium text-[#52525B]">
-                Modal Awal Laci (Rp)
+              <label htmlFor="open-shift-notes" className="mb-1 block text-xs font-medium text-[#52525B]">
+                Catatan (opsional)
               </label>
               <input
-                id="open-cash-amount"
-                type="number"
-                min={0}
-                step={1}
-                required
-                value={openingCash}
-                onChange={(e) => setOpeningCash(e.target.value)}
-                className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512] tabular-nums"
+                id="open-shift-notes"
+                type="text"
+                value={openNotes}
+                onChange={(e) => setOpenNotes(e.target.value)}
+                placeholder="Mis. Tugas jaga frontdesk"
+                className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512]"
               />
             </div>
 
@@ -198,7 +188,7 @@ export default function ShiftPage({
               className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03]"
             >
               <PlayCircle className="h-4 w-4" aria-hidden="true" />
-              Buka Shift
+              Catat &amp; Buka Shift
             </button>
           </form>
         </section>
@@ -223,7 +213,9 @@ export default function ShiftPage({
                 {t(lang, 'activeShiftBadge')}
               </span>
             </div>
-            <p className="mt-2 text-xs text-[#52525B]">{t(lang, 'autoShiftNote')}</p>
+            {activeShift.notes && (
+              <p className="mt-2 text-xs text-[#52525B]">Catatan: {activeShift.notes}</p>
+            )}
 
             {/* Detail Rincian 3 Kategori: Tiket Harian, Membership, Belanja */}
             <div className="mt-5 grid gap-4 md:grid-cols-3">

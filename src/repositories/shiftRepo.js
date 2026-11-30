@@ -89,7 +89,7 @@ export const shiftRepo = {
     }
   },
 
-  openShift({ cashierName, shiftLabel, timeRange, openingCash }) {
+  openShift({ cashierName, shiftLabel, timeRange, openingCash, notes = '' }) {
     ensureSeeded()
     const current = this.getActiveShift()
     if (current) {
@@ -98,9 +98,9 @@ export const shiftRepo = {
 
     const newShift = {
       id: generateId(),
-      cashierName: cashierName.trim() || 'Kasir',
-      shiftLabel: shiftLabel || 'Shift Pagi',
-      timeRange: timeRange || '08:00 - 17:00',
+      cashierName: cashierName.trim() || 'Karyawan',
+      shiftLabel: shiftLabel?.trim() || 'Shift Manual',
+      timeRange: timeRange?.trim() || '08:00 - 17:00',
       openedAt: new Date().toISOString(),
       closedAt: null,
       openingCash: Math.max(0, Number(openingCash) || 0),
@@ -110,7 +110,7 @@ export const shiftRepo = {
       expectedCash: Math.max(0, Number(openingCash) || 0),
       actualCash: null,
       variance: null,
-      notes: '',
+      notes: notes.trim(),
       status: 'open',
     }
 
@@ -151,92 +151,8 @@ export const shiftRepo = {
    * Auto-closes Shift Pagi at 17:00 and transitions to Shift Malam (17:00 - 23:00),
    * and auto-closes Shift Malam at 23:00.
    */
-  syncAutoShifts(now = new Date()) {
+  syncAutoShifts() {
     ensureSeeded()
-    const active = this.getActiveShift()
-    if (!active) return null
-
-    const openedDate = new Date(active.openedAt)
-    const isSameDay =
-      openedDate.getFullYear() === now.getFullYear() &&
-      openedDate.getMonth() === now.getMonth() &&
-      openedDate.getDate() === now.getDate()
-    const currentHour = now.getHours()
-
-    const closeShiftAt = (shiftObj, closeHour, noteText) => {
-      const summary = this.getShiftSummary(shiftObj.id)
-      const closeDate = new Date(shiftObj.openedAt)
-      closeDate.setHours(closeHour, 0, 0, 0)
-      const closed = {
-        ...shiftObj,
-        closedAt: closeDate.toISOString(),
-        cashTotal: summary.cashTotal,
-        qrisTotal: summary.qrisTotal,
-        transferTotal: summary.transferTotal,
-        expectedCash: summary.expectedCash,
-        actualCash: summary.expectedCash,
-        variance: 0,
-        notes: noteText,
-        status: 'closed',
-      }
-      const all = readStorage(STORAGE_KEYS.SHIFTS, [])
-      writeStorage(
-        STORAGE_KEYS.SHIFTS,
-        all.map((s) => (s.id === shiftObj.id ? closed : s))
-      )
-      return closed
-    }
-
-    // Past-day unclosed shift: close cleanly
-    if (!isSameDay) {
-      const isNight = active.shiftLabel?.toLowerCase().includes('malam')
-      closeShiftAt(
-        active,
-        isNight ? 23 : 17,
-        isNight ? 'Tutup otomatis sistem pada 23:00' : 'Tutup otomatis sistem pada 17:00'
-      )
-      return this.getActiveShift()
-    }
-
-    const isMorning = active.shiftLabel?.toLowerCase().includes('pagi')
-    const isNight = active.shiftLabel?.toLowerCase().includes('malam')
-
-    // At 17:00+, close Shift Pagi and open Shift Malam (17:00 - 23:00)
-    if (isMorning && currentHour >= 17) {
-      closeShiftAt(active, 17, 'Tutup otomatis sistem pada 17:00')
-      if (currentHour < 23) {
-        const nightStart = new Date(now)
-        nightStart.setHours(17, 0, 0, 0)
-        const nightShift = {
-          id: generateId(),
-          cashierName: active.cashierName,
-          shiftLabel: 'Shift Malam',
-          timeRange: '17:00 - 23:00',
-          openedAt: nightStart.toISOString(),
-          closedAt: null,
-          openingCash: active.openingCash,
-          cashTotal: 0,
-          qrisTotal: 0,
-          transferTotal: 0,
-          expectedCash: active.openingCash,
-          actualCash: null,
-          variance: null,
-          notes: '',
-          status: 'open',
-        }
-        const shifts = readStorage(STORAGE_KEYS.SHIFTS, [])
-        writeStorage(STORAGE_KEYS.SHIFTS, [nightShift, ...shifts])
-        return nightShift
-      }
-      return null
-    }
-
-    // At 23:00+, close Shift Malam
-    if (isNight && currentHour >= 23) {
-      closeShiftAt(active, 23, 'Tutup otomatis sistem pada 23:00')
-      return null
-    }
-
-    return active
+    return this.getActiveShift()
   },
 }
