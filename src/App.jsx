@@ -121,10 +121,15 @@ export default function App() {
 
   const dashboardMetrics = useMemo(() => {
     const { startDate, endDate } = dashboardRange
+    const transactionsInRange = data.transactions.filter((tx) => {
+      const key = getLocalDateKey(tx.createdAt)
+      return key >= startDate && key <= endDate
+    })
     return {
       revenue: posRepo.getRevenueSummary(startDate, endDate),
       series: posRepo.getRevenueSeries(startDate, endDate),
       ledgerEntries: ledgerRepo.getInRange(startDate, endDate),
+      transactionsInRange,
       visitorCount: visitRepo.getVisitorCountInRange(startDate, endDate),
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -274,6 +279,7 @@ export default function App() {
           revenue={dashboardMetrics.revenue}
           series={dashboardMetrics.series}
           ledgerEntries={dashboardMetrics.ledgerEntries}
+          transactionsInRange={dashboardMetrics.transactionsInRange}
           onAddLedgerEntry={handleAddLedgerEntry}
           visitorCount={dashboardMetrics.visitorCount}
           activeShift={data.activeShift}

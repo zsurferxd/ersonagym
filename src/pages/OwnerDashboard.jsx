@@ -1,14 +1,16 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowDownLeft,
   ArrowUpRight,
   Calendar,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Footprints,
   Plus,
 } from 'lucide-react'
-import { formatDate, formatRupiah, getLocalDateKey } from '../utils/formatters'
+import { formatDate, formatRupiah, formatTime, getLocalDateKey } from '../utils/formatters'
 import { t } from '../utils/i18n'
 
 const RANGE_PRESETS = [
@@ -25,6 +27,7 @@ export default function OwnerDashboard({
   revenue,
   series,
   ledgerEntries,
+  transactionsInRange = [],
   onAddLedgerEntry,
   visitorCount,
   activeShift,
@@ -36,6 +39,24 @@ export default function OwnerDashboard({
   const [walkinInput, setWalkinInput] = useState(String(pricing.walkinPrice))
   const [memberInput, setMemberInput] = useState(String(pricing.memberMonthlyPrice))
   const [pricingSaved, setPricingSaved] = useState(false)
+  const [expandedGroups, setExpandedGroups] = useState({})
+
+  const toggleGroup = (key) => {
+    setExpandedGroups((prev) => ({ ...prev, [key]: !prev[key] }))
+  }
+
+  const categoryGroups = useMemo(() => {
+    const defs = [
+      { id: 'Tiket Harian', label: t(lang, 'dailyTicket') },
+      { id: 'Membership', label: t(lang, 'membership') },
+      { id: 'Belanja', label: t(lang, 'shop') },
+    ]
+    return defs.map((def) => {
+      const items = transactionsInRange.filter((tx) => tx.category === def.id)
+      const total = items.reduce((sum, tx) => sum + tx.totalAmount, 0)
+      return { ...def, items, total }
+    })
+  }, [transactionsInRange, lang])
 
   // Manual income / expense form
   const [ledgerType, setLedgerType] = useState('expense')
@@ -333,11 +354,9 @@ export default function OwnerDashboard({
           </div>
         </div>
 
-        {/* Form Catat Pengeluaran / Pemasukan Manual */}
+        {/* Form Pencatatan */}
         <div className="min-w-0 rounded-xl border border-[#E4E4E7] bg-white p-5 lg:col-span-5">
-          <h2 className="text-base font-semibold text-[#121512]">
-            Catat Pengeluaran & Pemasukan Manual
-          </h2>
+          <h2 className="text-base font-semibold text-[#121512]">Pencatatan</h2>
 
           <form onSubmit={handleLedgerSubmit} className="mt-4 space-y-3">
             <div className="grid grid-cols-2 gap-2 rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] p-1">
@@ -437,17 +456,90 @@ export default function OwnerDashboard({
         </div>
       </section>
 
-      {/* Daftar Catatan Pengeluaran & Pemasukan Manual */}
+      {/* Pengeluaran dan Pemasukan */}
       <section className="rounded-xl border border-[#E4E4E7] bg-white p-5">
-        <h2 className="text-base font-semibold text-[#121512]">
-          Catatan Pengeluaran & Pemasukan Manual ({periodLabel})
-        </h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-[#121512]">
+            Pengeluaran dan Pemasukan
+          </h2>
+          <span className="text-xs font-medium text-[#52525B]">{periodLabel}</span>
+        </div>
 
-        {ledgerEntries.length === 0 ? (
-          <div className="mt-4 rounded-lg border border-dashed border-[#E4E4E7] bg-[#FBFBFA] p-6 text-center text-sm text-[#52525B]">
-            Belum ada catatan pengeluaran atau pemasukan manual pada rentang waktu ini.
-          </div>
-        ) : (
+        {/* 3 Kategori Utama (Expandable / Collapsible) */}
+        <div className="mt-4 divide-y divide-[#E4E4E7] rounded-xl border border-[#E4E4E7]">
+          {categoryGroups.map((group) => {
+            const isOpen = Boolean(expandedGroups[group.id])
+            return (
+              <div key={group.id}>
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
+                  onClick={() => toggleGroup(group.id)}
+                  className="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[#FBFBFA]"
+                >
+                  <div className="flex items-center gap-2.5">
+                    {isOpen ? (
+                      <ChevronDown className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
+                    ) : (
+                      <ChevronRight className="h-4 w-4 text-[#52525B]" aria-hidden="true" />
+                    )}
+                    <div>
+                      <p className="text-sm font-semibold text-[#121512]">{group.label}</p>
+                      <p className="text-xs text-[#52525B] tabular-nums">
+                        {group.items.length} {t(lang, 'transactions')}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <span className="hidden items-center gap-1 rounded-md border border-[#E4E4E7] bg-white px-2 py-0.5 text-[11px] font-medium text-[#121512] sm:inline-flex">
+                      <ArrowDownLeft className="h-3 w-3 text-[#15803D]" aria-hidden="true" />
+                      Pemasukan
+                    </span>
+                    <span className="text-sm font-bold text-[#121512] tabular-nums">
+                      +{formatRupiah(group.total)}
+                    </span>
+                  </div>
+                </button>
+
+                {isOpen && (
+                  <div className="border-t border-[#E4E4E7] bg-[#FBFBFA] px-4 py-3">
+                    {group.items.length === 0 ? (
+                      <p className="text-xs text-[#52525B]">
+                        Belum ada transaksi {group.label.toLowerCase()} pada rentang waktu ini.
+                      </p>
+                    ) : (
+                      <ul className="divide-y divide-[#E4E4E7]">
+                        {group.items.map((tx) => (
+                          <li
+                            key={tx.id}
+                            className="flex flex-wrap items-center justify-between gap-2 py-2 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold text-[#121512]">
+                                {tx.customerName}
+                              </p>
+                              <p className="text-[#52525B] tabular-nums">
+                                {formatDate(tx.createdAt)} {formatTime(tx.createdAt)} |{' '}
+                                {tx.paymentMethod} |{' '}
+                                {tx.items.map((i) => `${i.name} (${i.qty}x)`).join(', ')}
+                              </p>
+                            </div>
+                            <span className="shrink-0 font-semibold text-[#121512] tabular-nums">
+                              +{formatRupiah(tx.totalAmount)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+
+        {/* Catatan Manual (Pengeluaran & Pemasukan Manual) */}
+        {ledgerEntries.length > 0 && (
           <>
             <div className="mt-4 divide-y divide-[#E4E4E7] rounded-lg border border-[#E4E4E7] md:hidden">
               {ledgerEntries.map((entry) => (
