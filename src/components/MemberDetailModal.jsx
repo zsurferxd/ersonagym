@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { Check, Copy, ExternalLink, ImagePlus, X } from 'lucide-react'
 import { formatDate } from '../utils/formatters'
+import { t } from '../utils/i18n'
 import { convertImageToWebP } from '../utils/imageConverter'
 import MemberCard, { getMemberCardUrl } from './MemberCard'
 
-export default function MemberDetailModal({ member, onClose, onUpdatePhoto }) {
+export default function MemberDetailModal({ lang = 'id', member, onClose, onUpdatePhoto }) {
   const [copied, setCopied] = useState(false)
   const [uploading, setUploading] = useState(false)
 
@@ -58,7 +59,7 @@ export default function MemberDetailModal({ member, onClose, onUpdatePhoto }) {
         <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
           <div>
             <h2 id="member-detail-title" className="text-base font-bold text-[#121512]">
-              Detail Member: {member.name}
+              {t(lang, 'memberDetail')}: {member.name}
             </h2>
             <p className="font-mono text-xs text-[#52525B]">{member.memberCode}</p>
           </div>
@@ -80,7 +81,7 @@ export default function MemberDetailModal({ member, onClose, onUpdatePhoto }) {
             <div className="flex flex-wrap gap-2">
               <label className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]">
                 <ImagePlus className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
-                <span>{uploading ? 'Memproses...' : 'Foto Member'}</span>
+                <span>{uploading ? t(lang, 'processingPhoto') : t(lang, 'memberPhoto')}</span>
                 <input
                   type="file"
                   accept="image/*"
@@ -96,12 +97,12 @@ export default function MemberDetailModal({ member, onClose, onUpdatePhoto }) {
                 {copied ? (
                   <>
                     <Check className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
-                    <span>Tersalin</span>
+                    <span>{t(lang, 'copied')}</span>
                   </>
                 ) : (
                   <>
                     <Copy className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
-                    <span>Salin Link</span>
+                    <span>{t(lang, 'copyLink')}</span>
                   </>
                 )}
               </button>
@@ -114,7 +115,7 @@ export default function MemberDetailModal({ member, onClose, onUpdatePhoto }) {
               className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#121512] px-4 text-xs font-semibold text-white hover:bg-zinc-800"
             >
               <ExternalLink className="h-4 w-4" aria-hidden="true" />
-              <span>Buka Halaman Kartu Member</span>
+              <span>{t(lang, 'openCardPage')}</span>
             </a>
           </div>
 
@@ -123,18 +124,18 @@ export default function MemberDetailModal({ member, onClose, onUpdatePhoto }) {
             <div className="rounded-xl border border-[#E4E4E7] bg-[#FBFBFA] p-4 text-sm">
               <dl className="space-y-2">
                 <div className="flex justify-between gap-2">
-                  <dt className="text-[#52525B]">Telepon</dt>
+                  <dt className="text-[#52525B]">{t(lang, 'phone')}</dt>
                   <dd className="font-semibold tabular-nums text-[#121512]">{member.phone}</dd>
                 </div>
                 <div className="flex justify-between gap-2">
-                  <dt className="text-[#52525B]">Catatan</dt>
+                  <dt className="text-[#52525B]">{t(lang, 'notes')}</dt>
                   <dd className="text-right text-[#121512]">{member.notes || '-'}</dd>
                 </div>
               </dl>
             </div>
 
             <div>
-              <h3 className="text-sm font-bold text-[#121512]">Riwayat Masa Aktif</h3>
+              <h3 className="text-sm font-bold text-[#121512]">{t(lang, 'activeHistory')}</h3>
               <ul className="mt-2.5 space-y-2">
                 {[...(member.membershipHistory || [])].reverse().map((period, idx) => (
                   <li

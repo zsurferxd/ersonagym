@@ -211,13 +211,13 @@ export default function OwnerDashboard({
             </div>
             <div className="flex flex-wrap gap-3 text-right">
               <div>
-                <p className="text-[11px] font-medium text-[#52525B]">Pengeluaran</p>
+                <p className="text-[11px] font-medium text-[#52525B]">{t(lang, 'expense')}</p>
                 <p className="text-sm font-bold text-red-800 tabular-nums">
                   -{formatRupiah(revenue.expense)}
                 </p>
               </div>
               <div>
-                <p className="text-[11px] font-medium text-[#52525B]">Saldo Bersih</p>
+                <p className="text-[11px] font-medium text-[#52525B]">{t(lang, 'netBalance')}</p>
                 <p className="text-sm font-bold text-[#A84805] tabular-nums">
                   {formatRupiah(revenue.netProfit)}
                 </p>
@@ -245,7 +245,7 @@ export default function OwnerDashboard({
               </p>
             </div>
             <div className="rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] p-3">
-              <p className="text-xs font-medium text-[#52525B]">Pemasukan Manual</p>
+              <p className="text-xs font-medium text-[#52525B]">{t(lang, 'manualIncome')}</p>
               <p className="mt-1 text-sm font-bold text-[#121512] tabular-nums">
                 {formatRupiah(revenue.manualIncome)}
               </p>
@@ -356,7 +356,9 @@ export default function OwnerDashboard({
 
         {/* Form Pencatatan */}
         <div className="min-w-0 rounded-xl border border-[#E4E4E7] bg-white p-5 lg:col-span-5">
-          <h2 className="text-base font-semibold text-[#121512]">Pencatatan</h2>
+          <h2 className="text-base font-semibold text-[#121512]">
+            {t(lang, 'ledgerEntryTitle')}
+          </h2>
 
           <form onSubmit={handleLedgerSubmit} className="mt-4 space-y-3">
             <div className="grid grid-cols-2 gap-2 rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] p-1">
@@ -372,7 +374,7 @@ export default function OwnerDashboard({
                     : 'text-[#52525B] hover:text-[#121512]'
                 }`}
               >
-                Pengeluaran
+                {t(lang, 'expense')}
               </button>
               <button
                 type="button"
@@ -386,13 +388,13 @@ export default function OwnerDashboard({
                     : 'text-[#52525B] hover:text-[#121512]'
                 }`}
               >
-                Pemasukan Manual
+                {t(lang, 'manualIncome')}
               </button>
             </div>
 
             <div>
               <label htmlFor="ledger-title" className="mb-1 block text-xs font-medium text-[#52525B]">
-                Keterangan
+                {t(lang, 'description')}
               </label>
               <input
                 id="ledger-title"
@@ -402,8 +404,12 @@ export default function OwnerDashboard({
                 onChange={(e) => setLedgerTitle(e.target.value)}
                 placeholder={
                   ledgerType === 'expense'
-                    ? 'Mis. Beli air galon, listrik'
-                    : 'Mis. Sewa ruangan, sponsor'
+                    ? lang === 'en'
+                      ? 'e.g. Water, electricity'
+                      : 'Mis. Beli air galon, listrik'
+                    : lang === 'en'
+                      ? 'e.g. Room rental, sponsor'
+                      : 'Mis. Sewa ruangan, sponsor'
                 }
                 className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512]"
               />
@@ -412,7 +418,7 @@ export default function OwnerDashboard({
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="ledger-amount" className="mb-1 block text-xs font-medium text-[#52525B]">
-                  Nominal (Rp)
+                  {t(lang, 'amountRp')}
                 </label>
                 <input
                   id="ledger-amount"
@@ -428,7 +434,7 @@ export default function OwnerDashboard({
               </div>
               <div>
                 <label htmlFor="ledger-date" className="mb-1 block text-xs font-medium text-[#52525B]">
-                  Tanggal
+                  {t(lang, 'date')}
                 </label>
                 <input
                   id="ledger-date"
@@ -447,7 +453,7 @@ export default function OwnerDashboard({
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>
-                {ledgerType === 'expense' ? 'Simpan Pengeluaran' : 'Simpan Pemasukan'}
+                {ledgerType === 'expense' ? t(lang, 'saveExpense') : t(lang, 'saveIncome')}
               </span>
             </button>
           </form>
@@ -458,7 +464,7 @@ export default function OwnerDashboard({
       <section className="rounded-xl border border-[#E4E4E7] bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-base font-semibold text-[#121512]">
-            Pengeluaran dan Pemasukan
+            {t(lang, 'ledgerSectionTitle')}
           </h2>
           <span className="text-xs font-medium text-[#52525B]">{periodLabel}</span>
         </div>
@@ -491,7 +497,7 @@ export default function OwnerDashboard({
                   <div className="flex items-center gap-2.5">
                     <span className="hidden items-center gap-1 rounded-md border border-[#E4E4E7] bg-white px-2 py-0.5 text-[11px] font-medium text-[#121512] sm:inline-flex">
                       <ArrowDownLeft className="h-3 w-3 text-[#15803D]" aria-hidden="true" />
-                      Pemasukan
+                      {t(lang, 'income')}
                     </span>
                     <span className="text-sm font-bold text-[#121512] tabular-nums">
                       +{formatRupiah(group.total)}
@@ -502,9 +508,7 @@ export default function OwnerDashboard({
                 {isOpen && (
                   <div className="border-t border-[#E4E4E7] bg-[#FBFBFA] px-4 py-3">
                     {group.items.length === 0 ? (
-                      <p className="text-xs text-[#52525B]">
-                        Belum ada transaksi {group.label.toLowerCase()} pada rentang waktu ini.
-                      </p>
+                      <p className="text-xs text-[#52525B]">{t(lang, 'noTxInCategory')}</p>
                     ) : (
                       <ul className="divide-y divide-[#E4E4E7]">
                         {group.items.map((tx) => (
@@ -549,12 +553,12 @@ export default function OwnerDashboard({
                     {entry.type === 'income' ? (
                       <span className="inline-flex items-center gap-1 rounded-md border border-[#E4E4E7] bg-white px-2 py-0.5 text-[11px] font-medium text-[#121512]">
                         <ArrowDownLeft className="h-3 w-3 text-[#15803D]" aria-hidden="true" />
-                        Pemasukan
+                        {t(lang, 'income')}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50/70 px-2 py-0.5 text-[11px] font-medium text-red-800">
                         <ArrowUpRight className="h-3 w-3 text-[#B91C1C]" aria-hidden="true" />
-                        Pengeluaran
+                        {t(lang, 'expense')}
                       </span>
                     )}
                   </div>
@@ -577,10 +581,10 @@ export default function OwnerDashboard({
               <table className="w-full min-w-[540px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-[#E4E4E7] text-xs font-semibold text-[#52525B]">
-                    <th className="py-2.5 pr-4">Tanggal</th>
-                    <th className="py-2.5 pr-4">Jenis</th>
-                    <th className="py-2.5 pr-4">Keterangan</th>
-                    <th className="py-2.5 text-right">Nominal</th>
+                    <th className="py-2.5 pr-4">{t(lang, 'date')}</th>
+                    <th className="py-2.5 pr-4">{t(lang, 'type')}</th>
+                    <th className="py-2.5 pr-4">{t(lang, 'description')}</th>
+                    <th className="py-2.5 text-right">{t(lang, 'amount')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E4E4E7]">
@@ -593,12 +597,12 @@ export default function OwnerDashboard({
                         {entry.type === 'income' ? (
                           <span className="inline-flex items-center gap-1 rounded-md border border-[#E4E4E7] bg-white px-2 py-0.5 text-xs font-medium text-[#121512]">
                             <ArrowDownLeft className="h-3.5 w-3.5 text-[#15803D]" aria-hidden="true" />
-                            Pemasukan
+                            {t(lang, 'income')}
                           </span>
                         ) : (
                           <span className="inline-flex items-center gap-1 rounded-md border border-red-200 bg-red-50/70 px-2 py-0.5 text-xs font-medium text-red-800">
                             <ArrowUpRight className="h-3.5 w-3.5 text-[#B91C1C]" aria-hidden="true" />
-                            Pengeluaran
+                            {t(lang, 'expense')}
                           </span>
                         )}
                       </td>

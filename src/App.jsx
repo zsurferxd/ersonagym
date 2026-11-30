@@ -340,6 +340,7 @@ export default function App() {
       )}
 
       <ReceiptModal
+        lang={lang}
         transaction={receiptState.transaction}
         defaultPhone={receiptState.phone}
         onClose={() => setReceiptState({ transaction: null, phone: '' })}

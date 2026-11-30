@@ -7,10 +7,10 @@ import { t } from '../utils/i18n'
 const PAYMENT_METHODS = ['Tunai', 'QRIS', 'Transfer']
 
 const HISTORY_PRESETS = [
-  { id: 'today', label: 'Hari Ini' },
-  { id: 'week', label: '7 Hari' },
-  { id: 'month', label: 'Bulan Ini' },
-  { id: 'custom', label: 'Pilih Tanggal' },
+  { id: 'today', labelKey: 'today' },
+  { id: 'week', labelKey: 'last7Days' },
+  { id: 'month', labelKey: 'monthThis' },
+  { id: 'custom', labelKey: 'customRange' },
 ]
 
 export default function VisitorsPage({
@@ -191,7 +191,7 @@ export default function VisitorsPage({
         <section className="min-w-0 rounded-xl border border-[#E4E4E7] bg-white p-5 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-semibold text-[#121512]">
-              Riwayat Kunjungan
+              {t(lang, 'visitHistory')}
             </h2>
             <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E4E4E7] bg-[#FBFBFA] px-3 py-1 text-xs font-semibold text-[#121512] tabular-nums">
               <Footprints className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
@@ -212,7 +212,7 @@ export default function VisitorsPage({
                       : 'border-[#E4E4E7] bg-white text-[#52525B] hover:bg-[#F4F4F5]'
                   }`}
                 >
-                  {p.label}
+                  {t(lang, p.labelKey)}
                 </button>
               ))}
             </div>
@@ -230,7 +230,7 @@ export default function VisitorsPage({
                 }}
                 className="min-h-[44px] rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] px-3 text-xs font-medium text-[#121512] tabular-nums"
               />
-              <span className="text-xs text-[#52525B]">s.d.</span>
+              <span className="text-xs text-[#52525B]">{t(lang, 'to')}</span>
               <input
                 type="date"
                 aria-label="Sampai tanggal"
@@ -247,7 +247,7 @@ export default function VisitorsPage({
 
           {filteredVisits.length === 0 ? (
             <div className="mt-4 rounded-lg border border-dashed border-[#E4E4E7] bg-[#FBFBFA] p-6 text-center text-sm text-[#52525B]">
-              Belum ada pengunjung harian pada rentang tanggal ini.
+              {t(lang, 'noVisitsInRange')}
             </div>
           ) : (
             <>
@@ -279,7 +279,7 @@ export default function VisitorsPage({
                         ) : (
                           <>
                             <ImagePlus className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
-                            Unggah Bukti
+                            {t(lang, 'uploadProof')}
                           </>
                         )}
                       </button>
@@ -367,7 +367,9 @@ export default function VisitorsPage({
           >
             <div className="flex items-center justify-between pb-3">
               <div>
-                <h3 className="text-sm font-bold text-[#121512]">Bukti Pembayaran QRIS</h3>
+                <h3 className="text-sm font-bold text-[#121512]">
+                  {t(lang, 'qrisModalTitle')}
+                </h3>
                 <p className="text-xs text-[#52525B]">
                   {qrisModalVisit.visitorName} | {formatRupiah(qrisModalVisit.totalAmount)}
                 </p>
@@ -394,7 +396,7 @@ export default function VisitorsPage({
                 onClick={() => setZoomedImage(modalProofDraft)}
                 className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
               >
-                Perbesar Foto Bukti
+                {t(lang, 'enlargePhoto')}
               </button>
             )}
 
@@ -411,7 +413,7 @@ export default function VisitorsPage({
                 onClick={handleSaveModalProof}
                 className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-[#A84805] px-4 text-xs font-semibold text-white hover:bg-[#8C3B03]"
               >
-                Simpan Bukti
+                {t(lang, 'saveProof')}
               </button>
             </div>
           </div>

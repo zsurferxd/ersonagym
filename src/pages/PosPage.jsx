@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Eye, ImagePlus, Minus, Plus, Receipt, Trash2, X } from 'lucide-react'
 import QrisProofUpload from '../components/QrisProofUpload'
 import { formatRupiah, formatTime } from '../utils/formatters'
-import { t } from '../utils/i18n'
+import { t, translateCategory } from '../utils/i18n'
 
 const PAYMENT_METHODS = ['Tunai', 'QRIS', 'Transfer']
 
@@ -105,7 +105,7 @@ export default function PosPage({
             >
               <div>
                 <label htmlFor="menu-name" className="mb-1 block text-xs font-medium text-[#52525B]">
-                  Nama Item
+                  {t(lang, 'itemName')}
                 </label>
                 <input
                   id="menu-name"
@@ -113,13 +113,13 @@ export default function PosPage({
                   required
                   value={newMenuName}
                   onChange={(e) => setNewMenuName(e.target.value)}
-                  placeholder="Mis. Creatine Sachet"
+                  placeholder="Creatine Sachet"
                   className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512]"
                 />
               </div>
               <div>
                 <label htmlFor="menu-category" className="mb-1 block text-xs font-medium text-[#52525B]">
-                  Kategori
+                  {t(lang, 'category')}
                 </label>
                 <input
                   id="menu-category"
@@ -132,7 +132,7 @@ export default function PosPage({
               </div>
               <div>
                 <label htmlFor="menu-price" className="mb-1 block text-xs font-medium text-[#52525B]">
-                  Harga (Rp)
+                  {t(lang, 'priceRp')}
                 </label>
                 <input
                   id="menu-price"
@@ -152,13 +152,13 @@ export default function PosPage({
                   onClick={() => setShowAddMenu(false)}
                   className="inline-flex min-h-[44px] items-center rounded-lg border border-[#E4E4E7] bg-white px-3.5 text-xs font-semibold text-[#121512]"
                 >
-                  Batal
+                  {t(lang, 'cancel')}
                 </button>
                 <button
                   type="submit"
                   className="inline-flex min-h-[44px] items-center rounded-lg bg-[#A84805] px-4 text-xs font-semibold text-white hover:bg-[#8C3B03]"
                 >
-                  Simpan Menu
+                  {t(lang, 'saveMenu')}
                 </button>
               </div>
             </form>
@@ -186,7 +186,7 @@ export default function PosPage({
                   className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:border-[#A84805] hover:bg-[#FFF7ED] hover:text-[#A84805]"
                 >
                   <Plus className="h-4 w-4" aria-hidden="true" />
-                  Tambah
+                  {t(lang, 'add')}
                 </button>
               </div>
             ))}
@@ -246,21 +246,21 @@ export default function PosPage({
 
             <div>
               <label htmlFor="pos-customer" className="mb-1 block text-xs font-medium text-[#52525B]">
-                Nama Pelanggan (opsional)
+                {t(lang, 'customerOptional')}
               </label>
               <input
                 id="pos-customer"
                 type="text"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="Nama pelanggan"
+                placeholder={t(lang, 'customer')}
                 className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512] placeholder:text-[#71717A]"
               />
             </div>
 
             <div>
               <label htmlFor="pos-payment" className="mb-1 block text-xs font-medium text-[#52525B]">
-                Metode Bayar
+                {t(lang, 'paymentMethod')}
               </label>
               <select
                 id="pos-payment"
@@ -315,7 +315,7 @@ export default function PosPage({
                   </p>
                   <p className="text-sm font-semibold text-[#121512]">{tx.customerName}</p>
                   <p className="text-xs text-[#52525B]">
-                    {tx.category} | {tx.paymentMethod}
+                    {translateCategory(lang, tx.category)} | {tx.paymentMethod}
                   </p>
                 </div>
                 <p className="text-sm font-bold text-[#121512] tabular-nums">
@@ -340,7 +340,7 @@ export default function PosPage({
                     ) : (
                       <>
                         <ImagePlus className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
-                        Unggah Bukti
+                        {t(lang, 'uploadProof')}
                       </>
                     )}
                   </button>
@@ -351,7 +351,7 @@ export default function PosPage({
                   className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512]"
                 >
                   <Receipt className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
-                  Struk
+                  {t(lang, 'receipt')}
                 </button>
               </div>
             </div>
@@ -362,13 +362,13 @@ export default function PosPage({
           <table className="w-full min-w-[660px] text-left text-sm">
             <thead>
               <tr className="border-b border-[#E4E4E7] text-xs font-semibold text-[#52525B]">
-                <th className="py-2.5 pr-4">No. Struk</th>
-                <th className="py-2.5 pr-4">Pelanggan</th>
-                <th className="py-2.5 pr-4">Kategori</th>
-                <th className="py-2.5 pr-4">Metode</th>
-                <th className="py-2.5 pr-4">Total</th>
-                <th className="py-2.5 pr-4">Waktu</th>
-                <th className="py-2.5 text-right">Aksi</th>
+                <th className="py-2.5 pr-4">{t(lang, 'receiptNo')}</th>
+                <th className="py-2.5 pr-4">{t(lang, 'customer')}</th>
+                <th className="py-2.5 pr-4">{t(lang, 'category')}</th>
+                <th className="py-2.5 pr-4">{t(lang, 'pay')}</th>
+                <th className="py-2.5 pr-4">{t(lang, 'total')}</th>
+                <th className="py-2.5 pr-4">{t(lang, 'time')}</th>
+                <th className="py-2.5 text-right">{t(lang, 'actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E4E4E7]">
@@ -378,7 +378,9 @@ export default function PosPage({
                     {tx.receiptNo}
                   </td>
                   <td className="py-3 pr-4 font-medium text-[#121512]">{tx.customerName}</td>
-                  <td className="py-3 pr-4 text-xs text-[#52525B]">{tx.category}</td>
+                  <td className="py-3 pr-4 text-xs text-[#52525B]">
+                    {translateCategory(lang, tx.category)}
+                  </td>
                   <td className="py-3 pr-4 text-xs font-medium text-[#121512]">
                     {tx.paymentMethod}
                   </td>
@@ -407,7 +409,7 @@ export default function PosPage({
                           ) : (
                             <>
                               <ImagePlus className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
-                              Unggah Bukti
+                              {t(lang, 'uploadProof')}
                             </>
                           )}
                         </button>
@@ -418,7 +420,7 @@ export default function PosPage({
                         className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
                       >
                         <Receipt className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
-                        Struk
+                        {t(lang, 'receipt')}
                       </button>
                     </div>
                   </td>
@@ -470,7 +472,7 @@ export default function PosPage({
                 onClick={() => setZoomedImage(modalProofDraft)}
                 className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
               >
-                Perbesar Foto Bukti
+                {t(lang, 'enlargePhoto')}
               </button>
             )}
 
@@ -480,7 +482,7 @@ export default function PosPage({
                 onClick={() => setQrisModalTx(null)}
                 className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white px-4 text-xs font-semibold text-[#121512]"
               >
-                Tutup
+                {t(lang, 'close')}
               </button>
               <button
                 type="button"
@@ -490,7 +492,7 @@ export default function PosPage({
                 }}
                 className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-[#A84805] px-4 text-xs font-semibold text-white hover:bg-[#8C3B03]"
               >
-                Simpan Bukti
+                {t(lang, 'saveProof')}
               </button>
             </div>
           </div>

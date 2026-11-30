@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { AlertCircle, CheckCircle2, Clock, Lock, PlayCircle, X } from 'lucide-react'
 import { SHIFT_SCHEDULES } from '../repositories/seedData'
 import { formatDateTime, formatRupiah, formatTime } from '../utils/formatters'
-import { t } from '../utils/i18n'
+import { t, translateCategory } from '../utils/i18n'
 
 export default function ShiftPage({
   lang = 'id',
@@ -79,7 +79,7 @@ export default function ShiftPage({
       return (
         <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E4E4E7] bg-white px-2.5 py-1 text-xs font-semibold text-[#121512]">
           <span className="h-1.5 w-1.5 rounded-full bg-[#15803D]" aria-hidden="true" />
-          Pas ({formatRupiah(0)})
+          {t(lang, 'exactMatch')} ({formatRupiah(0)})
         </span>
       )
     }
@@ -87,14 +87,14 @@ export default function ShiftPage({
       return (
         <span className="inline-flex items-center gap-1.5 rounded-md border border-[#F3D9C4] bg-[#FFF7ED] px-2.5 py-1 text-xs font-semibold text-[#A84805] tabular-nums">
           <span className="h-1.5 w-1.5 rounded-full bg-[#D06512]" aria-hidden="true" />
-          Lebih +{formatRupiah(variance)}
+          {t(lang, 'over')} +{formatRupiah(variance)}
         </span>
       )
     }
     return (
       <span className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50/70 px-2.5 py-1 text-xs font-semibold text-red-800 tabular-nums">
         <span className="h-1.5 w-1.5 rounded-full bg-[#B91C1C]" aria-hidden="true" />
-        Kurang {formatRupiah(variance)}
+        {t(lang, 'short')} {formatRupiah(variance)}
       </span>
     )
   }
@@ -230,9 +230,9 @@ export default function ShiftPage({
               {/* Tiket Harian */}
               <div className="rounded-xl border border-[#E4E4E7] bg-[#FBFBFA] p-4">
                 <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-bold text-[#121512]">Tiket Harian</h3>
+                  <h3 className="text-sm font-bold text-[#121512]">{t(lang, 'dailyTicket')}</h3>
                   <span className="text-xs font-semibold text-[#52525B] tabular-nums">
-                    {cat?.tiketHarian.qty || 0} orang
+                    {cat?.tiketHarian.qty || 0} {t(lang, 'people')}
                   </span>
                 </div>
                 <p className="mt-1 text-lg font-bold text-[#A84805] tabular-nums">
@@ -240,7 +240,7 @@ export default function ShiftPage({
                 </p>
                 <dl className="mt-3 space-y-1.5 border-t border-[#E4E4E7] pt-2.5 text-xs">
                   <div className="flex justify-between">
-                    <dt className="text-[#52525B]">Cash / Tunai</dt>
+                    <dt className="text-[#52525B]">{t(lang, 'cash')}</dt>
                     <dd className="font-semibold tabular-nums text-[#121512]">
                       {formatRupiah(cat?.tiketHarian.tunai || 0)}
                     </dd>
@@ -263,9 +263,9 @@ export default function ShiftPage({
               {/* Membership */}
               <div className="rounded-xl border border-[#E4E4E7] bg-[#FBFBFA] p-4">
                 <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-bold text-[#121512]">Membership</h3>
+                  <h3 className="text-sm font-bold text-[#121512]">{t(lang, 'membership')}</h3>
                   <span className="text-xs font-semibold text-[#52525B] tabular-nums">
-                    {cat?.membership.txCount || 0} transaksi
+                    {cat?.membership.txCount || 0} {t(lang, 'transactions')}
                   </span>
                 </div>
                 <p className="mt-1 text-lg font-bold text-[#A84805] tabular-nums">
@@ -273,7 +273,7 @@ export default function ShiftPage({
                 </p>
                 <dl className="mt-3 space-y-1.5 border-t border-[#E4E4E7] pt-2.5 text-xs">
                   <div className="flex justify-between">
-                    <dt className="text-[#52525B]">Cash / Tunai</dt>
+                    <dt className="text-[#52525B]">{t(lang, 'cash')}</dt>
                     <dd className="font-semibold tabular-nums text-[#121512]">
                       {formatRupiah(cat?.membership.tunai || 0)}
                     </dd>
@@ -296,7 +296,7 @@ export default function ShiftPage({
               {/* Belanja */}
               <div className="rounded-xl border border-[#E4E4E7] bg-[#FBFBFA] p-4">
                 <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-bold text-[#121512]">Belanja</h3>
+                  <h3 className="text-sm font-bold text-[#121512]">{t(lang, 'shop')}</h3>
                   <span className="text-xs font-semibold text-[#52525B] tabular-nums">
                     {cat?.belanja.qty || 0} item
                   </span>
@@ -306,7 +306,7 @@ export default function ShiftPage({
                 </p>
                 <dl className="mt-3 space-y-1.5 border-t border-[#E4E4E7] pt-2.5 text-xs">
                   <div className="flex justify-between">
-                    <dt className="text-[#52525B]">Cash / Tunai</dt>
+                    <dt className="text-[#52525B]">{t(lang, 'cash')}</dt>
                     <dd className="font-semibold tabular-nums text-[#121512]">
                       {formatRupiah(cat?.belanja.tunai || 0)}
                     </dd>
@@ -354,7 +354,7 @@ export default function ShiftPage({
                             {formatTime(tx.createdAt)}
                           </td>
                           <td className="px-3.5 py-2.5 font-medium text-[#121512]">
-                            {tx.category}
+                            {translateCategory(lang, tx.category)}
                           </td>
                           <td className="px-3.5 py-2.5 text-[#121512]">{tx.customerName}</td>
                           <td className="px-3.5 py-2.5 text-[#52525B]">
@@ -380,13 +380,13 @@ export default function ShiftPage({
               <h2 className="text-base font-semibold text-[#121512]">{t(lang, 'drawerRecap')}</h2>
               <dl className="mt-4 space-y-2.5 text-sm">
                 <div className="flex justify-between border-b border-[#E4E4E7] pb-2">
-                  <dt className="text-[#52525B]">Modal Awal Laci</dt>
+                  <dt className="text-[#52525B]">{t(lang, 'initialDrawer')}</dt>
                   <dd className="font-semibold tabular-nums text-[#121512]">
                     {formatRupiah(activeShift.openingCash)}
                   </dd>
                 </div>
                 <div className="flex justify-between border-b border-[#E4E4E7] pb-2">
-                  <dt className="text-[#52525B]">Total Tunai Masuk</dt>
+                  <dt className="text-[#52525B]">{t(lang, 'cashIn')}</dt>
                   <dd className="font-semibold tabular-nums text-[#121512]">
                     {formatRupiah(shiftSummary?.cashTotal || 0)}
                   </dd>
@@ -404,7 +404,7 @@ export default function ShiftPage({
                   </dd>
                 </div>
                 <div className="flex justify-between pt-1">
-                  <dt className="font-semibold text-[#121512]">Target Tunai di Laci</dt>
+                  <dt className="font-semibold text-[#121512]">{t(lang, 'targetDrawer')}</dt>
                   <dd className="text-base font-bold tabular-nums text-[#A84805]">
                     {formatRupiah(expectedCash)}
                   </dd>
@@ -418,7 +418,7 @@ export default function ShiftPage({
               <form onSubmit={handleRequestClose} className="mt-4 space-y-4">
                 <div>
                   <label htmlFor="actual-cash" className="mb-1 block text-xs font-medium text-[#52525B]">
-                    Uang Fisik Aktual (Rp)
+                    {t(lang, 'actualCash')}
                   </label>
                   <input
                     id="actual-cash"
@@ -433,20 +433,19 @@ export default function ShiftPage({
                 </div>
 
                 <div className="flex items-center justify-between rounded-lg bg-[#F4F4F5] px-4 py-3">
-                  <span className="text-xs font-semibold text-[#52525B]">Selisih</span>
+                  <span className="text-xs font-semibold text-[#52525B]">{t(lang, 'variance')}</span>
                   {renderVarianceLabel(liveVariance)}
                 </div>
 
                 <div>
                   <label htmlFor="shift-notes" className="mb-1 block text-xs font-medium text-[#52525B]">
-                    Catatan Serah Terima
+                    {t(lang, 'handoverNotes')}
                   </label>
                   <textarea
                     id="shift-notes"
                     rows={2}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Catatan kondisi laci atau serah terima..."
                     className="w-full rounded-lg border border-[#E4E4E7] p-3 text-sm text-[#121512] placeholder:text-[#71717A]"
                   />
                 </div>
@@ -455,7 +454,7 @@ export default function ShiftPage({
                   type="submit"
                   className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[#121512] px-4 text-sm font-semibold text-white hover:bg-zinc-800"
                 >
-                  Simpan Laporan Closing Shift
+                  {t(lang, 'saveClosingReport')}
                 </button>
               </form>
             </section>
@@ -472,11 +471,11 @@ export default function ShiftPage({
         {demoRole !== 'owner' ? (
           <div className="mt-4 flex items-center gap-3 rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] p-4 text-sm text-[#52525B]">
             <Lock className="h-4 w-4 shrink-0 text-[#A84805]" aria-hidden="true" />
-            <span>Arsip laporan closing shift hanya tersedia pada akses Owner.</span>
+            <span>{t(lang, 'ownerOnlyArchive')}</span>
           </div>
         ) : closedShifts.length === 0 ? (
           <div className="mt-4 rounded-lg border border-dashed border-[#E4E4E7] bg-[#FBFBFA] p-6 text-center text-sm text-[#52525B]">
-            Belum ada riwayat shift yang ditutup.
+            {t(lang, 'noClosedShifts')}
           </div>
         ) : (
           <>
@@ -560,12 +559,12 @@ export default function ShiftPage({
           >
             <div className="flex items-center justify-between">
               <h2 id="confirm-close-title" className="text-base font-bold text-[#121512]">
-                Konfirmasi Tutup Shift
+                {t(lang, 'confirmCloseTitle')}
               </h2>
               <button
                 type="button"
                 onClick={() => setConfirmOpen(false)}
-                aria-label="Tutup konfirmasi"
+                aria-label={t(lang, 'close')}
                 className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F4F4F5]"
               >
                 <X className="h-5 w-5" aria-hidden="true" />
@@ -580,17 +579,17 @@ export default function ShiftPage({
                 </dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-[#52525B]">Target Tunai</dt>
+                <dt className="text-[#52525B]">{t(lang, 'targetDrawer')}</dt>
                 <dd className="font-semibold tabular-nums">{formatRupiah(expectedCash)}</dd>
               </div>
               <div className="flex justify-between">
-                <dt className="text-[#52525B]">Tunai Aktual</dt>
+                <dt className="text-[#52525B]">{t(lang, 'actualCash')}</dt>
                 <dd className="font-bold tabular-nums text-[#121512]">
                   {formatRupiah(parsedActual)}
                 </dd>
               </div>
               <div className="flex items-center justify-between pt-1">
-                <dt className="text-[#52525B]">Selisih</dt>
+                <dt className="text-[#52525B]">{t(lang, 'variance')}</dt>
                 <dd>{renderVarianceLabel(liveVariance)}</dd>
               </div>
             </dl>
@@ -601,14 +600,14 @@ export default function ShiftPage({
                 onClick={() => setConfirmOpen(false)}
                 className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#121512] hover:bg-[#F4F4F5]"
               >
-                Periksa Lagi
+                {t(lang, 'checkAgain')}
               </button>
               <button
                 type="button"
                 onClick={handleConfirmClose}
                 className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03]"
               >
-                Ya, Tutup Shift
+                {t(lang, 'confirmCloseBtn')}
               </button>
             </div>
           </div>
