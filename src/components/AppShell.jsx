@@ -241,9 +241,37 @@ export default function AppShell({
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 p-4 sm:p-6">
+        <main className="min-w-0 flex-1 p-4 pb-24 sm:p-6 lg:pb-6">
           <div className="mx-auto max-w-6xl">{children}</div>
         </main>
+
+        {/* Mobile Bottom Navigation */}
+        <nav
+          aria-label="Navigasi bawah seluler"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E4E4E7] bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
+        >
+          <div className="flex items-stretch justify-around">
+            {visibleNav.map((item) => {
+              const Icon = item.icon
+              const isActive = item.id === activeTab
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelect(item.id)}
+                  className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition-colors ${
+                    isActive
+                      ? 'text-[#A84805]'
+                      : 'text-[#52525B] hover:text-[#121512]'
+                  }`}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{t(lang, item.labelKey)}</span>
+                </button>
+              )
+            })}
+          </div>
+        </nav>
       </div>
 
       {/* Hidden Demo Controls Modal */}

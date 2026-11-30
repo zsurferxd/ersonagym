@@ -479,41 +479,69 @@ export default function ShiftPage({
             Belum ada riwayat shift yang ditutup.
           </div>
         ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-[#E4E4E7] text-xs font-semibold text-[#52525B]">
-                  <th className="py-2.5 pr-4">Shift</th>
-                  <th className="py-2.5 pr-4">Kasir</th>
-                  <th className="py-2.5 pr-4">Waktu Tutup</th>
-                  <th className="py-2.5 pr-4">Target Tunai</th>
-                  <th className="py-2.5 pr-4">Tunai Aktual</th>
-                  <th className="py-2.5 pr-4">Selisih</th>
-                  <th className="py-2.5">Catatan</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E4E4E7]">
-                {closedShifts.map((s) => (
-                  <tr key={s.id}>
-                    <td className="py-3 pr-4 text-xs">
-                      <p className="font-semibold text-[#121512]">{s.shiftLabel || 'Shift'}</p>
-                      <p className="text-[#52525B] tabular-nums">{s.timeRange || '-'}</p>
-                    </td>
-                    <td className="py-3 pr-4 font-semibold text-[#121512]">{s.cashierName}</td>
-                    <td className="py-3 pr-4 text-xs text-[#52525B] tabular-nums">
-                      {formatDateTime(s.closedAt)}
-                    </td>
-                    <td className="py-3 pr-4 tabular-nums">{formatRupiah(s.expectedCash)}</td>
-                    <td className="py-3 pr-4 font-semibold tabular-nums">
-                      {formatRupiah(s.actualCash)}
-                    </td>
-                    <td className="py-3 pr-4">{renderVarianceLabel(s.variance)}</td>
-                    <td className="py-3 text-xs text-[#52525B]">{s.notes || '-'}</td>
+          <>
+            <div className="mt-4 divide-y divide-[#E4E4E7] rounded-lg border border-[#E4E4E7] md:hidden">
+              {closedShifts.map((s) => (
+                <div key={s.id} className="space-y-2 p-3.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold text-[#121512]">{s.cashierName}</p>
+                      <p className="text-[#52525B] tabular-nums">
+                        {s.shiftLabel || 'Shift'} ({s.timeRange || '-'})
+                      </p>
+                    </div>
+                    {renderVarianceLabel(s.variance)}
+                  </div>
+                  <div className="flex justify-between text-[#52525B] tabular-nums">
+                    <span>Target: {formatRupiah(s.expectedCash)}</span>
+                    <span className="font-semibold text-[#121512]">
+                      Aktual: {formatRupiah(s.actualCash)}
+                    </span>
+                  </div>
+                  <p className="text-[#52525B] tabular-nums">
+                    Tutup: {formatDateTime(s.closedAt)}
+                  </p>
+                  {s.notes && <p className="text-[#52525B]">{s.notes}</p>}
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 hidden overflow-x-auto md:block">
+              <table className="w-full min-w-[720px] text-left text-sm">
+                <thead>
+                  <tr className="border-b border-[#E4E4E7] text-xs font-semibold text-[#52525B]">
+                    <th className="py-2.5 pr-4">Shift</th>
+                    <th className="py-2.5 pr-4">Kasir</th>
+                    <th className="py-2.5 pr-4">Waktu Tutup</th>
+                    <th className="py-2.5 pr-4">Target Tunai</th>
+                    <th className="py-2.5 pr-4">Tunai Aktual</th>
+                    <th className="py-2.5 pr-4">Selisih</th>
+                    <th className="py-2.5">Catatan</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[#E4E4E7]">
+                  {closedShifts.map((s) => (
+                    <tr key={s.id}>
+                      <td className="py-3 pr-4 text-xs">
+                        <p className="font-semibold text-[#121512]">{s.shiftLabel || 'Shift'}</p>
+                        <p className="text-[#52525B] tabular-nums">{s.timeRange || '-'}</p>
+                      </td>
+                      <td className="py-3 pr-4 font-semibold text-[#121512]">{s.cashierName}</td>
+                      <td className="py-3 pr-4 text-xs text-[#52525B] tabular-nums">
+                        {formatDateTime(s.closedAt)}
+                      </td>
+                      <td className="py-3 pr-4 tabular-nums">{formatRupiah(s.expectedCash)}</td>
+                      <td className="py-3 pr-4 font-semibold tabular-nums">
+                        {formatRupiah(s.actualCash)}
+                      </td>
+                      <td className="py-3 pr-4">{renderVarianceLabel(s.variance)}</td>
+                      <td className="py-3 text-xs text-[#52525B]">{s.notes || '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </section>
 
