@@ -64,22 +64,19 @@
 }
 
 @media print {
-  body * {
-    visibility: hidden !important;
+  @page {
+    margin: 10mm;
   }
-  #receipt-print-area,
-  #receipt-print-area * {
-    visibility: visible !important;
+  #root {
+    display: none !important;
   }
-  #receipt-print-area {
-    position: fixed;
-    left: 0;
-    top: 0;
-    width: 80mm;
-    padding: 8mm;
+  #receipt-print-sheet {
+    display: block !important;
+    width: 100%;
+    max-width: 80mm;
+    margin: 0 auto;
+    padding: 4mm;
     background: #ffffff;
     color: #121512;
-    box-shadow: none !important;
-    border: none !important;
   }
 }
