@@ -502,7 +502,7 @@ export default function App() {
         defaultPhone={receiptState.phone}
         onClose={() =>
           setReceiptState((prev) => ({
-            key: prev.key,
+            key: prev.key + 1,
             transaction: null,
             draftReceipt: null,
             phone: '',

@@ -14,9 +14,9 @@ export default function ReceiptModal({
   const [savedTx, setSavedTx] = useState(null)
   const [phone, setPhone] = useState(draftReceipt?.phone || defaultPhone || '')
 
-  const activeTx = savedTx || transaction || draftReceipt?.previewTransaction || null
+  const activeTx = transaction || (draftReceipt ? savedTx || draftReceipt.previewTransaction : null)
   const isDraft = Boolean(draftReceipt && !savedTx && !transaction)
-  const justSaved = Boolean(savedTx)
+  const justSaved = Boolean(draftReceipt && savedTx)
 
   useEffect(() => {
     if (!activeTx) return undefined
