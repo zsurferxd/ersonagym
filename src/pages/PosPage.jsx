@@ -68,22 +68,26 @@ export default function PosPage({
   const handleCheckout = (e) => {
     e.preventDefault()
     if (cart.length === 0) return
-    onCheckoutPos({
-      customerName: customerName.trim() || 'Pelanggan',
-      paymentMethod,
-      qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,
-      items: cart.map((c) => ({ name: c.name, qty: c.qty, price: c.price })),
-    })
-    setCart([])
-    setCustomerName('')
-    setQrisProofWebp(null)
+    onCheckoutPos(
+      {
+        customerName: customerName.trim() || 'Pelanggan',
+        paymentMethod,
+        qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,
+        items: cart.map((c) => ({ name: c.name, qty: c.qty, price: c.price })),
+      },
+      () => {
+        setCart([])
+        setCustomerName('')
+        setQrisProofWebp(null)
+      }
+    )
   }
 
   const recentTransactions = transactions.slice(0, 12)
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
         {/* Menu Belanja */}
         <section className="min-w-0 rounded-xl border border-[#E4E4E7] bg-white p-5 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">

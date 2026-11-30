@@ -367,7 +367,7 @@ export default function ShiftPage({
           </section>
 
           {/* Rekap Laci & Tutup Kasir */}
-          <div className="grid gap-6 lg:grid-cols-12">
+          <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
             <section className="rounded-xl border border-[#E4E4E7] bg-white p-5 lg:col-span-5">
               <h2 className="text-base font-semibold text-[#121512]">{t(lang, 'drawerRecap')}</h2>
               <dl className="mt-4 space-y-2.5 text-sm">

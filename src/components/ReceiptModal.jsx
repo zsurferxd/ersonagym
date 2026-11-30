@@ -1,37 +1,48 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Printer, Send, X } from 'lucide-react'
+import { CheckCircle2, Printer, Send, X } from 'lucide-react'
 import { formatDateTime, formatRupiah } from '../utils/formatters'
 import { t } from '../utils/i18n'
 
-export default function ReceiptModal({ lang = 'id', transaction, defaultPhone = '', onClose }) {
-  const [phone, setPhone] = useState(defaultPhone)
+export default function ReceiptModal({
+  lang = 'id',
+  transaction,
+  draftReceipt = null,
+  defaultPhone = '',
+  onClose,
+}) {
+  const [savedTx, setSavedTx] = useState(null)
+  const [phone, setPhone] = useState(draftReceipt?.phone || defaultPhone || '')
+
+  const activeTx = savedTx || transaction || draftReceipt?.previewTransaction || null
+  const isDraft = Boolean(draftReceipt && !savedTx && !transaction)
+  const justSaved = Boolean(savedTx)
 
   useEffect(() => {
-    if (!transaction) return undefined
+    if (!activeTx) return undefined
     const handleKey = (e) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
-  }, [transaction, onClose])
+  }, [activeTx, onClose])
 
-  if (!transaction) return null
+  if (!activeTx) return null
 
   const buildReceiptText = () => {
     const lines = [
       '*STRUK DIGITAL - ERSONA GYM*',
-      `No. Struk: ${transaction.receiptNo}`,
-      `Tanggal: ${formatDateTime(transaction.createdAt)}`,
-      `Pelanggan: ${transaction.customerName}`,
-      `Metode Bayar: ${transaction.paymentMethod}`,
+      `No. Struk: ${activeTx.receiptNo}`,
+      `Tanggal: ${formatDateTime(activeTx.createdAt)}`,
+      `Pelanggan: ${activeTx.customerName}`,
+      `Metode Bayar: ${activeTx.paymentMethod}`,
       '--------------------------------',
-      ...transaction.items.map(
+      ...activeTx.items.map(
         (item) =>
           `${item.name} (${item.qty}x) = ${formatRupiah(item.price * item.qty)}`
       ),
       '--------------------------------',
-      `*Total Bayar: ${formatRupiah(transaction.totalAmount)}*`,
+      `*Total Bayar: ${formatRupiah(activeTx.totalAmount)}*`,
       '',
       'Terima kasih telah berolahraga di Ersona Gym.',
     ]
@@ -53,6 +64,14 @@ export default function ReceiptModal({ lang = 'id', transaction, defaultPhone = 
     window.open(url, '_blank', 'noopener,noreferrer')
   }
 
+  const handleConfirmSave = () => {
+    if (!draftReceipt?.onConfirm) return
+    const confirmedTx = draftReceipt.onConfirm()
+    if (confirmedTx) {
+      setSavedTx(confirmedTx)
+    }
+  }
+
   const receiptCard = (
     <div className="rounded-lg border border-dashed border-[#D4D4D8] bg-[#FBFBFA] p-5 font-mono text-xs text-[#121512] print:border-[#121512] print:bg-white">
       <div className="mb-4 text-center">
@@ -69,26 +88,28 @@ export default function ReceiptModal({ lang = 'id', transaction, defaultPhone = 
       <div className="space-y-1 border-y border-dashed border-[#D4D4D8] py-3">
         <div className="flex justify-between gap-2">
           <span className="text-[#52525B]">{t(lang, 'receiptNo')}</span>
-          <span className="font-medium tabular-nums">{transaction.receiptNo}</span>
+          <span className="font-medium tabular-nums">
+            {isDraft ? t(lang, 'draftReceiptNo') : activeTx.receiptNo}
+          </span>
         </div>
         <div className="flex justify-between gap-2">
           <span className="text-[#52525B]">{t(lang, 'time')}</span>
-          <span className="tabular-nums">{formatDateTime(transaction.createdAt)}</span>
+          <span className="tabular-nums">{formatDateTime(activeTx.createdAt)}</span>
         </div>
         <div className="flex justify-between gap-2">
           <span className="text-[#52525B]">{t(lang, 'customer')}</span>
           <span className="text-right font-sans font-medium">
-            {transaction.customerName}
+            {activeTx.customerName}
           </span>
         </div>
         <div className="flex justify-between gap-2">
           <span className="text-[#52525B]">{t(lang, 'pay')}</span>
-          <span className="font-medium">{transaction.paymentMethod}</span>
+          <span className="font-medium">{activeTx.paymentMethod}</span>
         </div>
       </div>
 
       <div className="space-y-2 py-3">
-        {transaction.items.map((item, idx) => (
+        {activeTx.items.map((item, idx) => (
           <div key={idx} className="flex items-start justify-between gap-3">
             <div className="font-sans">
               <p className="font-medium text-[#121512]">{item.name}</p>
@@ -106,7 +127,7 @@ export default function ReceiptModal({ lang = 'id', transaction, defaultPhone = 
       <div className="flex items-center justify-between border-t border-dashed border-[#D4D4D8] pt-3 font-sans text-sm font-bold">
         <span>{t(lang, 'total')}</span>
         <span className="tabular-nums text-[#A84805]">
-          {formatRupiah(transaction.totalAmount)}
+          {formatRupiah(activeTx.totalAmount)}
         </span>
       </div>
 
@@ -118,7 +139,8 @@ export default function ReceiptModal({ lang = 'id', transaction, defaultPhone = 
 
   return (
     <>
-      {typeof document !== 'undefined' &&
+      {!isDraft &&
+        typeof document !== 'undefined' &&
         createPortal(
           <div id="receipt-print-sheet" className="hidden print:block">
             {receiptCard}
@@ -151,46 +173,83 @@ export default function ReceiptModal({ lang = 'id', transaction, defaultPhone = 
           </div>
 
           <div className="max-h-[70vh] overflow-y-auto p-5">
+            {justSaved && (
+              <div className="mb-4 flex items-center gap-2 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-2.5 text-xs font-semibold text-[#15803D]">
+                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>{draftReceipt?.successMessage || t(lang, 'visitorRecordedSuccess')}</span>
+              </div>
+            )}
+
             {receiptCard}
 
-          <div className="mt-4">
-            <label
-              htmlFor="wa-receipt-phone"
-              className="mb-1.5 block text-xs font-medium text-[#52525B]"
-            >
-              {t(lang, 'waPhoneOptional')}
-            </label>
-            <input
-              id="wa-receipt-phone"
-              type="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="Contoh: 081200000101"
-              className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512] placeholder:text-[#71717A] focus:border-[#A84805] focus:outline-none"
-            />
+            {!isDraft && (
+              <div className="mt-4">
+                <label
+                  htmlFor="wa-receipt-phone"
+                  className="mb-1.5 block text-xs font-medium text-[#52525B]"
+                >
+                  {t(lang, 'waPhoneOptional')}
+                </label>
+                <input
+                  id="wa-receipt-phone"
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="Contoh: 081200000101"
+                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512] placeholder:text-[#71717A] focus:border-[#A84805] focus:outline-none"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-col gap-2.5 border-t border-[#E4E4E7] px-5 py-4 sm:flex-row">
+            {isDraft ? (
+              <>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#121512] hover:bg-[#F4F4F5]"
+                >
+                  {t(lang, 'cancel')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmSave}
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03]"
+                >
+                  {t(lang, 'save')}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
+                >
+                  <Printer className="h-4 w-4" aria-hidden="true" />
+                  {t(lang, 'printReceipt')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSendWhatsApp}
+                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
+                >
+                  <Send className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
+                  {t(lang, 'sendToWa')}
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#121512] px-4 text-xs font-semibold text-white hover:bg-zinc-800"
+                >
+                  {t(lang, 'doneBtn')}
+                </button>
+              </>
+            )}
           </div>
         </div>
-
-        <div className="flex flex-col gap-2.5 border-t border-[#E4E4E7] px-5 py-4 sm:flex-row">
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#121512] hover:bg-[#F4F4F5]"
-            >
-              <Printer className="h-4 w-4" aria-hidden="true" />
-              {t(lang, 'printReceipt')}
-            </button>
-            <button
-              type="button"
-              onClick={handleSendWhatsApp}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03]"
-            >
-              <Send className="h-4 w-4" aria-hidden="true" />
-              {t(lang, 'sendToWa')}
-            </button>
-        </div>
       </div>
-    </div>
     </>
   )
 }

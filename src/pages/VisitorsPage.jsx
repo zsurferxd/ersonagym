@@ -67,15 +67,19 @@ export default function VisitorsPage({
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    onCreateWalkIn({
-      visitorName,
-      qty,
-      paymentMethod,
-      qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,
-    })
-    setVisitorName('')
-    setQty(1)
-    setQrisProofWebp(null)
+    onCreateWalkIn(
+      {
+        visitorName,
+        qty,
+        paymentMethod,
+        qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,
+      },
+      () => {
+        setVisitorName('')
+        setQty(1)
+        setQrisProofWebp(null)
+      }
+    )
   }
 
   const openQrisModal = (visit) => {
@@ -91,7 +95,7 @@ export default function VisitorsPage({
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
         {/* Form Catat Pengunjung Walk-in */}
         <section className="min-w-0 rounded-xl border border-[#E4E4E7] bg-white p-5 lg:col-span-5">
           <div className="flex items-center justify-between gap-2">

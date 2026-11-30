@@ -200,6 +200,13 @@ const DICT = {
     printReceipt: 'Cetak Struk',
     sendToWa: 'Kirim ke WhatsApp',
     receiptFooter: 'Terima kasih telah berolahraga di Ersona Gym.',
+    doneBtn: 'Selesai',
+    draftReceiptNo: 'Preview (Belum Disimpan)',
+    visitorRecordedSuccess: 'Pengunjung berhasil dicatat.',
+    transactionRecordedSuccess: 'Transaksi belanja berhasil dicatat.',
+    memberRecordedSuccess: 'Data member berhasil dicatat.',
+    confirmCheckInTitle: 'Konfirmasi Catat Kunjungan',
+    confirmCheckInBtn: 'Ya, Catat Kunjungan',
   },
   en: {
     navDashboard: 'Dashboard',
@@ -402,6 +409,13 @@ const DICT = {
     printReceipt: 'Print Receipt',
     sendToWa: 'Send via WhatsApp',
     receiptFooter: 'Thank you for training at Ersona Gym.',
+    doneBtn: 'Done',
+    draftReceiptNo: 'Preview (Not Saved Yet)',
+    visitorRecordedSuccess: 'Visitor recorded successfully.',
+    transactionRecordedSuccess: 'Transaction recorded successfully.',
+    memberRecordedSuccess: 'Member saved successfully.',
+    confirmCheckInTitle: 'Confirm Member Visit',
+    confirmCheckInBtn: 'Yes, Record Visit',
   },
 }
 

@@ -16,6 +16,7 @@ import { settingsRepo } from './repositories/settingsRepo'
 import { shiftRepo } from './repositories/shiftRepo'
 import { visitRepo } from './repositories/visitRepo'
 import { getLocalDateKey } from './utils/formatters'
+import { t } from './utils/i18n'
 
 function getDefaultMonthRange() {
   const now = new Date()
@@ -64,7 +65,12 @@ export default function App() {
     preset: 'month',
     ...getDefaultMonthRange(),
   }))
-  const [receiptState, setReceiptState] = useState({ transaction: null, phone: '' })
+  const [receiptState, setReceiptState] = useState({
+    key: 0,
+    transaction: null,
+    draftReceipt: null,
+    phone: '',
+  })
   const [resetDialogOpen, setResetDialogOpen] = useState(false)
 
   const cardCodeParam = useMemo(() => {
@@ -214,16 +220,75 @@ export default function App() {
     refresh()
   }
 
-  const handleCreateMember = (payload) => {
-    const { member, transaction } = memberRepo.create(payload)
-    refresh()
-    setReceiptState({ transaction, phone: member?.phone || '' })
+  const handleCreateMember = (payload, onConfirmed) => {
+    const durationMonths = Math.max(1, Number(payload.months) || 1)
+    const unitPrice = data.settings.memberMonthlyPrice
+    const lang = data.settings.language
+    setReceiptState((prev) => ({
+      key: prev.key + 1,
+      transaction: null,
+      phone: payload.phone || '',
+      draftReceipt: {
+        phone: payload.phone || '',
+        successMessage: t(lang, 'memberRecordedSuccess'),
+        previewTransaction: {
+          receiptNo: 'PREVIEW',
+          createdAt: new Date().toISOString(),
+          customerName: payload.name.trim(),
+          paymentMethod: payload.paymentMethod,
+          items: [
+            {
+              name: `Membership Baru (${durationMonths} Bulan)`,
+              qty: durationMonths,
+              price: unitPrice,
+            },
+          ],
+          totalAmount: durationMonths * unitPrice,
+        },
+        onConfirm: () => {
+          const { transaction } = memberRepo.create(payload)
+          refresh()
+          onConfirmed?.()
+          return transaction
+        },
+      },
+    }))
   }
 
-  const handleRenewMember = (payload) => {
-    const { member, transaction } = memberRepo.renew(payload)
-    refresh()
-    setReceiptState({ transaction, phone: member?.phone || '' })
+  const handleRenewMember = (payload, onConfirmed) => {
+    const durationMonths = Math.max(1, Number(payload.months) || 1)
+    const unitPrice = data.settings.memberMonthlyPrice
+    const targetMember = data.members.find((m) => m.id === payload.memberId)
+    const lang = data.settings.language
+    setReceiptState((prev) => ({
+      key: prev.key + 1,
+      transaction: null,
+      phone: targetMember?.phone || '',
+      draftReceipt: {
+        phone: targetMember?.phone || '',
+        successMessage: t(lang, 'memberRecordedSuccess'),
+        previewTransaction: {
+          receiptNo: 'PREVIEW',
+          createdAt: new Date().toISOString(),
+          customerName: targetMember?.name || 'Member',
+          paymentMethod: payload.paymentMethod,
+          items: [
+            {
+              name: `Perpanjang Membership (${durationMonths} Bulan)`,
+              qty: durationMonths,
+              price: unitPrice,
+            },
+          ],
+          totalAmount: durationMonths * unitPrice,
+        },
+        onConfirm: () => {
+          const { transaction } = memberRepo.renew(payload)
+          refresh()
+          onConfirmed?.()
+          return transaction
+        },
+      },
+    }))
   }
 
   const handleUpdateMemberPhoto = (memberId, photoWebp) => {
@@ -231,10 +296,40 @@ export default function App() {
     refresh()
   }
 
-  const handleCreateWalkIn = (payload) => {
-    const { transaction } = visitRepo.createWalkIn(payload)
-    refresh()
-    setReceiptState({ transaction, phone: '' })
+  const handleCreateWalkIn = (payload, onConfirmed) => {
+    const count = Math.max(1, Number(payload.qty) || 1)
+    const unitPrice = data.settings.walkinPrice
+    const labelName = payload.visitorName?.trim() || 'Pengunjung Harian'
+    const lang = data.settings.language
+    setReceiptState((prev) => ({
+      key: prev.key + 1,
+      transaction: null,
+      phone: '',
+      draftReceipt: {
+        phone: '',
+        successMessage: t(lang, 'visitorRecordedSuccess'),
+        previewTransaction: {
+          receiptNo: 'PREVIEW',
+          createdAt: new Date().toISOString(),
+          customerName: labelName,
+          paymentMethod: payload.paymentMethod,
+          items: [
+            {
+              name: 'Tiket Harian Gym',
+              qty: count,
+              price: unitPrice,
+            },
+          ],
+          totalAmount: count * unitPrice,
+        },
+        onConfirm: () => {
+          const { transaction } = visitRepo.createWalkIn(payload)
+          refresh()
+          onConfirmed?.()
+          return transaction
+        },
+      },
+    }))
   }
 
   const handleAddMenu = (payload) => {
@@ -242,16 +337,38 @@ export default function App() {
     refresh()
   }
 
-  const handleCheckoutPos = ({ customerName, paymentMethod, qrisProofWebp, items }) => {
-    const transaction = posRepo.recordTransaction({
-      category: 'Belanja',
-      customerName,
-      paymentMethod,
-      qrisProofWebp,
-      items,
-    })
-    refresh()
-    setReceiptState({ transaction, phone: '' })
+  const handleCheckoutPos = ({ customerName, paymentMethod, qrisProofWebp, items }, onConfirmed) => {
+    const totalAmount = items.reduce((sum, item) => sum + item.price * item.qty, 0)
+    const lang = data.settings.language
+    setReceiptState((prev) => ({
+      key: prev.key + 1,
+      transaction: null,
+      phone: '',
+      draftReceipt: {
+        phone: '',
+        successMessage: t(lang, 'transactionRecordedSuccess'),
+        previewTransaction: {
+          receiptNo: 'PREVIEW',
+          createdAt: new Date().toISOString(),
+          customerName,
+          paymentMethod,
+          items,
+          totalAmount,
+        },
+        onConfirm: () => {
+          const transaction = posRepo.recordTransaction({
+            category: 'Belanja',
+            customerName,
+            paymentMethod,
+            qrisProofWebp,
+            items,
+          })
+          refresh()
+          onConfirmed?.()
+          return transaction
+        },
+      },
+    }))
   }
 
   const handleOpenShift = (payload) => {
@@ -353,7 +470,14 @@ export default function App() {
           transactions={data.transactions}
           onAddMenu={handleAddMenu}
           onCheckoutPos={handleCheckoutPos}
-          onViewReceipt={(tx) => setReceiptState({ transaction: tx, phone: '' })}
+          onViewReceipt={(tx) =>
+            setReceiptState((prev) => ({
+              key: prev.key + 1,
+              transaction: tx,
+              draftReceipt: null,
+              phone: '',
+            }))
+          }
           onAttachTxQris={handleAttachTxQris}
         />
       )}
@@ -371,10 +495,19 @@ export default function App() {
       )}
 
       <ReceiptModal
+        key={receiptState.key}
         lang={lang}
         transaction={receiptState.transaction}
+        draftReceipt={receiptState.draftReceipt}
         defaultPhone={receiptState.phone}
-        onClose={() => setReceiptState({ transaction: null, phone: '' })}
+        onClose={() =>
+          setReceiptState((prev) => ({
+            key: prev.key,
+            transaction: null,
+            draftReceipt: null,
+            phone: '',
+          }))
+        }
       />
 
       <ResetConfirmModal

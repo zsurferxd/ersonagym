@@ -184,26 +184,30 @@ export default function MembersPage({
   const handleCreateSubmit = (e) => {
     e.preventDefault()
     if (!name.trim() || !phone.trim()) return
-    onCreateMember({
-      name,
-      phone,
-      notes,
-      photoWebp,
-      startDate,
-      endDate,
-      months,
-      paymentMethod,
-      qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,
-    })
-    setName('')
-    setPhone('')
-    setNotes('')
-    setPhotoWebp(null)
-    setMonths(1)
-    setStartDate(todayStr)
-    setEndDate(addMonthsToDateInput(todayStr, 1))
-    setQrisProofWebp(null)
-    setShowAddForm(false)
+    onCreateMember(
+      {
+        name,
+        phone,
+        notes,
+        photoWebp,
+        startDate,
+        endDate,
+        months,
+        paymentMethod,
+        qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,
+      },
+      () => {
+        setName('')
+        setPhone('')
+        setNotes('')
+        setPhotoWebp(null)
+        setMonths(1)
+        setStartDate(todayStr)
+        setEndDate(addMonthsToDateInput(todayStr, 1))
+        setQrisProofWebp(null)
+        setShowAddForm(false)
+      }
+    )
   }
 
   const openRenewModal = (e, member) => {
@@ -222,15 +226,19 @@ export default function MembersPage({
   const handleRenewSubmit = (e) => {
     e.preventDefault()
     if (!renewTarget) return
-    onRenewMember({
-      memberId: renewTarget.id,
-      startDate: renewStartDate,
-      endDate: renewEndDate,
-      months: renewMonths,
-      paymentMethod: renewPayment,
-      qrisProofWebp: renewPayment === 'QRIS' ? renewQrisProof : null,
-    })
-    setRenewTarget(null)
+    onRenewMember(
+      {
+        memberId: renewTarget.id,
+        startDate: renewStartDate,
+        endDate: renewEndDate,
+        months: renewMonths,
+        paymentMethod: renewPayment,
+        qrisProofWebp: renewPayment === 'QRIS' ? renewQrisProof : null,
+      },
+      () => {
+        setRenewTarget(null)
+      }
+    )
   }
 
   const renderStatusBadge = (status) => {

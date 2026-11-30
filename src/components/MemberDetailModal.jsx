@@ -91,7 +91,7 @@ export default function MemberDetailModal({
           </button>
         </div>
 
-        <div className="mt-5 grid gap-6 md:grid-cols-12">
+        <div className="mt-5 grid gap-6 md:grid-cols-12 md:items-start">
           {/* Left: 3:4 Member Card + Link + Photo Upload */}
           <div className="space-y-3 md:col-span-6">
             <MemberCard member={member} />

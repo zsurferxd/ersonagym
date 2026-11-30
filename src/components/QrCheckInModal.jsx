@@ -20,6 +20,7 @@ export default function QrCheckInModal({
 }) {
   const [inputCode, setInputCode] = useState('')
   const [result, setResult] = useState(null)
+  const [pendingCheckIn, setPendingCheckIn] = useState(null)
   const [cameraActive, setCameraActive] = useState(false)
   const [cameraError, setCameraError] = useState('')
   const videoRef = useRef(null)
@@ -133,11 +134,29 @@ export default function QrCheckInModal({
       .slice(0, 12)
   }, [inputCode, members])
 
+  const resolveMemberFromInput = (raw) => {
+    const trimmed = String(raw || '').trim()
+    if (!trimmed) return null
+    let targetCode = trimmed
+    try {
+      if (trimmed.includes('http://') || trimmed.includes('https://') || trimmed.startsWith('/?')) {
+        const url = new URL(trimmed, 'https://ersonagym.local')
+        const fromParam = url.searchParams.get('checkin') || url.searchParams.get('card')
+        if (fromParam) targetCode = fromParam.trim()
+      }
+    } catch {
+      // Fallback
+    }
+    const lower = targetCode.toLowerCase()
+    return (
+      members.find((m) => m.id === targetCode || m.memberCode.toLowerCase() === lower) ||
+      null
+    )
+  }
+
   const handleSelectMember = (member) => {
-    const res = onRecordVisit(member.id, { method: 'manual' })
-    setResult(res)
-    setInputCode('')
-    inputRef.current?.focus()
+    setResult(null)
+    setPendingCheckIn({ member, method: 'manual' })
   }
 
   const handleSubmit = (e) => {
@@ -145,11 +164,29 @@ export default function QrCheckInModal({
     const raw = inputCode.trim()
     if (!raw) return
     const isUrl = raw.includes('http://') || raw.includes('https://') || raw.startsWith('/?')
-    const exactMatch = members.find((m) => m.memberCode.toLowerCase() === raw.toLowerCase())
-    const target = isUrl || exactMatch ? raw : matchingMembers[0]?.id || raw
-    const res = onRecordVisit(target, { method: isUrl || exactMatch ? 'qr' : 'manual' })
-    setResult(res)
+    const exactMatch = resolveMemberFromInput(raw)
+    const matched = exactMatch || (!isUrl ? matchingMembers[0] : null)
+    if (!matched) {
+      setResult({ status: 'not_found', member: null, visit: null })
+      setInputCode('')
+      return
+    }
+    setResult(null)
+    setPendingCheckIn({
+      member: matched,
+      method: isUrl || exactMatch ? 'qr' : 'manual',
+    })
     setInputCode('')
+  }
+
+  const handleConfirmPending = () => {
+    if (!pendingCheckIn) return
+    const res = onRecordVisit(pendingCheckIn.member.id, {
+      method: pendingCheckIn.method,
+      force: pendingCheckIn.member.status === 'expired',
+    })
+    setResult(res)
+    setPendingCheckIn(null)
     inputRef.current?.focus()
   }
 
@@ -338,6 +375,58 @@ export default function QrCheckInModal({
           </div>
         )}
       </div>
+
+      {/* Pop-up Konfirmasi Catat Kunjungan */}
+      {pendingCheckIn && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-checkin-title"
+          onClick={() => setPendingCheckIn(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="confirm-checkin-title" className="text-base font-bold text-[#121512]">
+              {t(lang, 'confirmCheckInTitle')}
+            </h3>
+            <div className="mt-3 rounded-xl border border-[#E4E4E7] bg-[#FBFBFA] p-3.5">
+              <p className="font-mono text-xs font-semibold text-[#A84805]">
+                {pendingCheckIn.member.memberCode}
+              </p>
+              <p className="mt-0.5 text-sm font-bold text-[#121512]">
+                {pendingCheckIn.member.name}
+              </p>
+              <p className="mt-1 text-xs text-[#52525B] tabular-nums">
+                {t(lang, 'activePeriod')}: {formatDate(pendingCheckIn.member.endDate)}
+              </p>
+              {pendingCheckIn.member.status === 'expired' && (
+                <p className="mt-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5 text-xs font-semibold text-[#B91C1C]">
+                  {t(lang, 'membershipExpiredWarning')}
+                </p>
+              )}
+            </div>
+            <div className="mt-4 flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => setPendingCheckIn(null)}
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#121512] hover:bg-[#F4F4F5]"
+              >
+                {t(lang, 'cancel')}
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmPending}
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03]"
+              >
+                {t(lang, 'confirmCheckInBtn')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
