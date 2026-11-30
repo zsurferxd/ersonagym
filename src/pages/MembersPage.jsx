@@ -3,12 +3,15 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  ChevronDown,
+  ChevronRight,
   ImagePlus,
   MessageCircle,
   Plus,
   QrCode,
   RefreshCw,
   Search,
+  UserCheck,
   UserPlus,
   X,
 } from 'lucide-react'
@@ -65,7 +68,22 @@ export default function MembersPage({
   const [sortDir, setSortDir] = useState('asc')
   const [showAddForm, setShowAddForm] = useState(false)
   const [showQrModal, setShowQrModal] = useState(false)
+  const [showVisitLog, setShowVisitLog] = useState(true)
   const [detailMemberId, setDetailMemberId] = useState(null)
+
+  const recentMemberVisits = useMemo(() => {
+    return members
+      .flatMap((m) =>
+        (m.visitHistory || []).map((v) => ({
+          ...v,
+          memberId: m.id,
+          memberCode: m.memberCode,
+          memberName: m.name,
+        }))
+      )
+      .sort((a, b) => new Date(b.visitedAt) - new Date(a.visitedAt))
+      .slice(0, 20)
+  }, [members])
 
   // New member state
   const todayStr = toDateInputValue(new Date())
@@ -346,7 +364,7 @@ export default function MembersPage({
               onClick={() => setShowQrModal(true)}
               className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#121512] hover:bg-[#F4F4F5] sm:flex-none"
             >
-              <QrCode className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
+              <UserCheck className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
               <span>{t(lang, 'scanQrCheckIn')}</span>
             </button>
             <button
@@ -785,6 +803,61 @@ export default function MembersPage({
         )}
       </section>
 
+      {/* Log Kunjungan Member Terbaru */}
+      <section className="rounded-xl border border-[#E4E4E7] bg-white">
+        <button
+          type="button"
+          aria-expanded={showVisitLog}
+          onClick={() => setShowVisitLog((prev) => !prev)}
+          className="flex min-h-[52px] w-full items-center justify-between gap-3 px-5 py-3.5 text-left hover:bg-[#FBFBFA]"
+        >
+          <div className="flex items-center gap-2">
+            {showVisitLog ? (
+              <ChevronDown className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="h-4 w-4 text-[#52525B]" aria-hidden="true" />
+            )}
+            <h2 className="text-sm font-bold text-[#121512]">{t(lang, 'memberVisitLogTitle')}</h2>
+          </div>
+          <span className="rounded-md border border-[#E4E4E7] bg-[#FBFBFA] px-2.5 py-0.5 text-xs font-semibold text-[#52525B] tabular-nums">
+            {recentMemberVisits.length}
+          </span>
+        </button>
+
+        {showVisitLog && (
+          <div className="border-t border-[#E4E4E7]">
+            {recentMemberVisits.length === 0 ? (
+              <p className="p-5 text-center text-xs text-[#52525B]">{t(lang, 'noVisitsYet')}</p>
+            ) : (
+              <ul className="divide-y divide-[#E4E4E7]">
+                {recentMemberVisits.map((visit) => (
+                  <li
+                    key={visit.id}
+                    onClick={() => setDetailMemberId(visit.memberId)}
+                    className="flex cursor-pointer items-center justify-between gap-3 px-5 py-3 text-xs hover:bg-[#FBFBFA]"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[#121512]">
+                        {visit.memberName}{' '}
+                        <span className="font-mono font-normal text-[#52525B]">
+                          ({visit.memberCode})
+                        </span>
+                      </p>
+                      <p className="mt-0.5 text-[#52525B] tabular-nums">
+                        {formatDateTime(visit.visitedAt)}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded border border-[#E4E4E7] bg-[#FBFBFA] px-2 py-0.5 font-mono text-[10px] uppercase text-[#52525B]">
+                      {visit.method === 'manual' ? 'Manual' : 'QR'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+      </section>
+
       {/* Modal Detail Member + 3:4 Card + History */}
       <MemberDetailModal
         lang={lang}
@@ -794,10 +867,11 @@ export default function MembersPage({
         onRecordVisit={onRecordVisit}
       />
 
-      {/* Modal Scan QR / Check-in Member */}
+      {/* Modal Catat Kunjungan Member (Nama / Kode / Scan QR) */}
       {showQrModal && (
         <QrCheckInModal
           lang={lang}
+          members={members}
           onClose={() => setShowQrModal(false)}
           onRecordVisit={onRecordVisit}
         />

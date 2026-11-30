@@ -137,9 +137,11 @@ export default function App() {
       ledgerEntries: ledgerRepo.getInRange(startDate, endDate),
       transactionsInRange,
       visitorCount: visitRepo.getVisitorCountInRange(startDate, endDate),
+      walkInVisitsInRange: visitRepo.getVisitsInRange(startDate, endDate),
+      memberVisitsInRange: memberRepo.getVisitsInRange(startDate, endDate),
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dashboardRange, data.transactions, data.allVisits, data.ledger])
+  }, [dashboardRange, data.transactions, data.allVisits, data.ledger, data.members])
 
   const handleRecordMemberVisit = useCallback(
     (codeOrId, options) => {
@@ -308,6 +310,8 @@ export default function App() {
           transactionsInRange={dashboardMetrics.transactionsInRange}
           onAddLedgerEntry={handleAddLedgerEntry}
           visitorCount={dashboardMetrics.visitorCount}
+          walkInVisitsInRange={dashboardMetrics.walkInVisitsInRange}
+          memberVisitsInRange={dashboardMetrics.memberVisitsInRange}
           activeShift={data.activeShift}
           shiftSummary={data.shiftSummary}
           pricing={{

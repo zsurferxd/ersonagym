@@ -1,4 +1,4 @@
-import { getMemberStatus } from '../utils/formatters'
+import { getLocalDateKey, getMemberStatus } from '../utils/formatters'
 import { posRepo } from './posRepo'
 import { ensureSeeded } from './seedData'
 import { settingsRepo } from './settingsRepo'
@@ -260,5 +260,24 @@ export const memberRepo = {
       member: this.getById(rawMember.id),
       visit: newVisit,
     }
+  },
+
+  getVisitsInRange(startKey, endKey) {
+    return this.getAll()
+      .flatMap((member) =>
+        (member.visitHistory || [])
+          .filter((v) => {
+            const key = getLocalDateKey(v.visitedAt)
+            return key >= startKey && key <= endKey
+          })
+          .map((v) => ({
+            ...v,
+            memberId: member.id,
+            memberCode: member.memberCode,
+            memberName: member.name,
+            memberStatus: member.status,
+          }))
+      )
+      .sort((a, b) => new Date(b.visitedAt) - new Date(a.visitedAt))
   },
 }

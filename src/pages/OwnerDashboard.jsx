@@ -30,6 +30,8 @@ export default function OwnerDashboard({
   transactionsInRange = [],
   onAddLedgerEntry,
   visitorCount,
+  walkInVisitsInRange = [],
+  memberVisitsInRange = [],
   activeShift,
   shiftSummary,
   pricing,
@@ -40,10 +42,60 @@ export default function OwnerDashboard({
   const [memberInput, setMemberInput] = useState(String(pricing.memberMonthlyPrice))
   const [pricingSaved, setPricingSaved] = useState(false)
   const [expandedGroups, setExpandedGroups] = useState({})
+  const [visitFilter, setVisitFilter] = useState('all')
+  const [expandedVisitDates, setExpandedVisitDates] = useState({})
 
   const toggleGroup = (key) => {
     setExpandedGroups((prev) => ({ ...prev, [key]: !prev[key] }))
   }
+
+  const toggleVisitDate = (dateKey, defaultOpen = false) => {
+    setExpandedVisitDates((prev) => {
+      const current = prev[dateKey] === undefined ? defaultOpen : prev[dateKey]
+      return { ...prev, [dateKey]: !current }
+    })
+  }
+
+  const groupedVisitsByDate = useMemo(() => {
+    const memberRows = memberVisitsInRange.map((v) => ({
+      id: `m-${v.id}`,
+      kind: 'member',
+      name: v.memberName,
+      code: v.memberCode,
+      visitedAt: v.visitedAt,
+      badge: v.method === 'manual' ? 'Manual' : 'QR',
+      qty: 1,
+    }))
+    const walkInRows = walkInVisitsInRange.map((v) => ({
+      id: `w-${v.id}`,
+      kind: 'walkin',
+      name: v.visitorName,
+      code: null,
+      visitedAt: v.visitedAt,
+      badge: v.paymentMethod,
+      qty: v.qty || 1,
+    }))
+
+    const combined = [...memberRows, ...walkInRows]
+      .filter((item) => visitFilter === 'all' || item.kind === visitFilter)
+      .sort((a, b) => new Date(b.visitedAt) - new Date(a.visitedAt))
+
+    const groups = new Map()
+    combined.forEach((item) => {
+      const dateKey = getLocalDateKey(item.visitedAt)
+      if (!groups.has(dateKey)) {
+        groups.set(dateKey, { dateKey, items: [], memberCount: 0, walkInCount: 0 })
+      }
+      const g = groups.get(dateKey)
+      g.items.push(item)
+      if (item.kind === 'member') {
+        g.memberCount += 1
+      } else {
+        g.walkInCount += item.qty
+      }
+    })
+    return Array.from(groups.values())
+  }, [memberVisitsInRange, walkInVisitsInRange, visitFilter])
 
   const categoryGroups = useMemo(() => {
     const defs = [
@@ -621,6 +673,139 @@ export default function OwnerDashboard({
               </table>
             </div>
           </>
+        )}
+      </section>
+
+      {/* Aktivitas Kunjungan Gym (Terorganisir per Tanggal & Tipe) */}
+      <section className="rounded-xl border border-[#E4E4E7] bg-white p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-[#121512]">
+              {t(lang, 'gymVisitsActivityTitle')}
+            </h2>
+            <p className="mt-0.5 text-xs text-[#52525B] tabular-nums">
+              {memberVisitsInRange.length} {t(lang, 'memberCheckInsLabel')} · {visitorCount}{' '}
+              {t(lang, 'walkInVisitorsLabel')} ({periodLabel})
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] p-1">
+            {[
+              { id: 'all', label: t(lang, 'all') },
+              { id: 'member', label: t(lang, 'memberCheckInsLabel') },
+              { id: 'walkin', label: t(lang, 'walkInVisitorsLabel') },
+            ].map((tab) => {
+              const active = visitFilter === tab.id
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setVisitFilter(tab.id)}
+                  className={`min-h-[36px] rounded-md px-3 text-xs font-semibold transition-colors ${
+                    active
+                      ? 'bg-[#121512] text-white'
+                      : 'text-[#52525B] hover:text-[#121512]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              )
+            })}
+          </div>
+        </div>
+
+        {groupedVisitsByDate.length === 0 ? (
+          <p className="mt-4 rounded-xl border border-[#E4E4E7] bg-[#FBFBFA] p-5 text-center text-xs text-[#52525B]">
+            {t(lang, 'noVisitsInPeriod')}
+          </p>
+        ) : (
+          <div className="mt-4 divide-y divide-[#E4E4E7] rounded-xl border border-[#E4E4E7]">
+            {groupedVisitsByDate.map((group, idx) => {
+              const isOpen =
+                expandedVisitDates[group.dateKey] === undefined
+                  ? idx === 0
+                  : expandedVisitDates[group.dateKey]
+              return (
+                <div key={group.dateKey}>
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    onClick={() => toggleVisitDate(group.dateKey, idx === 0)}
+                    className="flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-[#FBFBFA]"
+                  >
+                    <div className="flex items-center gap-2">
+                      {isOpen ? (
+                        <ChevronDown className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 text-[#52525B]" aria-hidden="true" />
+                      )}
+                      <span className="text-sm font-semibold text-[#121512] tabular-nums">
+                        {formatDate(group.dateKey)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs text-[#52525B] tabular-nums">
+                      {group.memberCount > 0 && (
+                        <span className="rounded border border-[#E4E4E7] bg-[#FBFBFA] px-2 py-0.5 font-medium text-[#121512]">
+                          {group.memberCount} {t(lang, 'memberCheckInsLabel')}
+                        </span>
+                      )}
+                      {group.walkInCount > 0 && (
+                        <span className="rounded border border-[#F3D9C4] bg-[#FFF7ED] px-2 py-0.5 font-medium text-[#A84805]">
+                          {group.walkInCount} {t(lang, 'walkInVisitorsLabel')}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+
+                  {isOpen && (
+                    <div className="border-t border-[#E4E4E7] bg-[#FBFBFA] px-4 py-2.5">
+                      <ul className="divide-y divide-[#E4E4E7] rounded-lg border border-[#E4E4E7] bg-white">
+                        {group.items.map((item) => (
+                          <li
+                            key={item.id}
+                            className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <span className="font-mono font-medium text-[#52525B] tabular-nums">
+                                {formatTime(item.visitedAt)}
+                              </span>
+                              <span
+                                className={`shrink-0 rounded px-2 py-0.5 text-[10px] font-semibold uppercase ${
+                                  item.kind === 'member'
+                                    ? 'bg-[#121512] text-white'
+                                    : 'bg-[#FFF7ED] text-[#A84805]'
+                                }`}
+                              >
+                                {item.kind === 'member'
+                                  ? t(lang, 'memberCheckInsLabel')
+                                  : t(lang, 'walkInVisitorsLabel')}
+                              </span>
+                              <span className="truncate font-semibold text-[#121512]">
+                                {item.name}
+                                {item.code && (
+                                  <span className="ml-1 font-mono font-normal text-[#52525B]">
+                                    ({item.code})
+                                  </span>
+                                )}
+                                {item.kind === 'walkin' && item.qty > 1 && (
+                                  <span className="ml-1 font-normal text-[#52525B]">
+                                    ({item.qty}x)
+                                  </span>
+                                )}
+                              </span>
+                            </div>
+                            <span className="shrink-0 rounded border border-[#E4E4E7] bg-[#FBFBFA] px-2 py-0.5 font-mono text-[10px] uppercase text-[#52525B]">
+                              {item.badge}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
         )}
       </section>
 

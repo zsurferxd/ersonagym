@@ -1,9 +1,23 @@
-import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, Camera, CheckCircle2, Clock, QrCode, X, XCircle } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  Camera,
+  CheckCircle2,
+  Clock,
+  Search,
+  UserCheck,
+  X,
+  XCircle,
+} from 'lucide-react'
 import { formatDate, formatDateTime } from '../utils/formatters'
 import { t } from '../utils/i18n'
 
-export default function QrCheckInModal({ lang = 'id', onClose, onRecordVisit }) {
+export default function QrCheckInModal({
+  lang = 'id',
+  members = [],
+  onClose,
+  onRecordVisit,
+}) {
   const [inputCode, setInputCode] = useState('')
   const [result, setResult] = useState(null)
   const [cameraActive, setCameraActive] = useState(false)
@@ -101,10 +115,36 @@ export default function QrCheckInModal({ lang = 'id', onClose, onRecordVisit }) 
     }
   }, [cameraActive, lang, onRecordVisit])
 
+  const matchingMembers = useMemo(() => {
+    const q = inputCode.trim().toLowerCase()
+    if (!q || q.includes('http://') || q.includes('https://') || q.startsWith('/?')) {
+      return []
+    }
+    return members
+      .filter(
+        (m) =>
+          m.name.toLowerCase().includes(q) ||
+          m.memberCode.toLowerCase().includes(q) ||
+          (m.phone || '').toLowerCase().includes(q)
+      )
+      .slice(0, 6)
+  }, [inputCode, members])
+
+  const handleSelectMember = (member) => {
+    const res = onRecordVisit(member.id, { method: 'manual' })
+    setResult(res)
+    setInputCode('')
+    inputRef.current?.focus()
+  }
+
   const handleSubmit = (e) => {
     e.preventDefault()
-    if (!inputCode.trim()) return
-    const res = onRecordVisit(inputCode.trim(), { method: 'qr' })
+    const raw = inputCode.trim()
+    if (!raw) return
+    const isUrl = raw.includes('http://') || raw.includes('https://') || raw.startsWith('/?')
+    const exactMatch = members.find((m) => m.memberCode.toLowerCase() === raw.toLowerCase())
+    const target = isUrl || exactMatch ? raw : matchingMembers[0]?.id || raw
+    const res = onRecordVisit(target, { method: isUrl || exactMatch ? 'qr' : 'manual' })
     setResult(res)
     setInputCode('')
     inputRef.current?.focus()
@@ -112,7 +152,7 @@ export default function QrCheckInModal({ lang = 'id', onClose, onRecordVisit }) 
 
   const handleForceCheckIn = () => {
     if (!result?.member) return
-    const res = onRecordVisit(result.member.id, { method: 'qr', force: true })
+    const res = onRecordVisit(result.member.id, { method: 'manual', force: true })
     setResult(res)
   }
 
@@ -130,9 +170,9 @@ export default function QrCheckInModal({ lang = 'id', onClose, onRecordVisit }) 
       >
         <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
           <div className="flex items-center gap-2">
-            <QrCode className="h-5 w-5 text-[#A84805]" aria-hidden="true" />
+            <UserCheck className="h-5 w-5 text-[#A84805]" aria-hidden="true" />
             <h2 id="qr-checkin-modal-title" className="text-base font-bold text-[#121512]">
-              {t(lang, 'qrCheckInTitle')}
+              {t(lang, 'recordVisitModalTitle')}
             </h2>
           </div>
           <button
@@ -145,23 +185,29 @@ export default function QrCheckInModal({ lang = 'id', onClose, onRecordVisit }) 
           </button>
         </div>
 
-        <p className="mt-3 text-xs text-[#52525B]">{t(lang, 'scanQrHint')}</p>
+        <p className="mt-3 text-xs text-[#52525B]">{t(lang, 'recordVisitModalHint')}</p>
 
         <form onSubmit={handleSubmit} className="mt-3 space-y-3">
           <div>
             <label htmlFor="qr-code-input" className="mb-1 block text-xs font-medium text-[#52525B]">
-              {t(lang, 'memberCodeOrUrl')}
+              {t(lang, 'memberNameCodeOrQr')}
             </label>
             <div className="flex gap-2">
-              <input
-                ref={inputRef}
-                id="qr-code-input"
-                type="text"
-                value={inputCode}
-                onChange={(e) => setInputCode(e.target.value)}
-                placeholder="ERS-001"
-                className="min-h-[44px] flex-1 rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] px-3 font-mono text-sm text-[#121512] focus:border-[#A84805] focus:bg-white focus:outline-none"
-              />
+              <div className="relative flex-1">
+                <Search
+                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#71717A]"
+                  aria-hidden="true"
+                />
+                <input
+                  ref={inputRef}
+                  id="qr-code-input"
+                  type="text"
+                  value={inputCode}
+                  onChange={(e) => setInputCode(e.target.value)}
+                  placeholder="Budi / ERS-001"
+                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] pr-3 pl-9 text-sm text-[#121512] focus:border-[#A84805] focus:bg-white focus:outline-none"
+                />
+              </div>
               <button
                 type="submit"
                 className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03]"
@@ -170,6 +216,40 @@ export default function QrCheckInModal({ lang = 'id', onClose, onRecordVisit }) 
               </button>
             </div>
           </div>
+
+          {matchingMembers.length > 0 && (
+            <ul className="divide-y divide-[#E4E4E7] overflow-hidden rounded-lg border border-[#E4E4E7] bg-[#FBFBFA]">
+              {matchingMembers.map((m) => (
+                <li key={m.id}>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectMember(m)}
+                    className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-white"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-[#121512]">{m.name}</p>
+                      <p className="font-mono text-[11px] text-[#52525B]">{m.memberCode}</p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded border px-2 py-0.5 text-[11px] font-medium ${
+                        m.status === 'expired'
+                          ? 'border-red-200 bg-red-50 text-red-800'
+                          : m.status === 'hampir_habis'
+                            ? 'border-[#F3D9C4] bg-[#FFF7ED] text-[#A84805]'
+                            : 'border-[#E4E4E7] bg-white text-[#15803D]'
+                      }`}
+                    >
+                      {m.status === 'expired'
+                        ? t(lang, 'expired')
+                        : m.status === 'hampir_habis'
+                          ? t(lang, 'expiringSoon')
+                          : t(lang, 'active')}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
 
           <button
             type="button"
