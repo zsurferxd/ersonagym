@@ -159,4 +159,4 @@ Saat klien setuju melanjutkan ke produksi, ubah fungsi berikut menjadi `async` k
 ### D. Privasi Kartu Publik, Hosting 2 Domain & Storage Bucket
 - Halaman publik `costagym.ersona.site/member/<card_token>` hanya menampilkan Nama, Foto, Kode Member, Status, Masa Berlaku, dan QR Code (Nomor HP & Catatan disembunyikan).
 - `costagym.ersona.site` & `admincosta.ersona.site` di-host pada 1 project Cloudflare Pages (branch `production`) dengan deteksi `window.location.hostname`.
-- Foto member & bukti QRIS disimpan di **Supabase Storage Bucket** (`member-photos` dan `qris-proofs`) dalam format WebP.
+- Foto member & bukti QRIS disimpan di **Cloudflare R2 Bucket** (10 GB gratis, egress \$0) melalui endpoint Cloudflare Worker yang memverifikasi token Supabase Auth.
