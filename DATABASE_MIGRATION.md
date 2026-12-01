@@ -147,3 +147,16 @@ Saat klien setuju melanjutkan ke produksi, ubah fungsi berikut menjadi `async` k
 - **Notifikasi Background & Feedback:**
   - Bunyi *beep* via Web Audio API + **Windows Notification (`Notification API`)** di pojok layar berisi **foto member, nama, kode, status aktif/expired, dan total kunjungan** meskipun tab browser diminimize.
   - Setup PC kasir: masukkan domain aplikasi ke daftar **Always keep these sites active** di Settings → Performance Chrome/Edge agar koneksi serial tidak terputus saat tab inactive.
+
+### C. Auth Username, Manajemen Akun & Hak Akses (Owner Dashboard)
+- **Login pakai Username:** Form login menerima `username` (mis. `owner`, `kasir`), lalu dikonversi otomatis ke email internal (`<username>@costagym.local`) untuk `supabase.auth.signInWithPassword()`. Email confirmation dimatikan di Supabase Auth.
+- **2 Akun Awal Default:**
+  - `owner` (role: `owner`, password default: `owner123`)
+  - `kasir` (role: `kasir`, password default: `kasir123`)
+- **Manajemen Akun & Privilege di Dashboard Owner:**
+  - Owner dapat membuat akun staf baru, mengubah role (`owner` / `kasir`), dan mengatur izin/privilege spesifik (via Supabase Edge Function dengan `service_role` yang terproteksi hanya untuk `owner` + kolom `permissions jsonb` di `public.profiles`).
+
+### D. Privasi Kartu Publik, Hosting 2 Domain & Storage Bucket
+- Halaman publik `costagym.ersona.site/member/<card_token>` hanya menampilkan Nama, Foto, Kode Member, Status, Masa Berlaku, dan QR Code (Nomor HP & Catatan disembunyikan).
+- `costagym.ersona.site` & `admincosta.ersona.site` di-host pada 1 project Cloudflare Pages (branch `production`) dengan deteksi `window.location.hostname`.
+- Foto member & bukti QRIS disimpan di **Supabase Storage Bucket** (`member-photos` dan `qris-proofs`) dalam format WebP.
