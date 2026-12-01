@@ -124,3 +124,22 @@ Saat klien setuju melanjutkan ke produksi, ubah fungsi berikut menjadi `async` k
 - [ ] `src/repositories/shiftRepo.js`: `getAll()`, `getActiveShift()`, `getClosedShifts()`, `getShiftSummary()`, `openShift()`, `closeActiveShift()`
 - [ ] `src/repositories/settingsRepo.js`: ganti `demoRole` dengan `supabase.auth.getUser()` + `profiles.role`; hapus `resetDemoData()` pada build produksi.
 - [ ] `src/App.jsx`: ubah `loadSnapshot()` menjadi `async` di dalam `useEffect` dengan state loading.
+
+---
+
+## 4. Rencana Fitur Produksi (Saat Migrasi ke Supabase)
+
+### A. Link Kartu Member Acak (`card_token`)
+- Tambahkan kolom `card_token text UNIQUE NOT NULL` pada tabel `public.members` (diisi token acak 22–24 karakter saat member dibuat).
+- Rute publik kartu member diubah dari `/?card=ERS-001` menjadi `/member/<card_token>` (mis. `costagym.ersona.site/member/unsAh754s2ghsc7823bHIK`) dengan SPA fallback ke `index.html`.
+- QR Code pada kartu member berisi `card_token` (atau URL check-in yang memuat `card_token`).
+
+### B. QR Scanner Meja Kasir (Opsi A: Web Serial API + Fallback Keyboard HID)
+- **Hardware:** 2D QR Scanner disetel ke mode **USB-COM (Virtual Serial)** agar hasil scan masuk ke port `COMx` dan tidak mengetik ke aplikasi lain saat kasir bekerja.
+- **Browser Integration (Chrome/Edge):**
+  - Tambahkan tombol **"Hubungkan Scanner (COM)"** di header/tab Member menggunakan `navigator.serial.requestPort()`.
+  - Saat ada data masuk dari port serial, sistem langsung memanggil Supabase (`record_member_visit_by_token`) untuk mencatat kunjungan ke tabel `member_visits` secara otomatis tanpa klik konfirmasi admin.
+  - Tetap sediakan fallback mode **USB-HID (Keyboard)** pada halaman Kiosk Check-in.
+- **Notifikasi Background & Feedback:**
+  - Bunyi *beep* via Web Audio API + **Windows Notification (`Notification API`)** di pojok layar berisi **foto member, nama, kode, status aktif/expired, dan total kunjungan** meskipun tab browser diminimize.
+  - Setup PC kasir: masukkan domain aplikasi ke daftar **Always keep these sites active** di Settings → Performance Chrome/Edge agar koneksi serial tidak terputus saat tab inactive.
