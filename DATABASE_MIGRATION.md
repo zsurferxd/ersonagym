@@ -131,7 +131,11 @@ Saat klien setuju melanjutkan ke produksi, ubah fungsi berikut menjadi `async` k
 
 ### A. Link Kartu Member Acak (`card_token`)
 - Tambahkan kolom `card_token text UNIQUE NOT NULL` pada tabel `public.members` (diisi token acak 22–24 karakter saat member dibuat).
-- Rute publik kartu member diubah dari `/?card=ERS-001` menjadi `/member/<card_token>` (mis. `costagym.ersona.site/member/unsAh754s2ghsc7823bHIK`) dengan SPA fallback ke `index.html`.
+- **Arsitektur 2 Domain:**
+  - `costagym.ersona.site`:
+    - `/` (halaman utama): tampilan minimal hanya tulisan **Costa Gym** (bukan web profile).
+    - `/member/<card_token>`: rute publik kartu member (mis. `costagym.ersona.site/member/unsAh754s2ghsc7823bHIK`) dengan SPA fallback ke `index.html`.
+  - `admincosta.ersona.site`: sistem operasional kasir & owner (login, dashboard, pengunjung, member, kasir, shift).
 - QR Code pada kartu member berisi `card_token` (atau URL check-in yang memuat `card_token`).
 
 ### B. QR Scanner Meja Kasir (Opsi A: Web Serial API + Fallback Keyboard HID)
