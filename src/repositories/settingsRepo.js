@@ -126,4 +126,26 @@ export const settingsRepo = {
 
     return mapSettingsRow(data)
   },
+
+  async updateWaTemplate(waReceiptTemplate) {
+    const cleanTemplate =
+      typeof waReceiptTemplate === 'string' && waReceiptTemplate.trim()
+        ? waReceiptTemplate.trim()
+        : DEFAULT_WA_RECEIPT_TEMPLATE
+
+    const { data, error } = await supabase
+      .from('settings')
+      .update({ wa_receipt_template: cleanTemplate })
+      .eq('id', 1)
+      .select(
+        'business_name, walkin_price, member_monthly_price, wa_receipt_template, last_retention_cleanup_at, updated_at'
+      )
+      .single()
+
+    if (error) {
+      throw new Error(error.message || 'Gagal memperbarui template pesan WhatsApp.')
+    }
+
+    return mapSettingsRow(data)
+  },
 }

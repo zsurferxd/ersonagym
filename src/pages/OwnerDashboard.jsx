@@ -1,10 +1,14 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { StaffManagementSection } from '../components/StaffManagementSection'
 import { hasStaffPermission } from '../repositories/authRepo'
 import { ledgerRepo } from '../repositories/ledgerRepo'
 import { posRepo } from '../repositories/posRepo'
-import { DEFAULT_WA_RECEIPT_TEMPLATE, settingsRepo } from '../repositories/settingsRepo'
+import {
+  DEFAULT_WA_RECEIPT_TEMPLATE,
+  formatWaReceiptMessage,
+  settingsRepo,
+} from '../repositories/settingsRepo'
 import { shiftRepo } from '../repositories/shiftRepo'
 import { visitRepo } from '../repositories/visitRepo'
 import { formatDateTime, formatRupiah, getLocalDateKey } from '../utils/formatters'
@@ -25,15 +29,15 @@ function getPresetDates(preset) {
   return { startKey: getLocalDateKey(monthStart.toISOString()), endKey: todayKey }
 }
 
-const TEMPLATE_VARIABLES = [
-  '{no_struk}',
-  '{tanggal}',
-  '{nama}',
-  '{kategori}',
-  '{rincian}',
-  '{total}',
-  '{metode}',
-  '{link_kartu}',
+const TEMPLATE_SNIPPETS = [
+  { label: '+ No. Struk', token: '{no_struk}' },
+  { label: '+ Tanggal', token: '{tanggal}' },
+  { label: '+ Nama Pelanggan', token: '{nama}' },
+  { label: '+ Kategori', token: '{kategori}' },
+  { label: '+ Daftar Item', token: '{rincian}' },
+  { label: '+ Total Bayar', token: '{total}' },
+  { label: '+ Metode Bayar', token: '{metode}' },
+  { label: '+ Link Kartu Member', token: '{link_kartu}' },
 ]
 
 export function OwnerDashboard({
@@ -63,15 +67,19 @@ export function OwnerDashboard({
   const [savingLedger, setSavingLedger] = useState(false)
   const [ledgerFeedback, setLedgerFeedback] = useState('')
 
-  const [settingsDraft, setSettingsDraft] = useState(null)
-  const walkinPriceInput = settingsDraft?.walkin ?? String(settings?.walkinPrice ?? 30000)
+  const [pricingDraft, setPricingDraft] = useState(null)
+  const walkinPriceInput = pricingDraft?.walkin ?? String(settings?.walkinPrice ?? 30000)
   const memberPriceInput =
-    settingsDraft?.member ?? String(settings?.memberMonthlyPrice ?? 175000)
-  const waTemplateInput =
-    settingsDraft?.waTemplate ??
-    (settings?.waReceiptTemplate || DEFAULT_WA_RECEIPT_TEMPLATE)
+    pricingDraft?.member ?? String(settings?.memberMonthlyPrice ?? 175000)
   const [savingPricing, setSavingPricing] = useState(false)
   const [pricingSavedMsg, setPricingSavedMsg] = useState('')
+
+  const waTextareaRef = useRef(null)
+  const [waTemplateDraft, setWaTemplateDraft] = useState(null)
+  const waTemplateInput =
+    waTemplateDraft ?? (settings?.waReceiptTemplate || DEFAULT_WA_RECEIPT_TEMPLATE)
+  const [savingWaTemplate, setSavingWaTemplate] = useState(false)
+  const [waSavedMsg, setWaSavedMsg] = useState('')
 
   const [deleteTxTarget, setDeleteTxTarget] = useState(null)
   const [confirmDeleteLedger, setConfirmDeleteLedger] = useState(null)
@@ -208,16 +216,52 @@ export function OwnerDashboard({
       await settingsRepo.updatePricing({
         walkinPrice: Number(walkinPriceInput) || 0,
         memberMonthlyPrice: Number(memberPriceInput) || 0,
-        waReceiptTemplate: waTemplateInput,
       })
-      setSettingsDraft(null)
-      setPricingSavedMsg('Pengaturan tarif dan template pesan WhatsApp berhasil disimpan.')
+      setPricingDraft(null)
+      setPricingSavedMsg('Tarif berhasil disimpan.')
       await onRefresh()
     } catch (err) {
-      setActionError(err.message || 'Gagal memperbarui pengaturan.')
+      setActionError(err.message || 'Gagal memperbarui tarif.')
     } finally {
       setSavingPricing(false)
     }
+  }
+
+  const handleSaveWaTemplate = async (e) => {
+    e.preventDefault()
+    if (!canManagePricing) return
+    setSavingWaTemplate(true)
+    setWaSavedMsg('')
+    setActionError('')
+    try {
+      await settingsRepo.updateWaTemplate(waTemplateInput)
+      setWaTemplateDraft(null)
+      setWaSavedMsg('Template pesan WhatsApp berhasil disimpan.')
+      await onRefresh()
+    } catch (err) {
+      setActionError(err.message || 'Gagal memperbarui template WhatsApp.')
+    } finally {
+      setSavingWaTemplate(false)
+    }
+  }
+
+  const handleInsertSnippet = (token) => {
+    if (!canManagePricing) return
+    const el = waTextareaRef.current
+    if (!el) {
+      setWaTemplateDraft(`${waTemplateInput}${waTemplateInput.endsWith('\n') ? '' : ' '}${token}`)
+      return
+    }
+    const start = el.selectionStart ?? waTemplateInput.length
+    const end = el.selectionEnd ?? waTemplateInput.length
+    const nextText =
+      waTemplateInput.slice(0, start) + token + waTemplateInput.slice(end)
+    setWaTemplateDraft(nextText)
+    requestAnimationFrame(() => {
+      el.focus()
+      const caret = start + token.length
+      el.setSelectionRange(caret, caret)
+    })
   }
 
   const handleConfirmDeleteLedger = async () => {
@@ -236,19 +280,31 @@ export function OwnerDashboard({
     }
   }
 
-  const updateDraftField = (field, val) => {
-    setSettingsDraft((prev) => ({
+  const updatePricingField = (field, val) => {
+    setPricingDraft((prev) => ({
       walkin: field === 'walkin' ? val : (prev?.walkin ?? String(settings?.walkinPrice ?? 30000)),
       member:
         field === 'member'
           ? val
           : (prev?.member ?? String(settings?.memberMonthlyPrice ?? 175000)),
-      waTemplate:
-        field === 'waTemplate'
-          ? val
-          : (prev?.waTemplate ?? (settings?.waReceiptTemplate || DEFAULT_WA_RECEIPT_TEMPLATE)),
     }))
   }
+
+  const waPreviewText = useMemo(
+    () =>
+      formatWaReceiptMessage({
+        template: waTemplateInput,
+        receiptNo: 'INV-20261202-A1B2C3',
+        dateText: '02 Des 2026, 14.30',
+        customerName: 'Budi Santoso',
+        category: 'Membership',
+        itemLines: '- Membership Baru (1 Bulan) x1: Rp175.000',
+        totalText: 'Rp175.000',
+        paymentMethod: 'QRIS',
+        memberCardUrl: 'https://costagym.ersona.site/member/contoh-kartu',
+      }),
+    [waTemplateInput]
+  )
 
   return (
     <div className="space-y-6">
@@ -716,22 +772,23 @@ export function OwnerDashboard({
           </div>
         </div>
       ) : effectiveSection === 'pricing' ? (
-        <section className="max-w-2xl rounded-lg border border-border-subtle bg-surface p-6 space-y-5">
-          <div>
-            <h2 className="text-base font-bold text-abyssal">Pengaturan Tarif &amp; Pesan WhatsApp</h2>
-            <p className="text-xs text-ink-muted mt-0.5">
-              Atur tarif tiket harian, iuran membership bulanan, serta format pesan saat mengirim struk ke WhatsApp pelanggan.
-            </p>
-          </div>
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          {/* Kartu 1: Pengaturan Tarif (Terpisah) */}
+          <section className="xl:col-span-5 rounded-lg border border-border-subtle bg-surface p-6 space-y-4">
+            <div>
+              <h2 className="text-base font-bold text-abyssal">Pengaturan Tarif</h2>
+              <p className="text-xs text-ink-muted mt-0.5">
+                Atur harga tiket pengunjung harian dan iuran bulanan member Costa Gym.
+              </p>
+            </div>
 
-          {pricingSavedMsg ? (
-            <p className="rounded border border-emerald-200 bg-[#F0FDF4] px-3 py-2 text-xs font-semibold text-signal-success">
-              {pricingSavedMsg}
-            </p>
-          ) : null}
+            {pricingSavedMsg ? (
+              <p className="rounded border border-emerald-200 bg-[#F0FDF4] px-3 py-2 text-xs font-semibold text-signal-success">
+                {pricingSavedMsg}
+              </p>
+            ) : null}
 
-          <form onSubmit={handleSavePricing} className="space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <form onSubmit={handleSavePricing} className="space-y-4">
               <div>
                 <label
                   htmlFor={`${formId}-walkin-price`}
@@ -745,7 +802,7 @@ export function OwnerDashboard({
                   min={0}
                   disabled={!canManagePricing}
                   value={walkinPriceInput}
-                  onChange={(e) => updateDraftField('walkin', e.target.value)}
+                  onChange={(e) => updatePricingField('walkin', e.target.value)}
                   className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal disabled:bg-canvas"
                 />
               </div>
@@ -763,71 +820,119 @@ export function OwnerDashboard({
                   min={0}
                   disabled={!canManagePricing}
                   value={memberPriceInput}
-                  onChange={(e) => updateDraftField('member', e.target.value)}
+                  onChange={(e) => updatePricingField('member', e.target.value)}
                   className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal disabled:bg-canvas"
                 />
               </div>
-            </div>
 
-            <div className="border-t border-border-subtle pt-4 space-y-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label
-                  htmlFor={`${formId}-wa-template`}
-                  className="block text-xs font-semibold text-abyssal"
+              {canManagePricing ? (
+                <button
+                  type="submit"
+                  disabled={savingPricing}
+                  className="w-full min-h-[44px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
                 >
-                  Template Pesan Struk WhatsApp
-                </label>
-                {canManagePricing ? (
-                  <button
-                    type="button"
-                    onClick={() => updateDraftField('waTemplate', DEFAULT_WA_RECEIPT_TEMPLATE)}
-                    className="rounded border border-border-subtle bg-canvas px-2.5 py-1 text-[11px] font-semibold text-abyssal hover:bg-surface-muted"
-                  >
-                    Reset Default
-                  </button>
-                ) : null}
-              </div>
+                  {savingPricing ? t(lang, 'saving') : 'Simpan Tarif'}
+                </button>
+              ) : (
+                <p className="text-xs text-ink-muted">
+                  Hanya Owner atau Staff berizin yang dapat mengubah tarif.
+                </p>
+              )}
+            </form>
+          </section>
 
-              <textarea
-                id={`${formId}-wa-template`}
-                rows={9}
-                disabled={!canManagePricing}
-                value={waTemplateInput}
-                onChange={(e) => updateDraftField('waTemplate', e.target.value)}
-                className="w-full rounded-md border border-border-subtle bg-surface p-3 font-mono text-xs text-abyssal leading-relaxed disabled:bg-canvas"
-              />
-
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
-                <span>Variabel tersedia:</span>
-                {TEMPLATE_VARIABLES.map((token) => (
-                  <code
-                    key={token}
-                    className="rounded bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-semibold text-abyssal border border-border-subtle"
-                  >
-                    {token}
-                  </code>
-                ))}
+          {/* Kartu 2: Template Pesan Struk WhatsApp (Terpisah & Simpel) */}
+          <section className="xl:col-span-7 rounded-lg border border-border-subtle bg-surface p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-abyssal">Template Pesan Struk WhatsApp</h2>
+                <p className="text-xs text-ink-muted mt-0.5">
+                  Ketik pesan seperti chat WA biasa, lalu klik tombol di bawah untuk menyisipkan data otomatis.
+                </p>
               </div>
-              <p className="text-[11px] text-ink-muted">
-                Variabel <code className="font-mono font-semibold text-abyssal">{'{link_kartu}'}</code> otomatis diisi tautan Kartu Member Digital saat mengirim struk pendaftaran atau perpanjangan member.
-              </p>
+              {canManagePricing ? (
+                <button
+                  type="button"
+                  onClick={() => setWaTemplateDraft(DEFAULT_WA_RECEIPT_TEMPLATE)}
+                  className="min-h-[34px] rounded border border-border-subtle bg-canvas px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                >
+                  Reset ke Bawaan
+                </button>
+              ) : null}
             </div>
 
-            {canManagePricing ? (
-              <button
-                type="submit"
-                disabled={savingPricing}
-                className="w-full min-h-[44px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
-              >
-                {savingPricing ? t(lang, 'saving') : 'Simpan Pengaturan'}
-              </button>
-            ) : (
-              <p className="text-xs text-ink-muted">
-                Hanya Owner atau Staff berizin yang dapat mengubah pengaturan.
+            {waSavedMsg ? (
+              <p className="rounded border border-emerald-200 bg-[#F0FDF4] px-3 py-2 text-xs font-semibold text-signal-success">
+                {waSavedMsg}
               </p>
-            )}
-          </form>
-        </section>
+            ) : null}
+
+            <form onSubmit={handleSaveWaTemplate} className="space-y-4">
+              {canManagePricing ? (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-abyssal">
+                    Klik untuk menyisipkan data otomatis ke teks:
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {TEMPLATE_SNIPPETS.map((item) => (
+                      <button
+                        key={item.token}
+                        type="button"
+                        onClick={() => handleInsertSnippet(item.token)}
+                        className="min-h-[32px] rounded-md border border-brand-border bg-brand-tint px-2.5 text-xs font-semibold text-brand-primary-hover hover:bg-teal-100 transition-colors"
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                <div>
+                  <label
+                    htmlFor={`${formId}-wa-template`}
+                    className="block text-xs font-semibold text-abyssal mb-1"
+                  >
+                    Isi Pesan WhatsApp
+                  </label>
+                  <textarea
+                    id={`${formId}-wa-template`}
+                    ref={waTextareaRef}
+                    rows={10}
+                    disabled={!canManagePricing}
+                    value={waTemplateInput}
+                    onChange={(e) => setWaTemplateDraft(e.target.value)}
+                    className="w-full rounded-md border border-border-subtle bg-surface p-3 text-xs text-abyssal leading-relaxed disabled:bg-canvas"
+                  />
+                </div>
+
+                <div>
+                  <p className="text-xs font-semibold text-abyssal mb-1">
+                    Contoh Hasil Chat di WhatsApp
+                  </p>
+                  <div className="min-h-[212px] rounded-md border border-emerald-200 bg-[#F0FDF4] p-3 text-xs text-abyssal whitespace-pre-wrap leading-relaxed">
+                    {waPreviewText}
+                  </div>
+                </div>
+              </div>
+
+              {canManagePricing ? (
+                <button
+                  type="submit"
+                  disabled={savingWaTemplate}
+                  className="w-full min-h-[44px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                >
+                  {savingWaTemplate ? t(lang, 'saving') : 'Simpan Template WhatsApp'}
+                </button>
+              ) : (
+                <p className="text-xs text-ink-muted">
+                  Hanya Owner atau Staff berizin yang dapat mengubah template WhatsApp.
+                </p>
+              )}
+            </form>
+          </section>
+        </div>
       ) : (
         <StaffManagementSection currentProfile={profile} lang={lang} />
       )}
