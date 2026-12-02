@@ -1,10 +1,34 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts'
 import { createClient } from 'npm:@supabase/supabase-js@2'
 
-const corsHeaders = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://admincosta.ersona.site',
+  'https://costagym.pages.dev',
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:4173',
+]
+
+function resolveCorsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get('Origin') || ''
+  const envAllowed = (Deno.env.get('ALLOWED_ORIGINS') ?? '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+  const allowlist = envAllowed.length > 0 ? envAllowed : DEFAULT_ALLOWED_ORIGINS
+  const isPagesPreview = /^https:\/\/[a-z0-9-]+\.costagym\.pages\.dev$/i.test(origin)
+  const isAllowed = Boolean(origin) && (allowlist.includes(origin) || isPagesPreview)
+
+  const headers: Record<string, string> = {
+    Vary: 'Origin',
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  }
+  if (isAllowed) {
+    headers['Access-Control-Allow-Origin'] = origin
+  }
+  return headers
 }
 
 const DEFAULT_PERMISSIONS = {
@@ -23,10 +47,10 @@ const OWNER_PERMISSIONS = {
   manage_pricing: true,
 }
 
-function jsonResponse(body: unknown, status = 200) {
+function jsonResponse(req: Request, body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    headers: { ...resolveCorsHeaders(req), 'Content-Type': 'application/json' },
   })
 }
 
@@ -50,17 +74,17 @@ function sanitizePermissions(role: string, raw: Record<string, unknown> | undefi
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') {
-    return new Response('ok', { headers: corsHeaders })
+    return new Response('ok', { headers: resolveCorsHeaders(req) })
   }
   if (req.method !== 'POST') {
-    return jsonResponse({ error: 'Method not allowed' }, 405)
+    return jsonResponse(req, { error: 'Method not allowed' }, 405)
   }
 
   try {
     const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? ''
     const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? ''
     if (!supabaseUrl || !serviceRoleKey) {
-      return jsonResponse({ error: 'Server configuration incomplete.' }, 500)
+      return jsonResponse(req, { error: 'Server configuration incomplete.' }, 500)
     }
 
     const adminClient = createClient(supabaseUrl, serviceRoleKey, {
@@ -70,12 +94,12 @@ Deno.serve(async (req: Request) => {
     const authHeader = req.headers.get('Authorization') || ''
     const token = authHeader.replace(/^Bearer\s+/i, '').trim()
     if (!token) {
-      return jsonResponse({ error: 'Token otentikasi diperlukan.' }, 401)
+      return jsonResponse(req, { error: 'Token otentikasi diperlukan.' }, 401)
     }
 
     const { data: userData, error: userErr } = await adminClient.auth.getUser(token)
     if (userErr || !userData?.user) {
-      return jsonResponse({ error: 'Sesi tidak valid atau kadaluarsa.' }, 401)
+      return jsonResponse(req, { error: 'Sesi tidak valid atau kadaluarsa.' }, 401)
     }
 
     const callerId = userData.user.id
@@ -86,7 +110,7 @@ Deno.serve(async (req: Request) => {
       .single()
 
     if (profErr || !callerProfile || !callerProfile.is_active || callerProfile.role !== 'owner') {
-      return jsonResponse({ error: 'Akses ditolak: khusus akun Owner aktif.' }, 403)
+      return jsonResponse(req, { error: 'Akses ditolak: khusus akun Owner aktif.' }, 403)
     }
 
     const body = await req.json()
@@ -97,8 +121,8 @@ Deno.serve(async (req: Request) => {
         .from('profiles')
         .select('id, username, full_name, role, permissions, is_active, created_at, updated_at')
         .order('created_at', { ascending: true })
-      if (error) return jsonResponse({ error: error.message }, 400)
-      return jsonResponse({ staff: data || [] })
+      if (error) return jsonResponse(req, { error: error.message }, 400)
+      return jsonResponse(req, { staff: data || [] })
     }
 
     if (action === 'create') {
@@ -109,13 +133,13 @@ Deno.serve(async (req: Request) => {
       const permissions = sanitizePermissions(role, body?.permissions)
 
       if (username.length < 3) {
-        return jsonResponse({ error: 'Username minimal 3 karakter (huruf/angka/titik/garis).' }, 400)
+        return jsonResponse(req, { error: 'Username minimal 3 karakter (huruf/angka/titik/garis).' }, 400)
       }
       if (!fullName) {
-        return jsonResponse({ error: 'Nama lengkap wajib diisi.' }, 400)
+        return jsonResponse(req, { error: 'Nama lengkap wajib diisi.' }, 400)
       }
       if (password.length < 6) {
-        return jsonResponse({ error: 'Password minimal 6 karakter.' }, 400)
+        return jsonResponse(req, { error: 'Password minimal 6 karakter.' }, 400)
       }
 
       const { data: existing } = await adminClient
@@ -125,7 +149,7 @@ Deno.serve(async (req: Request) => {
         .maybeSingle()
 
       if (existing) {
-        return jsonResponse({ error: `Username "${username}" sudah digunakan.` }, 409)
+        return jsonResponse(req, { error: `Username "${username}" sudah digunakan.` }, 409)
       }
 
       const email = `${username}@costagym.local`
@@ -137,7 +161,7 @@ Deno.serve(async (req: Request) => {
       })
 
       if (authErr || !createdAuth?.user) {
-        return jsonResponse({ error: authErr?.message || 'Gagal membuat akun auth.' }, 400)
+        return jsonResponse(req, { error: authErr?.message || 'Gagal membuat akun auth.' }, 400)
       }
 
       const { data: insertedProfile, error: insertErr } = await adminClient
@@ -155,15 +179,15 @@ Deno.serve(async (req: Request) => {
 
       if (insertErr) {
         await adminClient.auth.admin.deleteUser(createdAuth.user.id)
-        return jsonResponse({ error: insertErr.message }, 400)
+        return jsonResponse(req, { error: insertErr.message }, 400)
       }
 
-      return jsonResponse({ staff: insertedProfile }, 201)
+      return jsonResponse(req, { staff: insertedProfile }, 201)
     }
 
     if (action === 'update') {
       const userId = String(body?.userId || '').trim()
-      if (!userId) return jsonResponse({ error: 'ID staf wajib disertakan.' }, 400)
+      if (!userId) return jsonResponse(req, { error: 'ID staf wajib disertakan.' }, 400)
 
       const { data: target, error: targetErr } = await adminClient
         .from('profiles')
@@ -172,7 +196,7 @@ Deno.serve(async (req: Request) => {
         .single()
 
       if (targetErr || !target) {
-        return jsonResponse({ error: 'Akun staf tidak ditemukan.' }, 404)
+        return jsonResponse(req, { error: 'Akun staf tidak ditemukan.' }, 404)
       }
 
       const nextRole = body?.role === 'owner' ? 'owner' : body?.role === 'kasir' ? 'kasir' : target.role
@@ -181,17 +205,17 @@ Deno.serve(async (req: Request) => {
       const nextPermissions = sanitizePermissions(nextRole, body?.permissions ?? target.permissions)
 
       if (userId === callerId && (nextRole !== 'owner' || !nextActive)) {
-        return jsonResponse({ error: 'Akun Owner yang sedang login tidak boleh dinonaktifkan atau diturunkan rolenya.' }, 400)
+        return jsonResponse(req, { error: 'Akun Owner yang sedang login tidak boleh dinonaktifkan atau diturunkan rolenya.' }, 400)
       }
 
       if (typeof body?.password === 'string' && body.password.length > 0) {
         if (body.password.length < 6) {
-          return jsonResponse({ error: 'Password baru minimal 6 karakter.' }, 400)
+          return jsonResponse(req, { error: 'Password baru minimal 6 karakter.' }, 400)
         }
         const { error: pwErr } = await adminClient.auth.admin.updateUserById(userId, {
           password: body.password,
         })
-        if (pwErr) return jsonResponse({ error: pwErr.message }, 400)
+        if (pwErr) return jsonResponse(req, { error: pwErr.message }, 400)
       }
 
       const { data: updated, error: updateErr } = await adminClient
@@ -206,24 +230,24 @@ Deno.serve(async (req: Request) => {
         .select()
         .single()
 
-      if (updateErr) return jsonResponse({ error: updateErr.message }, 400)
-      return jsonResponse({ staff: updated })
+      if (updateErr) return jsonResponse(req, { error: updateErr.message }, 400)
+      return jsonResponse(req, { staff: updated })
     }
 
     if (action === 'delete') {
       const userId = String(body?.userId || '').trim()
-      if (!userId) return jsonResponse({ error: 'ID staf wajib disertakan.' }, 400)
+      if (!userId) return jsonResponse(req, { error: 'ID staf wajib disertakan.' }, 400)
       if (userId === callerId) {
-        return jsonResponse({ error: 'Tidak dapat menghapus akun yang sedang login.' }, 400)
+        return jsonResponse(req, { error: 'Tidak dapat menghapus akun yang sedang login.' }, 400)
       }
 
       const { error: delErr } = await adminClient.auth.admin.deleteUser(userId)
-      if (delErr) return jsonResponse({ error: delErr.message }, 400)
-      return jsonResponse({ deleted: true, userId })
+      if (delErr) return jsonResponse(req, { error: delErr.message }, 400)
+      return jsonResponse(req, { deleted: true, userId })
     }
 
-    return jsonResponse({ error: 'Aksi tidak dikenali.' }, 400)
+    return jsonResponse(req, { error: 'Aksi tidak dikenali.' }, 400)
   } catch (err) {
-    return jsonResponse({ error: err instanceof Error ? err.message : 'Internal error' }, 500)
+    return jsonResponse(req, { error: err instanceof Error ? err.message : 'Internal error' }, 500)
   }
 })
