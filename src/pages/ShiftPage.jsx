@@ -1,610 +1,447 @@
-import { useState } from 'react'
-import { AlertCircle, CheckCircle2, Clock, Lock, PlayCircle, X } from 'lucide-react'
-import { formatDateTime, formatRupiah, formatTime } from '../utils/formatters'
-import { t, translateCategory } from '../utils/i18n'
+import { useEffect, useId, useMemo, useState } from 'react'
+import { hasStaffPermission } from '../repositories/authRepo'
+import { shiftRepo } from '../repositories/shiftRepo'
+import { formatDateTime, formatRupiah } from '../utils/formatters'
+import { t } from '../utils/i18n'
 
-export default function ShiftPage({
+const SHIFT_PRESETS = [
+  { label: 'Pagi', timeRange: '07:00 - 15:00' },
+  { label: 'Sore', timeRange: '14:00 - 22:00' },
+  { label: 'Shift Manual', timeRange: '08:00 - 20:00' },
+]
+
+export function ShiftPage({
   lang = 'id',
-  demoRole,
+  profile,
   activeShift,
-  shiftSummary,
-  closedShifts,
-  onOpenShift,
-  onCloseShift,
+  closedShifts = [],
+  transactions = [],
+  onRefresh,
 }) {
-  const [cashierName, setCashierName] = useState('Rina Kusuma')
-  const [customTimeRange, setCustomTimeRange] = useState('08:00 - 17:00')
-  const [openingCash, setOpeningCash] = useState('500000')
-  const [openNotes, setOpenNotes] = useState('')
-  const [actualCash, setActualCash] = useState(
-    shiftSummary ? String(shiftSummary.expectedCash) : ''
+  const formId = useId()
+  const [cashierName, setCashierName] = useState(profile?.fullName || '')
+  const [shiftLabel, setShiftLabel] = useState('Pagi')
+  const [timeRange, setTimeRange] = useState('07:00 - 15:00')
+  const [openingCash, setOpeningCash] = useState('200000')
+  const [openingNotes, setOpeningNotes] = useState('')
+  const [openingBusy, setOpeningBusy] = useState(false)
+
+  const [actualCash, setActualCash] = useState('')
+  const [closingNotes, setClosingNotes] = useState('')
+  const [showConfirmClose, setShowConfirmClose] = useState(false)
+  const [closingBusy, setClosingBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (!showConfirmClose) return undefined
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !closingBusy) setShowConfirmClose(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [showConfirmClose, closingBusy])
+
+  const summary = useMemo(
+    () => shiftRepo.computeShiftSummary(activeShift, transactions),
+    [activeShift, transactions]
   )
-  const [notes, setNotes] = useState('')
-  const [confirmOpen, setConfirmOpen] = useState(false)
-  const [feedback, setFeedback] = useState(null)
 
-  const expectedCash = shiftSummary?.expectedCash ?? 0
-  const parsedActual = Number(actualCash) || 0
-  const liveVariance = parsedActual - expectedCash
+  const parsedActual = actualCash === '' ? null : Math.max(0, Math.round(Number(actualCash) || 0))
+  const variance =
+    summary && parsedActual !== null ? parsedActual - summary.expectedCash : null
 
-  const handleOpenSubmit = (e) => {
+  const canViewHistory = hasStaffPermission(profile, 'view_shift_history')
+
+  const handleOpenShift = async (e) => {
     e.preventDefault()
+    setOpeningBusy(true)
+    setError('')
     try {
-      const opened = onOpenShift({
-        cashierName,
-        shiftLabel: 'Shift Manual',
-        timeRange: customTimeRange.trim() || '08:00 - 17:00',
+      await shiftRepo.openShift({
+        cashierName: cashierName.trim() || profile?.fullName || 'Karyawan',
+        shiftLabel,
+        timeRange,
         openingCash: Number(openingCash) || 0,
-        notes: openNotes,
+        notes: openingNotes,
       })
-      setActualCash(String(opened.openingCash))
-      setOpenNotes('')
-      setFeedback({
-        type: 'success',
-        text: `Shift (${opened.timeRange}) atas nama ${opened.cashierName} dicatat.`,
-      })
+      setOpeningNotes('')
+      await onRefresh()
     } catch (err) {
-      setFeedback({ type: 'error', text: err.message })
+      setError(err.message || 'Gagal membuka shift.')
+    } finally {
+      setOpeningBusy(false)
     }
   }
 
-  const handleRequestClose = (e) => {
-    e.preventDefault()
-    setConfirmOpen(true)
-  }
-
-  const handleConfirmClose = () => {
+  const handleConfirmCloseShift = async () => {
+    if (!activeShift || !summary) return
+    setClosingBusy(true)
+    setError('')
     try {
-      onCloseShift({ actualCash: parsedActual, notes })
-      setConfirmOpen(false)
-      setNotes('')
-      setFeedback({
-        type: 'success',
-        text: 'Laporan closing shift berhasil disimpan.',
+      const actualVal = parsedActual !== null ? parsedActual : summary.expectedCash
+      await shiftRepo.closeActiveShift({
+        shiftId: activeShift.id,
+        actualCash: actualVal,
+        notes: closingNotes,
       })
+      setShowConfirmClose(false)
+      setActualCash('')
+      setClosingNotes('')
+      await onRefresh()
     } catch (err) {
-      setConfirmOpen(false)
-      setFeedback({ type: 'error', text: err.message })
+      setError(err.message || 'Gagal menutup shift kasir.')
+    } finally {
+      setClosingBusy(false)
     }
   }
-
-  const renderVarianceLabel = (variance) => {
-    if (variance === 0) {
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E4E4E7] bg-white px-2.5 py-1 text-xs font-semibold text-[#121512]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#15803D]" aria-hidden="true" />
-          {t(lang, 'exactMatch')} ({formatRupiah(0)})
-        </span>
-      )
-    }
-    if (variance > 0) {
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-md border border-[#F3D9C4] bg-[#FFF7ED] px-2.5 py-1 text-xs font-semibold text-[#A84805] tabular-nums">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#D06512]" aria-hidden="true" />
-          {t(lang, 'over')} +{formatRupiah(variance)}
-        </span>
-      )
-    }
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50/70 px-2.5 py-1 text-xs font-semibold text-red-800 tabular-nums">
-        <span className="h-1.5 w-1.5 rounded-full bg-[#B91C1C]" aria-hidden="true" />
-        {t(lang, 'short')} {formatRupiah(variance)}
-      </span>
-    )
-  }
-
-  const cat = shiftSummary?.byCategory
 
   return (
     <div className="space-y-6">
-      {feedback && (
+      {error ? (
         <div
-          role="status"
-          className={`flex items-center gap-2.5 rounded-xl border px-4 py-3 text-sm font-medium ${
-            feedback.type === 'error'
-              ? 'border-red-200 bg-red-50 text-red-800'
-              : 'border-[#E4E4E7] bg-white text-[#121512]'
-          }`}
+          role="alert"
+          className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-xs font-semibold text-signal-danger"
         >
-          {feedback.type === 'error' ? (
-            <AlertCircle className="h-4 w-4 shrink-0 text-[#B91C1C]" aria-hidden="true" />
-          ) : (
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-[#15803D]" aria-hidden="true" />
-          )}
-          <span>{feedback.text}</span>
+          {error}
         </div>
-      )}
+      ) : null}
 
       {!activeShift ? (
-        <section className="max-w-xl rounded-xl border border-[#E4E4E7] bg-white p-6">
-          <div className="flex items-center gap-2.5">
-            <PlayCircle className="h-5 w-5 text-[#A84805]" aria-hidden="true" />
-            <h2 className="text-base font-semibold text-[#121512]">Catat Shift Karyawan</h2>
-          </div>
-
-          <form onSubmit={handleOpenSubmit} className="mt-5 space-y-4">
+        <section className="max-w-xl rounded-lg border border-border-subtle bg-surface p-6 space-y-4">
+          <h2 className="text-base font-bold text-abyssal">{t(lang, 'openShift')}</h2>
+          <form onSubmit={handleOpenShift} className="space-y-4">
             <div>
-              <label htmlFor="open-cashier-name" className="mb-1 block text-xs font-medium text-[#52525B]">
-                Nama Karyawan
+              <label htmlFor={`${formId}-cashier`} className="block text-xs font-semibold text-abyssal mb-1">
+                {t(lang, 'cashierName')}
               </label>
               <input
-                id="open-cashier-name"
+                id={`${formId}-cashier`}
                 type="text"
                 required
                 value={cashierName}
                 onChange={(e) => setCashierName(e.target.value)}
-                className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512]"
+                className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
               />
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label htmlFor="open-time-range" className="mb-1 block text-xs font-medium text-[#52525B]">
-                  Jam Shift
+                <label htmlFor={`${formId}-sched`} className="block text-xs font-semibold text-abyssal mb-1">
+                  {t(lang, 'shiftSchedule')}
                 </label>
-                <input
-                  id="open-time-range"
-                  type="text"
-                  required
-                  value={customTimeRange}
-                  onChange={(e) => setCustomTimeRange(e.target.value)}
-                  placeholder="08:00 - 17:00"
-                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512] tabular-nums"
-                />
+                <select
+                  id={`${formId}-sched`}
+                  value={shiftLabel}
+                  onChange={(e) => {
+                    const preset = SHIFT_PRESETS.find((s) => s.label === e.target.value)
+                    setShiftLabel(e.target.value)
+                    if (preset) setTimeRange(preset.timeRange)
+                  }}
+                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+                >
+                  {SHIFT_PRESETS.map((s) => (
+                    <option key={s.label} value={s.label}>
+                      {s.label}
+                    </option>
+                  ))}
+                </select>
               </div>
               <div>
-                <label htmlFor="open-cash-amount" className="mb-1 block text-xs font-medium text-[#52525B]">
-                  Cash Awal Laci (Rp)
+                <label htmlFor={`${formId}-range`} className="block text-xs font-semibold text-abyssal mb-1">
+                  {t(lang, 'timeRange')}
                 </label>
                 <input
-                  id="open-cash-amount"
-                  type="number"
-                  min={0}
-                  step={1}
+                  id={`${formId}-range`}
+                  type="text"
                   required
-                  value={openingCash}
-                  onChange={(e) => setOpeningCash(e.target.value)}
-                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512] tabular-nums"
+                  value={timeRange}
+                  onChange={(e) => setTimeRange(e.target.value)}
+                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
                 />
               </div>
             </div>
 
             <div>
-              <label htmlFor="open-shift-notes" className="mb-1 block text-xs font-medium text-[#52525B]">
-                Catatan (opsional)
+              <label htmlFor={`${formId}-open-cash`} className="block text-xs font-semibold text-abyssal mb-1">
+                {t(lang, 'openingCash')}
               </label>
               <input
-                id="open-shift-notes"
+                id={`${formId}-open-cash`}
+                type="number"
+                min={0}
+                required
+                value={openingCash}
+                onChange={(e) => setOpeningCash(e.target.value)}
+                className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+              />
+            </div>
+
+            <div>
+              <label htmlFor={`${formId}-open-notes`} className="block text-xs font-semibold text-abyssal mb-1">
+                {t(lang, 'notesOptional')}
+              </label>
+              <input
+                id={`${formId}-open-notes`}
                 type="text"
-                value={openNotes}
-                onChange={(e) => setOpenNotes(e.target.value)}
-                placeholder="Mis. Tugas jaga frontdesk"
-                className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512]"
+                value={openingNotes}
+                onChange={(e) => setOpeningNotes(e.target.value)}
+                className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
               />
             </div>
 
             <button
               type="submit"
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03]"
+              disabled={openingBusy}
+              className="w-full min-h-[44px] rounded-md bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
             >
-              <PlayCircle className="h-4 w-4" aria-hidden="true" />
-              Catat &amp; Buka Shift
+              {openingBusy ? t(lang, 'saving') : t(lang, 'openShiftBtn')}
             </button>
           </form>
         </section>
       ) : (
-        <div className="space-y-6">
-          {/* Header Info Shift Aktif */}
-          <section className="rounded-xl border border-[#E4E4E7] bg-white p-5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <Clock className="h-5 w-5 text-[#A84805]" aria-hidden="true" />
-                <div>
-                  <h2 className="text-base font-semibold text-[#121512]">
-                    {activeShift.shiftLabel} ({activeShift.timeRange})
-                  </h2>
-                  <p className="text-xs text-[#52525B] tabular-nums">
-                    Kasir: {activeShift.cashierName} | Buka {formatDateTime(activeShift.openedAt)}
-                  </p>
-                </div>
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+          {/* Drawer Recap */}
+          <section className="xl:col-span-7 rounded-lg border border-border-subtle bg-surface p-5 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
+              <div>
+                <span className="inline-flex rounded bg-[#F0FDF4] px-2 py-0.5 text-[11px] font-bold text-[#15803D] border border-emerald-200">
+                  {t(lang, 'activeShiftBadge')}
+                </span>
+                <h2 className="text-lg font-bold text-abyssal mt-1">
+                  {activeShift.cashierName} - {activeShift.shiftLabel} ({activeShift.timeRange})
+                </h2>
+                <p className="font-mono text-xs text-ink-muted">
+                  Dibuka: {formatDateTime(activeShift.openedAt)}
+                </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E4E4E7] bg-[#FBFBFA] px-3 py-1 text-xs font-semibold text-[#121512]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#15803D]" aria-hidden="true" />
-                {t(lang, 'activeShiftBadge')}
+              <span className="font-mono text-xs font-semibold text-abyssal tabular-nums">
+                {summary?.txCount || 0} {t(lang, 'transactions')}
               </span>
             </div>
-            {activeShift.notes && (
-              <p className="mt-2 text-xs text-[#52525B]">Catatan: {activeShift.notes}</p>
-            )}
 
-            {/* Detail Rincian 3 Kategori: Tiket Harian, Membership, Belanja */}
-            <div className="mt-5 grid gap-4 md:grid-cols-3">
-              {/* Tiket Harian */}
-              <div className="rounded-xl border border-[#E4E4E7] bg-[#FBFBFA] p-4">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-bold text-[#121512]">{t(lang, 'dailyTicket')}</h3>
-                  <span className="text-xs font-semibold text-[#52525B] tabular-nums">
-                    {cat?.tiketHarian.qty || 0} {t(lang, 'people')}
-                  </span>
-                </div>
-                <p className="mt-1 text-lg font-bold text-[#A84805] tabular-nums">
-                  {formatRupiah(cat?.tiketHarian.total || 0)}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="rounded-md border border-border-subtle bg-canvas p-3.5">
+                <p className="text-xs text-ink-muted">{t(lang, 'initialDrawer')}</p>
+                <p className="mt-1 font-mono text-base font-bold text-abyssal tabular-nums">
+                  {formatRupiah(activeShift.openingCash)}
                 </p>
-                <dl className="mt-3 space-y-1.5 border-t border-[#E4E4E7] pt-2.5 text-xs">
-                  <div className="flex justify-between">
-                    <dt className="text-[#52525B]">{t(lang, 'cash')}</dt>
-                    <dd className="font-semibold tabular-nums text-[#121512]">
-                      {formatRupiah(cat?.tiketHarian.tunai || 0)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-[#52525B]">QRIS</dt>
-                    <dd className="font-semibold tabular-nums text-[#121512]">
-                      {formatRupiah(cat?.tiketHarian.qris || 0)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-[#52525B]">Transfer</dt>
-                    <dd className="font-semibold tabular-nums text-[#121512]">
-                      {formatRupiah(cat?.tiketHarian.transfer || 0)}
-                    </dd>
-                  </div>
-                </dl>
               </div>
-
-              {/* Membership */}
-              <div className="rounded-xl border border-[#E4E4E7] bg-[#FBFBFA] p-4">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-bold text-[#121512]">{t(lang, 'membership')}</h3>
-                  <span className="text-xs font-semibold text-[#52525B] tabular-nums">
-                    {cat?.membership.txCount || 0} {t(lang, 'transactions')}
-                  </span>
-                </div>
-                <p className="mt-1 text-lg font-bold text-[#A84805] tabular-nums">
-                  {formatRupiah(cat?.membership.total || 0)}
+              <div className="rounded-md border border-border-subtle bg-canvas p-3.5">
+                <p className="text-xs text-ink-muted">{t(lang, 'cashIn')}</p>
+                <p className="mt-1 font-mono text-base font-bold text-abyssal tabular-nums">
+                  {formatRupiah(summary?.cashTotal || 0)}
                 </p>
-                <dl className="mt-3 space-y-1.5 border-t border-[#E4E4E7] pt-2.5 text-xs">
-                  <div className="flex justify-between">
-                    <dt className="text-[#52525B]">{t(lang, 'cash')}</dt>
-                    <dd className="font-semibold tabular-nums text-[#121512]">
-                      {formatRupiah(cat?.membership.tunai || 0)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-[#52525B]">QRIS</dt>
-                    <dd className="font-semibold tabular-nums text-[#121512]">
-                      {formatRupiah(cat?.membership.qris || 0)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-[#52525B]">Transfer</dt>
-                    <dd className="font-semibold tabular-nums text-[#121512]">
-                      {formatRupiah(cat?.membership.transfer || 0)}
-                    </dd>
-                  </div>
-                </dl>
               </div>
-
-              {/* Belanja */}
-              <div className="rounded-xl border border-[#E4E4E7] bg-[#FBFBFA] p-4">
-                <div className="flex items-baseline justify-between gap-2">
-                  <h3 className="text-sm font-bold text-[#121512]">{t(lang, 'shop')}</h3>
-                  <span className="text-xs font-semibold text-[#52525B] tabular-nums">
-                    {cat?.belanja.qty || 0} item
-                  </span>
-                </div>
-                <p className="mt-1 text-lg font-bold text-[#A84805] tabular-nums">
-                  {formatRupiah(cat?.belanja.total || 0)}
+              <div className="rounded-md border border-brand-border bg-brand-tint p-3.5">
+                <p className="text-xs font-semibold text-brand-primary-hover">
+                  {t(lang, 'targetDrawer')}
                 </p>
-                <dl className="mt-3 space-y-1.5 border-t border-[#E4E4E7] pt-2.5 text-xs">
-                  <div className="flex justify-between">
-                    <dt className="text-[#52525B]">{t(lang, 'cash')}</dt>
-                    <dd className="font-semibold tabular-nums text-[#121512]">
-                      {formatRupiah(cat?.belanja.tunai || 0)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-[#52525B]">QRIS</dt>
-                    <dd className="font-semibold tabular-nums text-[#121512]">
-                      {formatRupiah(cat?.belanja.qris || 0)}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-[#52525B]">Transfer</dt>
-                    <dd className="font-semibold tabular-nums text-[#121512]">
-                      {formatRupiah(cat?.belanja.transfer || 0)}
-                    </dd>
-                  </div>
-                </dl>
+                <p className="mt-1 font-mono text-lg font-extrabold text-abyssal tabular-nums">
+                  {formatRupiah(summary?.expectedCash || 0)}
+                </p>
               </div>
             </div>
 
-            {/* Detail Item Transaksi Shift Ini */}
-            {(shiftSummary?.txCount || 0) > 0 && (
-              <div className="mt-5 overflow-x-auto rounded-lg border border-[#E4E4E7]">
-                <table className="w-full min-w-[540px] text-left text-xs">
-                  <thead>
-                    <tr className="border-b border-[#E4E4E7] bg-[#FBFBFA] font-semibold text-[#52525B]">
-                      <th className="px-3.5 py-2.5">Jam</th>
-                      <th className="px-3.5 py-2.5">Kategori</th>
-                      <th className="px-3.5 py-2.5">Pelanggan</th>
-                      <th className="px-3.5 py-2.5">Rincian</th>
-                      <th className="px-3.5 py-2.5">Metode</th>
-                      <th className="px-3.5 py-2.5 text-right">Nominal</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#E4E4E7]">
-                    {[
-                      ...(cat?.tiketHarian.details || []),
-                      ...(cat?.membership.details || []),
-                      ...(cat?.belanja.details || []),
-                    ]
-                      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-                      .map((tx) => (
-                        <tr key={tx.id}>
-                          <td className="px-3.5 py-2.5 text-[#52525B] tabular-nums">
-                            {formatTime(tx.createdAt)}
-                          </td>
-                          <td className="px-3.5 py-2.5 font-medium text-[#121512]">
-                            {translateCategory(lang, tx.category)}
-                          </td>
-                          <td className="px-3.5 py-2.5 text-[#121512]">{tx.customerName}</td>
-                          <td className="px-3.5 py-2.5 text-[#52525B]">
-                            {tx.items.map((i) => `${i.name} (${i.qty}x)`).join(', ')}
-                          </td>
-                          <td className="px-3.5 py-2.5 font-medium text-[#121512]">
-                            {tx.paymentMethod}
-                          </td>
-                          <td className="px-3.5 py-2.5 text-right font-semibold tabular-nums text-[#121512]">
-                            {formatRupiah(tx.totalAmount)}
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="rounded border border-border-subtle p-3">
+                <p className="text-ink-muted">QRIS</p>
+                <p className="mt-1 font-mono font-bold text-abyssal tabular-nums">
+                  {formatRupiah(summary?.qrisTotal || 0)}
+                </p>
               </div>
-            )}
+              <div className="rounded border border-border-subtle p-3">
+                <p className="text-ink-muted">Transfer</p>
+                <p className="mt-1 font-mono font-bold text-abyssal tabular-nums">
+                  {formatRupiah(summary?.transferTotal || 0)}
+                </p>
+              </div>
+              <div className="rounded border border-border-subtle p-3">
+                <p className="text-ink-muted">{t(lang, 'dailyTicket')}</p>
+                <p className="mt-1 font-mono font-bold text-abyssal tabular-nums">
+                  {formatRupiah(summary?.byCategory?.tiketHarian?.total || 0)}
+                </p>
+              </div>
+              <div className="rounded border border-border-subtle p-3">
+                <p className="text-ink-muted">{t(lang, 'membership')} + POS</p>
+                <p className="mt-1 font-mono font-bold text-abyssal tabular-nums">
+                  {formatRupiah(
+                    (summary?.byCategory?.membership?.total || 0) +
+                      (summary?.byCategory?.belanja?.total || 0)
+                  )}
+                </p>
+              </div>
+            </div>
           </section>
 
-          {/* Rekap Laci & Tutup Kasir */}
-          <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-            <section className="rounded-xl border border-[#E4E4E7] bg-white p-5 lg:col-span-5">
-              <h2 className="text-base font-semibold text-[#121512]">{t(lang, 'drawerRecap')}</h2>
-              <dl className="mt-4 space-y-2.5 text-sm">
-                <div className="flex justify-between border-b border-[#E4E4E7] pb-2">
-                  <dt className="text-[#52525B]">{t(lang, 'initialDrawer')}</dt>
-                  <dd className="font-semibold tabular-nums text-[#121512]">
-                    {formatRupiah(activeShift.openingCash)}
-                  </dd>
-                </div>
-                <div className="flex justify-between border-b border-[#E4E4E7] pb-2">
-                  <dt className="text-[#52525B]">{t(lang, 'cashIn')}</dt>
-                  <dd className="font-semibold tabular-nums text-[#121512]">
-                    {formatRupiah(shiftSummary?.cashTotal || 0)}
-                  </dd>
-                </div>
-                <div className="flex justify-between border-b border-[#E4E4E7] pb-2">
-                  <dt className="text-[#52525B]">Total QRIS</dt>
-                  <dd className="font-semibold tabular-nums text-[#121512]">
-                    {formatRupiah(shiftSummary?.qrisTotal || 0)}
-                  </dd>
-                </div>
-                <div className="flex justify-between border-b border-[#E4E4E7] pb-2">
-                  <dt className="text-[#52525B]">Total Transfer</dt>
-                  <dd className="font-semibold tabular-nums text-[#121512]">
-                    {formatRupiah(shiftSummary?.transferTotal || 0)}
-                  </dd>
-                </div>
-                <div className="flex justify-between pt-1">
-                  <dt className="font-semibold text-[#121512]">{t(lang, 'targetDrawer')}</dt>
-                  <dd className="text-base font-bold tabular-nums text-[#A84805]">
-                    {formatRupiah(expectedCash)}
-                  </dd>
-                </div>
-              </dl>
-            </section>
+          {/* Close Shift Panel */}
+          <section className="xl:col-span-5 rounded-lg border border-border-subtle bg-surface p-5 space-y-4">
+            <h2 className="text-base font-bold text-abyssal">{t(lang, 'closeCashier')}</h2>
+            <div className="space-y-4">
+              <div>
+                <label htmlFor={`${formId}-actual`} className="block text-xs font-semibold text-abyssal mb-1">
+                  {t(lang, 'actualCash')}
+                </label>
+                <input
+                  id={`${formId}-actual`}
+                  type="number"
+                  min={0}
+                  value={actualCash}
+                  onChange={(e) => setActualCash(e.target.value)}
+                  placeholder={String(summary?.expectedCash || 0)}
+                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                />
+              </div>
 
-            <section className="rounded-xl border border-[#E4E4E7] bg-white p-5 lg:col-span-7">
-              <h2 className="text-base font-semibold text-[#121512]">{t(lang, 'closeCashier')}</h2>
-
-              <form onSubmit={handleRequestClose} className="mt-4 space-y-4">
-                <div>
-                  <label htmlFor="actual-cash" className="mb-1 block text-xs font-medium text-[#52525B]">
-                    {t(lang, 'actualCash')}
-                  </label>
-                  <input
-                    id="actual-cash"
-                    type="number"
-                    min={0}
-                    step={1}
-                    required
-                    value={actualCash}
-                    onChange={(e) => setActualCash(e.target.value)}
-                    className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-base font-bold text-[#121512] tabular-nums"
-                  />
+              {variance !== null ? (
+                <div className="flex items-center justify-between rounded-md border border-border-subtle bg-canvas px-3.5 py-2.5 text-xs">
+                  <span className="font-semibold text-ink-muted">{t(lang, 'variance')}</span>
+                  <span
+                    className={`font-mono font-bold tabular-nums ${
+                      variance === 0
+                        ? 'text-signal-success'
+                        : variance > 0
+                          ? 'text-[#92400E]'
+                          : 'text-signal-danger'
+                    }`}
+                  >
+                    {variance === 0
+                      ? t(lang, 'exactMatch')
+                      : `${variance > 0 ? `+${formatRupiah(variance)} (${t(lang, 'over')})` : `${formatRupiah(variance)} (${t(lang, 'short')})`}`}
+                  </span>
                 </div>
+              ) : null}
 
-                <div className="flex items-center justify-between rounded-lg bg-[#F4F4F5] px-4 py-3">
-                  <span className="text-xs font-semibold text-[#52525B]">{t(lang, 'variance')}</span>
-                  {renderVarianceLabel(liveVariance)}
-                </div>
+              <div>
+                <label htmlFor={`${formId}-close-notes`} className="block text-xs font-semibold text-abyssal mb-1">
+                  {t(lang, 'handoverNotes')}
+                </label>
+                <textarea
+                  id={`${formId}-close-notes`}
+                  rows={3}
+                  value={closingNotes}
+                  onChange={(e) => setClosingNotes(e.target.value)}
+                  className="w-full rounded-md border border-border-subtle bg-surface p-3 text-sm text-abyssal"
+                />
+              </div>
 
-                <div>
-                  <label htmlFor="shift-notes" className="mb-1 block text-xs font-medium text-[#52525B]">
-                    {t(lang, 'handoverNotes')}
-                  </label>
-                  <textarea
-                    id="shift-notes"
-                    rows={2}
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    className="w-full rounded-lg border border-[#E4E4E7] p-3 text-sm text-[#121512] placeholder:text-[#71717A]"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[#121512] px-4 text-sm font-semibold text-white hover:bg-zinc-800"
-                >
-                  {t(lang, 'saveClosingReport')}
-                </button>
-              </form>
-            </section>
-          </div>
+              <button
+                type="button"
+                onClick={() => setShowConfirmClose(true)}
+                className="w-full min-h-[44px] rounded-md bg-abyssal px-4 text-sm font-semibold text-white hover:bg-abyssal-soft"
+              >
+                {t(lang, 'saveClosingReport')}
+              </button>
+            </div>
+          </section>
         </div>
       )}
 
-      {/* Riwayat Laporan Closing Shift */}
-      <section className="rounded-xl border border-[#E4E4E7] bg-white p-5">
-        <h2 className="text-base font-semibold text-[#121512]">
-          {t(lang, 'closingHistory')}
-        </h2>
+      {/* Closed Shifts Archive */}
+      <section className="rounded-lg border border-border-subtle bg-surface overflow-hidden">
+        <div className="border-b border-border-subtle px-5 py-4">
+          <h2 className="text-base font-bold text-abyssal">{t(lang, 'closingHistory')}</h2>
+        </div>
 
-        {demoRole !== 'owner' ? (
-          <div className="mt-4 flex items-center gap-3 rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] p-4 text-sm text-[#52525B]">
-            <Lock className="h-4 w-4 shrink-0 text-[#A84805]" aria-hidden="true" />
-            <span>{t(lang, 'ownerOnlyArchive')}</span>
-          </div>
+        {!canViewHistory ? (
+          <p className="p-6 text-sm text-ink-muted">{t(lang, 'ownerOnlyArchive')}</p>
         ) : closedShifts.length === 0 ? (
-          <div className="mt-4 rounded-lg border border-dashed border-[#E4E4E7] bg-[#FBFBFA] p-6 text-center text-sm text-[#52525B]">
-            {t(lang, 'noClosedShifts')}
-          </div>
+          <p className="p-6 text-sm text-ink-muted">{t(lang, 'noClosedShifts')}</p>
         ) : (
-          <>
-            <div className="mt-4 divide-y divide-[#E4E4E7] rounded-lg border border-[#E4E4E7] md:hidden">
-              {closedShifts.map((s) => (
-                <div key={s.id} className="space-y-2 p-3.5 text-xs">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-bold text-[#121512]">{s.cashierName}</p>
-                      <p className="text-[#52525B] tabular-nums">
-                        {s.shiftLabel || 'Shift'} ({s.timeRange || '-'})
-                      </p>
-                    </div>
-                    {renderVarianceLabel(s.variance)}
-                  </div>
-                  <div className="flex justify-between text-[#52525B] tabular-nums">
-                    <span>Target: {formatRupiah(s.expectedCash)}</span>
-                    <span className="font-semibold text-[#121512]">
-                      Aktual: {formatRupiah(s.actualCash)}
-                    </span>
-                  </div>
-                  <p className="text-[#52525B] tabular-nums">
-                    Tutup: {formatDateTime(s.closedAt)}
-                  </p>
-                  {s.notes && <p className="text-[#52525B]">{s.notes}</p>}
-                </div>
-              ))}
-            </div>
-
-            <div className="mt-4 hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[720px] text-left text-sm">
-                <thead>
-                  <tr className="border-b border-[#E4E4E7] text-xs font-semibold text-[#52525B]">
-                    <th className="py-2.5 pr-4">Shift</th>
-                    <th className="py-2.5 pr-4">Kasir</th>
-                    <th className="py-2.5 pr-4">Waktu Tutup</th>
-                    <th className="py-2.5 pr-4">Target Tunai</th>
-                    <th className="py-2.5 pr-4">Tunai Aktual</th>
-                    <th className="py-2.5 pr-4">Selisih</th>
-                    <th className="py-2.5">Catatan</th>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                  <th className="py-3 px-4">{t(lang, 'cashierName')}</th>
+                  <th className="py-3 px-4">{t(lang, 'shiftSchedule')}</th>
+                  <th className="py-3 px-4">Waktu Tutup</th>
+                  <th className="py-3 px-4 text-right">{t(lang, 'targetDrawer')}</th>
+                  <th className="py-3 px-4 text-right">{t(lang, 'actualCash')}</th>
+                  <th className="py-3 px-4 text-right">{t(lang, 'variance')}</th>
+                  <th className="py-3 px-4">{t(lang, 'notes')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border-subtle text-xs">
+                {closedShifts.map((s) => (
+                  <tr key={s.id} className="hover:bg-canvas/60">
+                    <td className="py-3 px-4 font-bold text-abyssal">{s.cashierName}</td>
+                    <td className="py-3 px-4">
+                      {s.shiftLabel} ({s.timeRange})
+                    </td>
+                    <td className="py-3 px-4 font-mono text-ink-muted tabular-nums whitespace-nowrap">
+                      {s.closedAt ? formatDateTime(s.closedAt) : '-'}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono tabular-nums">
+                      {formatRupiah(s.expectedCash)}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono font-bold text-abyssal tabular-nums">
+                      {formatRupiah(s.actualCash || 0)}
+                    </td>
+                    <td
+                      className={`py-3 px-4 text-right font-mono font-bold tabular-nums ${
+                        (s.variance || 0) === 0
+                          ? 'text-signal-success'
+                          : (s.variance || 0) > 0
+                            ? 'text-[#92400E]'
+                            : 'text-signal-danger'
+                      }`}
+                    >
+                      {formatRupiah(s.variance || 0)}
+                    </td>
+                    <td className="py-3 px-4 text-ink-muted">{s.notes || '-'}</td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-[#E4E4E7]">
-                  {closedShifts.map((s) => (
-                    <tr key={s.id}>
-                      <td className="py-3 pr-4 text-xs">
-                        <p className="font-semibold text-[#121512]">{s.shiftLabel || 'Shift'}</p>
-                        <p className="text-[#52525B] tabular-nums">{s.timeRange || '-'}</p>
-                      </td>
-                      <td className="py-3 pr-4 font-semibold text-[#121512]">{s.cashierName}</td>
-                      <td className="py-3 pr-4 text-xs text-[#52525B] tabular-nums">
-                        {formatDateTime(s.closedAt)}
-                      </td>
-                      <td className="py-3 pr-4 tabular-nums">{formatRupiah(s.expectedCash)}</td>
-                      <td className="py-3 pr-4 font-semibold tabular-nums">
-                        {formatRupiah(s.actualCash)}
-                      </td>
-                      <td className="py-3 pr-4">{renderVarianceLabel(s.variance)}</td>
-                      <td className="py-3 text-xs text-[#52525B]">{s.notes || '-'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </section>
 
-      {/* Modal Konfirmasi Simpan Laporan Closing Shift */}
-      {confirmOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="confirm-close-title"
-          onClick={() => setConfirmOpen(false)}
-        >
+      {showConfirmClose ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label={t(lang, 'close')}
+            onClick={closingBusy ? undefined : () => setShowConfirmClose(false)}
+            className="fixed inset-0 bg-abyssal/50 cursor-default"
+          />
           <div
-            className="w-full max-w-md rounded-xl border border-[#E4E4E7] bg-white p-6 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-close-shift-title"
+            className="relative z-10 w-full max-w-sm rounded-lg border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
           >
-            <div className="flex items-center justify-between">
-              <h2 id="confirm-close-title" className="text-base font-bold text-[#121512]">
-                {t(lang, 'confirmCloseTitle')}
-              </h2>
+            <h3 id="confirm-close-shift-title" className="text-base font-bold text-abyssal">
+              {t(lang, 'confirmCloseTitle')}
+            </h3>
+            <p className="text-sm text-ink-muted">
+              Tutup shift <strong className="text-abyssal">{activeShift?.cashierName}</strong> dengan
+              uang fisik aktual{' '}
+              <span className="font-mono font-bold text-abyssal">
+                {formatRupiah(parsedActual !== null ? parsedActual : summary?.expectedCash || 0)}
+              </span>
+              ?
+            </p>
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setConfirmOpen(false)}
-                aria-label={t(lang, 'close')}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F4F4F5]"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
-
-            <dl className="mt-4 space-y-2 rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] p-4 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-[#52525B]">Shift</dt>
-                <dd className="font-semibold text-[#121512]">
-                  {activeShift?.shiftLabel} ({activeShift?.timeRange})
-                </dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-[#52525B]">{t(lang, 'targetDrawer')}</dt>
-                <dd className="font-semibold tabular-nums">{formatRupiah(expectedCash)}</dd>
-              </div>
-              <div className="flex justify-between">
-                <dt className="text-[#52525B]">{t(lang, 'actualCash')}</dt>
-                <dd className="font-bold tabular-nums text-[#121512]">
-                  {formatRupiah(parsedActual)}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between pt-1">
-                <dt className="text-[#52525B]">{t(lang, 'variance')}</dt>
-                <dd>{renderVarianceLabel(liveVariance)}</dd>
-              </div>
-            </dl>
-
-            <div className="mt-5 flex gap-2.5">
-              <button
-                type="button"
-                onClick={() => setConfirmOpen(false)}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#121512] hover:bg-[#F4F4F5]"
+                disabled={closingBusy}
+                onClick={() => setShowConfirmClose(false)}
+                className="min-h-[40px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal"
               >
                 {t(lang, 'checkAgain')}
               </button>
               <button
                 type="button"
-                onClick={handleConfirmClose}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03]"
+                disabled={closingBusy}
+                onClick={handleConfirmCloseShift}
+                className="min-h-[40px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
               >
-                {t(lang, 'confirmCloseBtn')}
+                {closingBusy ? t(lang, 'saving') : t(lang, 'confirmCloseBtn')}
               </button>
             </div>
           </div>
         </div>
-      )}
+      ) : null}
     </div>
   )
 }

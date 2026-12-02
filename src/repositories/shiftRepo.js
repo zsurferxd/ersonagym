@@ -1,5 +1,4 @@
-import { ensureSeeded } from './seedData'
-import { STORAGE_KEYS, generateId, readStorage, writeStorage } from './storageClient'
+import { supabase } from '../lib/supabase'
 
 function emptyCategoryStats() {
   return {
@@ -13,30 +12,59 @@ function emptyCategoryStats() {
   }
 }
 
+function mapShift(row) {
+  if (!row) return null
+  return {
+    id: row.id,
+    cashierUserId: row.cashier_user_id || null,
+    cashierName: row.cashier_name,
+    shiftLabel: row.shift_label,
+    timeRange: row.time_range,
+    openedAt: row.opened_at,
+    closedAt: row.closed_at || null,
+    openingCash: Number(row.opening_cash) || 0,
+    cashTotal: Number(row.cash_total) || 0,
+    qrisTotal: Number(row.qris_total) || 0,
+    transferTotal: Number(row.transfer_total) || 0,
+    expectedCash: Number(row.expected_cash) || 0,
+    actualCash: row.actual_cash !== null && row.actual_cash !== undefined ? Number(row.actual_cash) : null,
+    variance: row.variance !== null && row.variance !== undefined ? Number(row.variance) : null,
+    notes: row.notes || '',
+    status: row.status,
+  }
+}
+
 export const shiftRepo = {
-  getAll() {
-    ensureSeeded()
-    return readStorage(STORAGE_KEYS.SHIFTS, []).sort(
-      (a, b) => new Date(b.openedAt) - new Date(a.openedAt)
-    )
+  async getActiveShift() {
+    const { data, error } = await supabase
+      .from('shifts')
+      .select('*')
+      .eq('status', 'open')
+      .order('opened_at', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+
+    if (error) throw new Error(error.message || 'Gagal memeriksa shift aktif.')
+    return mapShift(data)
   },
 
-  getActiveShift() {
-    return this.getAll().find((s) => s.status === 'open') || null
+  async getClosedShifts() {
+    const { data, error } = await supabase
+      .from('shifts')
+      .select('*')
+      .eq('status', 'closed')
+      .order('opened_at', { ascending: false })
+
+    if (error) {
+      if (error.code === '42501') return []
+      throw new Error(error.message || 'Gagal memuat riwayat shift.')
+    }
+    return (data || []).map(mapShift)
   },
 
-  getClosedShifts() {
-    return this.getAll().filter((s) => s.status === 'closed')
-  },
-
-  getShiftSummary(shiftId) {
-    ensureSeeded()
-    const shift = this.getAll().find((s) => s.id === shiftId)
+  computeShiftSummary(shift, transactions = []) {
     if (!shift) return null
-
-    const txs = readStorage(STORAGE_KEYS.TRANSACTIONS, []).filter(
-      (tx) => tx.shiftId === shiftId
-    )
+    const txs = transactions.filter((tx) => tx.shiftId === shift.id)
 
     let cashTotal = 0
     let qrisTotal = 0
@@ -89,70 +117,50 @@ export const shiftRepo = {
     }
   },
 
-  openShift({ cashierName, shiftLabel, timeRange, openingCash, notes = '' }) {
-    ensureSeeded()
-    const current = this.getActiveShift()
-    if (current) {
-      throw new Error(`Shift ${current.cashierName} masih aktif.`)
+  async openShift({ cashierName, shiftLabel, timeRange, openingCash, notes = '' }) {
+    const existing = await this.getActiveShift()
+    if (existing) {
+      throw new Error(`Shift ${existing.cashierName} masih aktif.`)
     }
 
-    const newShift = {
-      id: generateId(),
-      cashierName: cashierName.trim() || 'Karyawan',
-      shiftLabel: shiftLabel?.trim() || 'Shift Manual',
-      timeRange: timeRange?.trim() || '08:00 - 17:00',
-      openedAt: new Date().toISOString(),
-      closedAt: null,
-      openingCash: Math.max(0, Number(openingCash) || 0),
-      cashTotal: 0,
-      qrisTotal: 0,
-      transferTotal: 0,
-      expectedCash: Math.max(0, Number(openingCash) || 0),
-      actualCash: null,
-      variance: null,
-      notes: notes.trim(),
-      status: 'open',
-    }
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
 
-    const shifts = readStorage(STORAGE_KEYS.SHIFTS, [])
-    writeStorage(STORAGE_KEYS.SHIFTS, [newShift, ...shifts])
-    return newShift
+    const initialCash = Math.max(0, Math.round(Number(openingCash) || 0))
+
+    const { data, error } = await supabase
+      .from('shifts')
+      .insert({
+        cashier_user_id: user?.id || null,
+        cashier_name: cashierName.trim() || 'Karyawan',
+        shift_label: shiftLabel?.trim() || 'Shift Manual',
+        time_range: timeRange?.trim() || '08:00 - 17:00',
+        opening_cash: initialCash,
+        expected_cash: initialCash,
+        notes: notes.trim(),
+        status: 'open',
+      })
+      .select('*')
+      .single()
+
+    if (error || !data) {
+      throw new Error(error?.message || 'Gagal membuka shift kasir.')
+    }
+    return mapShift(data)
   },
 
-  closeActiveShift({ actualCash, notes }) {
-    ensureSeeded()
-    const active = this.getActiveShift()
-    if (!active) throw new Error('Tidak ada shift aktif.')
+  async closeActiveShift({ shiftId, actualCash, notes = '' }) {
+    const actual = Math.max(0, Math.round(Number(actualCash) || 0))
+    const { data, error } = await supabase.rpc('close_active_shift', {
+      p_shift_id: shiftId,
+      p_actual_cash: actual,
+      p_notes: String(notes || '').trim(),
+    })
 
-    const summary = this.getShiftSummary(active.id)
-    const actual = Math.max(0, Number(actualCash) || 0)
-    const variance = actual - summary.expectedCash
-
-    const closedShift = {
-      ...active,
-      closedAt: new Date().toISOString(),
-      cashTotal: summary.cashTotal,
-      qrisTotal: summary.qrisTotal,
-      transferTotal: summary.transferTotal,
-      expectedCash: summary.expectedCash,
-      actualCash: actual,
-      variance,
-      notes: String(notes || '').trim(),
-      status: 'closed',
+    if (error || !data) {
+      throw new Error(error?.message || 'Gagal menutup shift kasir.')
     }
-
-    const shifts = readStorage(STORAGE_KEYS.SHIFTS, [])
-    const next = shifts.map((s) => (s.id === active.id ? closedShift : s))
-    writeStorage(STORAGE_KEYS.SHIFTS, next)
-    return closedShift
-  },
-
-  /**
-   * Auto-closes Shift Pagi at 17:00 and transitions to Shift Malam (17:00 - 23:00),
-   * and auto-closes Shift Malam at 23:00.
-   */
-  syncAutoShifts() {
-    ensureSeeded()
-    return this.getActiveShift()
+    return mapShift(data)
   },
 }

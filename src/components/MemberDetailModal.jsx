@@ -1,227 +1,418 @@
-import { useEffect, useState } from 'react'
-import { Check, CheckCircle2, Copy, ExternalLink, ImagePlus, X } from 'lucide-react'
+import { useEffect, useId, useState } from 'react'
+import { getPublicMemberCardUrl } from '../utils/domainRouter'
 import { formatDate, formatDateTime } from '../utils/formatters'
 import { t } from '../utils/i18n'
-import { convertImageToWebP } from '../utils/imageConverter'
-import MemberCard, { getMemberCardUrl } from './MemberCard'
+import { MemberCard } from './MemberCard'
+import { QrisProofUpload } from './QrisProofUpload'
 
-export default function MemberDetailModal({
-  lang = 'id',
+export function MemberDetailModal({
   member,
+  lang = 'id',
+  canEditMembers = false,
   onClose,
+  onRenew,
   onUpdatePhoto,
+  onUpdateMember,
+  onDeleteMember,
   onRecordVisit,
 }) {
+  const formId = useId()
   const [copied, setCopied] = useState(false)
-  const [uploading, setUploading] = useState(false)
-  const [checkInFeedback, setCheckInFeedback] = useState('')
+  const [photoUploading, setPhotoUploading] = useState(false)
+  const [editingProfile, setEditingProfile] = useState(false)
+  const [editForm, setEditForm] = useState({
+    name: member?.name || '',
+    phone: member?.phone || '',
+    notes: member?.notes || '',
+  })
+  const [savingProfile, setSavingProfile] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [checkingIn, setCheckingIn] = useState(false)
+  const [feedback, setFeedback] = useState({ type: '', text: '' })
 
   useEffect(() => {
-    if (!member) return undefined
-    const onKey = (e) => {
+    const onKeyDown = (e) => {
       if (e.key === 'Escape') onClose()
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [member, onClose])
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose])
 
   if (!member) return null
 
-  const cardUrl = getMemberCardUrl(member.memberCode)
+  const publicCardUrl = getPublicMemberCardUrl(member.cardToken)
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(cardUrl)
+      await navigator.clipboard.writeText(publicCardUrl)
       setCopied(true)
-      setTimeout(() => setCopied(false), 2000)
+      setTimeout(() => setCopied(false), 1800)
     } catch {
-      // Fallback
+      setFeedback({ type: 'error', text: 'Gagal menyalin link kartu.' })
     }
   }
 
-  const handlePhotoUpload = async (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setUploading(true)
+  const handlePhotoChange = async (webpDataUrl) => {
+    setPhotoUploading(true)
+    setFeedback({ type: '', text: '' })
     try {
-      const webp = await convertImageToWebP(file, 600, 0.85)
-      onUpdatePhoto(member.id, webp)
+      await onUpdatePhoto(member.id, webpDataUrl)
+      setFeedback({ type: 'success', text: 'Foto member berhasil diperbarui.' })
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message || 'Gagal memperbarui foto.' })
     } finally {
-      setUploading(false)
+      setPhotoUploading(false)
     }
   }
 
-  const handleManualCheckIn = () => {
-    if (!onRecordVisit) return
-    const res = onRecordVisit(member.id, { method: 'manual', force: true })
-    if (res?.status === 'already_checked_in') {
-      setCheckInFeedback(t(lang, 'alreadyCheckedInRecently'))
-    } else if (res?.status === 'checked_in') {
-      setCheckInFeedback(t(lang, 'checkInRecorded'))
+  const handleSaveProfile = async (e) => {
+    e.preventDefault()
+    setSavingProfile(true)
+    setFeedback({ type: '', text: '' })
+    try {
+      await onUpdateMember(member.id, {
+        name: editForm.name,
+        phone: editForm.phone,
+        notes: editForm.notes,
+      })
+      setEditingProfile(false)
+      setFeedback({ type: 'success', text: 'Profil member diperbarui.' })
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message || 'Gagal memperbarui profil member.' })
+    } finally {
+      setSavingProfile(false)
     }
-    setTimeout(() => setCheckInFeedback(''), 3000)
+  }
+
+  const handleRecordManualVisit = async () => {
+    setCheckingIn(true)
+    setFeedback({ type: '', text: '' })
+    try {
+      const res = await onRecordVisit(member.cardToken || member.memberCode, {
+        method: 'manual',
+        force: true,
+      })
+      if (res?.status === 'recorded') {
+        setFeedback({
+          type: 'success',
+          text: `${t(lang, 'checkInRecorded')} (Total: ${res.totalVisits}x)`,
+        })
+      } else if (res?.status === 'already_checked_in') {
+        setFeedback({
+          type: 'success',
+          text: `${t(lang, 'alreadyCheckedInRecently')} (Total: ${res.totalVisits}x)`,
+        })
+      }
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message || 'Gagal mencatat kunjungan.' })
+    } finally {
+      setCheckingIn(false)
+    }
+  }
+
+  const handleDelete = async () => {
+    setDeleting(true)
+    setFeedback({ type: '', text: '' })
+    try {
+      await onDeleteMember(member.id)
+      onClose()
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message || 'Gagal menghapus member.' })
+      setDeleting(false)
+    }
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="member-detail-title"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button
+        type="button"
+        aria-label={t(lang, 'close')}
+        onClick={onClose}
+        className="fixed inset-0 bg-abyssal/50 cursor-default"
+      />
+
       <div
-        className="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-xl sm:p-6"
-        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="member-detail-title"
+        className="relative z-10 w-full max-w-4xl max-h-[90vh] overflow-y-auto rounded-lg border border-border-subtle bg-surface shadow-xl"
       >
-        <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
+        <header className="sticky top-0 z-10 flex items-center justify-between border-b border-border-subtle bg-surface px-6 py-4">
           <div>
-            <h2 id="member-detail-title" className="text-base font-bold text-[#121512]">
-              {t(lang, 'memberDetail')}: {member.name}
+            <h2 id="member-detail-title" className="text-lg font-bold text-abyssal">
+              {t(lang, 'memberDetail')}
             </h2>
-            <p className="font-mono text-xs text-[#52525B]">{member.memberCode}</p>
+            <p className="font-mono text-xs text-ink-muted">{member.memberCode}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup detail member"
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F4F4F5]"
+            aria-label={t(lang, 'close')}
+            className="min-h-[38px] min-w-[38px] rounded border border-border-subtle bg-surface text-sm font-bold text-ink-muted hover:text-abyssal hover:bg-surface-muted"
           >
-            <X className="h-5 w-5" aria-hidden="true" />
+            ×
           </button>
-        </div>
+        </header>
 
-        <div className="mt-5 grid gap-6 md:grid-cols-12 md:items-start">
-          {/* Left: 3:4 Member Card + Link + Photo Upload */}
-          <div className="space-y-3 md:col-span-6">
-            <MemberCard member={member} />
+        <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div className="lg:col-span-5 space-y-4">
+            <MemberCard member={member} lang={lang} />
 
-            <div className="flex flex-wrap gap-2">
-              <label className="inline-flex min-h-[44px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]">
-                <ImagePlus className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
-                <span>{uploading ? t(lang, 'processingPhoto') : t(lang, 'memberPhoto')}</span>
+            <div className="rounded-md border border-border-subtle bg-canvas p-3 space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                Link Kartu Publik
+              </p>
+              <div className="flex items-center gap-2">
                 <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handlePhotoUpload}
-                  className="sr-only"
+                  type="text"
+                  readOnly
+                  value={publicCardUrl}
+                  aria-label="Link kartu member publik"
+                  className="flex-1 min-w-0 min-h-[36px] rounded border border-border-subtle bg-white px-2.5 font-mono text-xs text-abyssal"
                 />
-              </label>
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
-              >
-                {copied ? (
-                  <>
-                    <Check className="h-4 w-4 text-[#15803D]" aria-hidden="true" />
-                    <span>{t(lang, 'copied')}</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
-                    <span>{t(lang, 'copyLink')}</span>
-                  </>
-                )}
-              </button>
-            </div>
-
-            <div className="flex flex-col gap-2">
-              {onRecordVisit && (
                 <button
                   type="button"
-                  onClick={handleManualCheckIn}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#A84805] px-4 text-xs font-semibold text-white hover:bg-[#8C3B03]"
+                  onClick={handleCopy}
+                  className="min-h-[36px] shrink-0 rounded bg-abyssal px-3 text-xs font-semibold text-white hover:bg-abyssal-soft"
                 >
-                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                  <span>{t(lang, 'recordCheckIn')}</span>
+                  {copied ? t(lang, 'copied') : t(lang, 'copyLink')}
                 </button>
-              )}
-              {checkInFeedback && (
-                <p className="rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3 py-2 text-center text-xs font-semibold text-[#15803D]">
-                  {checkInFeedback}
-                </p>
-              )}
+              </div>
               <a
-                href={cardUrl}
+                href={publicCardUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg bg-[#121512] px-4 text-xs font-semibold text-white hover:bg-zinc-800"
+                className="inline-flex min-h-[36px] items-center text-xs font-semibold text-brand-primary-hover hover:underline"
               >
-                <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                <span>{t(lang, 'openCardPage')}</span>
+                {t(lang, 'openCardPage')}
               </a>
             </div>
           </div>
 
-          {/* Right: Info, Visit History & Membership History */}
-          <div className="space-y-4 md:col-span-6">
-            <div className="rounded-xl border border-[#E4E4E7] bg-[#FBFBFA] p-4 text-sm">
-              <dl className="space-y-2">
-                <div className="flex justify-between gap-2">
-                  <dt className="text-[#52525B]">{t(lang, 'phone')}</dt>
-                  <dd className="font-semibold tabular-nums text-[#121512]">{member.phone}</dd>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <dt className="text-[#52525B]">{t(lang, 'notes')}</dt>
-                  <dd className="text-right text-[#121512]">{member.notes || '-'}</dd>
-                </div>
-              </dl>
+          <div className="lg:col-span-7 space-y-5">
+            {feedback.text ? (
+              <div
+                role="status"
+                className={`rounded-md border px-3.5 py-2.5 text-xs font-semibold ${
+                  feedback.type === 'error'
+                    ? 'border-red-200 bg-red-50 text-signal-danger'
+                    : 'border-emerald-200 bg-[#F0FDF4] text-signal-success'
+                }`}
+              >
+                {feedback.text}
+              </div>
+            ) : null}
+
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={checkingIn}
+                onClick={handleRecordManualVisit}
+                className="min-h-[42px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+              >
+                {checkingIn ? t(lang, 'saving') : t(lang, 'recordCheckIn')}
+              </button>
+              <button
+                type="button"
+                onClick={() => onRenew(member)}
+                className="min-h-[42px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+              >
+                {t(lang, 'renewMember')}
+              </button>
+              {canEditMembers ? (
+                <button
+                  type="button"
+                  onClick={() => setEditingProfile((prev) => !prev)}
+                  className="min-h-[42px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                >
+                  {editingProfile ? t(lang, 'cancel') : t(lang, 'editBtn')}
+                </button>
+              ) : null}
             </div>
 
-            <div>
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-bold text-[#121512]">{t(lang, 'visitHistoryMember')}</h3>
-                <span className="rounded border border-[#E4E4E7] bg-[#FBFBFA] px-2 py-0.5 text-xs font-semibold text-[#52525B] tabular-nums">
-                  {member.visitHistory?.length || 0}x
+            {editingProfile && canEditMembers ? (
+              <form
+                onSubmit={handleSaveProfile}
+                className="rounded-md border border-border-subtle bg-canvas p-4 space-y-3"
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor={`${formId}-name`}
+                      className="block text-xs font-semibold text-abyssal mb-1"
+                    >
+                      {t(lang, 'fullName')}
+                    </label>
+                    <input
+                      id={`${formId}-name`}
+                      type="text"
+                      required
+                      value={editForm.name}
+                      onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))}
+                      className="w-full min-h-[40px] rounded border border-border-subtle bg-white px-3 text-sm text-abyssal"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={`${formId}-phone`}
+                      className="block text-xs font-semibold text-abyssal mb-1"
+                    >
+                      {t(lang, 'phone')}
+                    </label>
+                    <input
+                      id={`${formId}-phone`}
+                      type="tel"
+                      required
+                      value={editForm.phone}
+                      onChange={(e) => setEditForm((p) => ({ ...p, phone: e.target.value }))}
+                      className="w-full min-h-[40px] rounded border border-border-subtle bg-white px-3 font-mono text-sm text-abyssal"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label
+                    htmlFor={`${formId}-notes`}
+                    className="block text-xs font-semibold text-abyssal mb-1"
+                  >
+                    {t(lang, 'notes')}
+                  </label>
+                  <input
+                    id={`${formId}-notes`}
+                    type="text"
+                    value={editForm.notes}
+                    onChange={(e) => setEditForm((p) => ({ ...p, notes: e.target.value }))}
+                    className="w-full min-h-[40px] rounded border border-border-subtle bg-white px-3 text-sm text-abyssal"
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="submit"
+                    disabled={savingProfile}
+                    className="min-h-[38px] rounded bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                  >
+                    {savingProfile ? t(lang, 'saving') : t(lang, 'save')}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="rounded-md border border-border-subtle bg-canvas p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div>
+                  <p className="text-ink-muted font-medium">{t(lang, 'phone')}</p>
+                  <p className="mt-0.5 font-mono font-semibold text-abyssal">{member.phone}</p>
+                </div>
+                <div>
+                  <p className="text-ink-muted font-medium">{t(lang, 'notes')}</p>
+                  <p className="mt-0.5 text-abyssal">{member.notes || '-'}</p>
+                </div>
+              </div>
+            )}
+
+            {canEditMembers ? (
+              <div className="space-y-1.5">
+                <QrisProofUpload
+                  label={
+                    photoUploading ? t(lang, 'processingPhoto') : t(lang, 'memberPhoto')
+                  }
+                  value={member.photoUrl}
+                  onChange={handlePhotoChange}
+                  lang={lang}
+                  maxWidth={600}
+                  compact
+                  idPrefix="member-photo"
+                />
+              </div>
+            ) : null}
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                  {t(lang, 'visitHistoryMember')}
+                </h3>
+                <span className="font-mono text-xs font-semibold text-abyssal tabular-nums">
+                  {member.visitCount || 0} {t(lang, 'visitsCountLabel')}
                 </span>
               </div>
-              {member.visitHistory?.length > 0 ? (
-                <ul className="mt-2.5 max-h-48 space-y-1.5 overflow-y-auto">
-                  {member.visitHistory.map((visit) => (
+              {member.visitHistory && member.visitHistory.length > 0 ? (
+                <ul className="max-h-36 overflow-y-auto divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface">
+                  {member.visitHistory.slice(0, 12).map((v) => (
                     <li
-                      key={visit.id}
-                      className="flex items-center justify-between gap-2 rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] px-3 py-2 text-xs"
+                      key={v.id}
+                      className="flex items-center justify-between px-3 py-2 text-xs"
                     >
-                      <span className="font-medium text-[#121512] tabular-nums">
-                        {formatDateTime(visit.visitedAt)}
+                      <span className="font-mono text-abyssal tabular-nums">
+                        {formatDateTime(v.visitedAt)}
                       </span>
-                      <span className="rounded border border-[#E4E4E7] bg-white px-2 py-0.5 font-mono text-[10px] uppercase text-[#52525B]">
-                        {visit.method === 'manual' ? 'Manual' : 'QR'}
+                      <span className="rounded bg-canvas px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-muted uppercase border border-border-subtle">
+                        {v.method}
                       </span>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="mt-2 rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] p-3 text-xs text-[#52525B]">
+                <p className="rounded-md border border-border-subtle bg-canvas px-3 py-3 text-xs text-ink-muted">
                   {t(lang, 'noVisitsYet')}
                 </p>
               )}
             </div>
 
-            <div>
-              <h3 className="text-sm font-bold text-[#121512]">{t(lang, 'activeHistory')}</h3>
-              <ul className="mt-2.5 space-y-2">
-                {[...(member.membershipHistory || [])].reverse().map((period, idx) => (
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                {t(lang, 'activeHistory')}
+              </h3>
+              <ul className="max-h-32 overflow-y-auto divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface">
+                {(member.membershipHistory || []).map((hist, idx) => (
                   <li
-                    key={idx}
-                    className="rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] p-3 text-xs"
+                    key={`${hist.startDate}-${idx}`}
+                    className="flex items-center justify-between px-3 py-2 text-xs gap-2"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-[#121512] tabular-nums">
-                        {formatDate(period.startDate)} - {formatDate(period.endDate)}
-                      </span>
-                      <span className="rounded border border-[#E4E4E7] bg-white px-2 py-0.5 font-medium text-[#52525B] tabular-nums">
-                        {period.months || 1} bln
-                      </span>
-                    </div>
-                    {period.note && (
-                      <p className="mt-1 text-[#52525B]">{period.note}</p>
-                    )}
+                    <span className="font-medium text-abyssal">
+                      {hist.note || 'Membership'} ({hist.months || 1} {t(lang, 'months')})
+                    </span>
+                    <span className="font-mono text-ink-muted tabular-nums whitespace-nowrap">
+                      {formatDate(hist.startDate)} - {formatDate(hist.endDate)}
+                    </span>
                   </li>
                 ))}
               </ul>
             </div>
+
+            {canEditMembers ? (
+              <div className="pt-3 border-t border-border-subtle flex items-center justify-between gap-2">
+                {confirmDelete ? (
+                  <div className="flex flex-wrap items-center gap-2 w-full justify-between rounded-md border border-red-200 bg-red-50 px-3 py-2">
+                    <span className="text-xs font-semibold text-signal-danger">
+                      Hapus permanen member {member.name}?
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(false)}
+                        className="min-h-[34px] rounded border border-border-subtle bg-white px-3 text-xs font-semibold text-abyssal"
+                      >
+                        {t(lang, 'cancel')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={handleDelete}
+                        className="min-h-[34px] rounded bg-signal-danger px-3 text-xs font-semibold text-white disabled:opacity-60"
+                      >
+                        {deleting ? t(lang, 'saving') : t(lang, 'deleteBtn')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="min-h-[36px] rounded border border-red-200 bg-white px-3 text-xs font-semibold text-signal-danger hover:bg-red-50"
+                  >
+                    {t(lang, 'deleteBtn')} Member
+                  </button>
+                )}
+              </div>
+            ) : null}
           </div>
         </div>
       </div>

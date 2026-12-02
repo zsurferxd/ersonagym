@@ -1,0 +1,10 @@
+grant all on table public.profiles to service_role;
+grant all on table public.settings to service_role;
+grant all on table public.members to service_role;
+grant all on table public.member_visits to service_role;
+grant all on table public.shifts to service_role;
+grant all on table public.visits to service_role;
+grant all on table public.pos_items to service_role;
+grant all on table public.transactions to service_role;
+grant all on table public.ledger_entries to service_role;
+grant all on sequence public.member_code_seq to service_role;

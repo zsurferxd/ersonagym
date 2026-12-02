@@ -1,35 +1,42 @@
+import { supabase } from '../lib/supabase'
 import { getLocalDateKey } from '../utils/formatters'
-import { ensureSeeded } from './seedData'
-import { STORAGE_KEYS, generateId, readStorage, writeStorage } from './storageClient'
+
+function mapLedger(row) {
+  return {
+    id: row.id,
+    type: row.type === 'expense' ? 'expense' : 'income',
+    title: row.title,
+    category: row.category,
+    amount: Number(row.amount) || 0,
+    paymentMethod: row.payment_method || 'Tunai',
+    notes: row.notes || '',
+    createdAt: row.created_at,
+  }
+}
 
 export const ledgerRepo = {
-  getAll() {
-    ensureSeeded()
-    return readStorage(STORAGE_KEYS.LEDGER, []).sort(
-      (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
-    )
+  async getAll() {
+    const { data, error } = await supabase
+      .from('ledger_entries')
+      .select('id, type, title, category, amount, payment_method, notes, created_at')
+      .order('created_at', { ascending: false })
+
+    if (error) {
+      // RLS returns permission error if user lacks 'dashboard' permission
+      if (error.code === '42501') return []
+      throw new Error(error.message || 'Gagal memuat catatan keuangan.')
+    }
+    return (data || []).map(mapLedger)
   },
 
-  getInRange(startKey, endKey) {
-    return this.getAll().filter((item) => {
+  getInRangeFromList(entries = [], startKey, endKey) {
+    return entries.filter((item) => {
       const key = getLocalDateKey(item.createdAt)
       return key >= startKey && key <= endKey
     })
   },
 
-  getTotalsInRange(startKey, endKey) {
-    const entries = this.getInRange(startKey, endKey)
-    let manualIncome = 0
-    let expense = 0
-    entries.forEach((e) => {
-      if (e.type === 'income') manualIncome += e.amount
-      else if (e.type === 'expense') expense += e.amount
-    })
-    return { manualIncome, expense, entries }
-  },
-
-  addEntry({ type, title, category, amount, date, notes = '' }) {
-    ensureSeeded()
+  async addEntry({ type, title, category, amount, date, notes = '', paymentMethod = 'Tunai' }) {
     let createdAt = new Date().toISOString()
     if (date) {
       const now = new Date()
@@ -46,17 +53,32 @@ export const ledgerRepo = {
       }
     }
 
-    const entry = {
-      id: generateId(),
-      type: type === 'expense' ? 'expense' : 'income',
-      title: title.trim(),
-      category: category.trim() || (type === 'expense' ? 'Operasional' : 'Lainnya'),
-      amount: Math.max(0, Number(amount) || 0),
-      notes: notes.trim(),
-      createdAt,
-    }
-    const existing = readStorage(STORAGE_KEYS.LEDGER, [])
-    writeStorage(STORAGE_KEYS.LEDGER, [entry, ...existing])
-    return entry
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+
+    const { data, error } = await supabase
+      .from('ledger_entries')
+      .insert({
+        type: type === 'expense' ? 'expense' : 'income',
+        title: title.trim(),
+        category: category.trim() || (type === 'expense' ? 'Operasional' : 'Lainnya'),
+        amount: Math.max(0, Math.round(Number(amount) || 0)),
+        payment_method: paymentMethod,
+        notes: notes.trim(),
+        recorded_by: user?.id || null,
+        created_at: createdAt,
+      })
+      .select('id, type, title, category, amount, payment_method, notes, created_at')
+      .single()
+
+    if (error) throw new Error(error.message || 'Gagal menyimpan catatan keuangan.')
+    return mapLedger(data)
+  },
+
+  async deleteEntry(entryId) {
+    const { error } = await supabase.from('ledger_entries').delete().eq('id', entryId)
+    if (error) throw new Error(error.message || 'Gagal menghapus catatan keuangan.')
+    return true
   },
 }

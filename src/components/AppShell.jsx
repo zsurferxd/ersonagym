@@ -1,347 +1,364 @@
-import { useEffect, useState } from 'react'
-import {
-  Clock,
-  CreditCard,
-  Footprints,
-  LayoutDashboard,
-  Menu,
-  RotateCcw,
-  SlidersHorizontal,
-  Users,
-  X,
-} from 'lucide-react'
+import { useState } from 'react'
+import { hasStaffPermission } from '../repositories/authRepo'
+import { formatDateTime } from '../utils/formatters'
 import { t } from '../utils/i18n'
+import { isWebSerialSupported } from '../utils/scannerService'
 
-const NAV_ITEMS = [
-  { id: 'dashboard', labelKey: 'navDashboard', icon: LayoutDashboard, ownerOnly: true },
-  { id: 'visitors', labelKey: 'navVisitors', icon: Footprints, ownerOnly: false },
-  { id: 'members', labelKey: 'navMembers', icon: Users, ownerOnly: false },
-  { id: 'pos', labelKey: 'navPos', icon: CreditCard, ownerOnly: false },
-  { id: 'shift', labelKey: 'navShift', icon: Clock, ownerOnly: false },
-]
+function NavIcon({ tab }) {
+  const cls = 'h-4 w-4 shrink-0'
+  if (tab === 'dashboard') {
+    return (
+      <svg className={cls} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75">
+        <rect x="3" y="3" width="6" height="6" rx="1" />
+        <rect x="11" y="3" width="6" height="4" rx="1" />
+        <rect x="3" y="11" width="6" height="6" rx="1" />
+        <rect x="11" y="9" width="6" height="8" rx="1" />
+      </svg>
+    )
+  }
+  if (tab === 'visitors') {
+    return (
+      <svg className={cls} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75">
+        <circle cx="8" cy="6.5" r="3" />
+        <path d="M2.5 16.5c0-2.6 2.5-4.5 5.5-4.5s5.5 1.9 5.5 4.5" />
+        <path d="M14.5 7v5M12 9.5h5" />
+      </svg>
+    )
+  }
+  if (tab === 'members') {
+    return (
+      <svg className={cls} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75">
+        <rect x="2.5" y="4" width="15" height="12" rx="1.5" />
+        <circle cx="7" cy="9.5" r="1.7" />
+        <path d="M4.8 13.5c.4-1.2 1.3-1.8 2.2-1.8s1.8.6 2.2 1.8" />
+        <path d="M11.5 8.5h4M11.5 11.5h3" />
+      </svg>
+    )
+  }
+  if (tab === 'pos') {
+    return (
+      <svg className={cls} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75">
+        <rect x="3" y="4" width="14" height="12" rx="1.5" />
+        <path d="M3 8.5h14M6.5 12h3M12 12h2" />
+      </svg>
+    )
+  }
+  return (
+    <svg className={cls} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75">
+      <circle cx="10" cy="10" r="7" />
+      <path d="M10 6v4l2.5 2" />
+    </svg>
+  )
+}
 
-export default function AppShell({
+export function AppShell({
   activeTab,
   onSelectTab,
-  demoRole,
-  onChangeRole,
-  lang,
-  onChangeLang,
-  onRequestReset,
+  profile,
+  onSignOut,
   activeShift,
+  lang,
+  onToggleLang,
+  scannerConnected,
+  scannerBusy,
+  onConnectScanner,
+  onDisconnectScanner,
+  notificationPermission,
+  onEnableNotifications,
+  scanBanner,
+  onDismissScanBanner,
+  scannerError,
   children,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [demoPanelOpen, setDemoPanelOpen] = useState(false)
 
-  const visibleNav = NAV_ITEMS.filter((item) => demoRole === 'owner' || !item.ownerOnly)
-  const currentItem = visibleNav.find((n) => n.id === activeTab) || visibleNav[0]
+  const canDashboard = hasStaffPermission(profile, 'dashboard')
+  const navItems = [
+    ...(canDashboard ? [{ id: 'dashboard', label: t(lang, 'navDashboard') }] : []),
+    { id: 'visitors', label: t(lang, 'navVisitors') },
+    { id: 'members', label: t(lang, 'navMembers') },
+    { id: 'pos', label: t(lang, 'navPos') },
+    { id: 'shift', label: t(lang, 'navShift') },
+  ]
 
-  useEffect(() => {
-    const onKeyDown = (e) => {
-      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'd') {
-        e.preventDefault()
-        setDemoPanelOpen((prev) => !prev)
-      } else if (e.key === 'Escape' && demoPanelOpen) {
-        setDemoPanelOpen(false)
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [demoPanelOpen])
+  const currentTabTitle =
+    navItems.find((n) => n.id === activeTab)?.label ||
+    (activeTab === 'dashboard' ? t(lang, 'navDashboard') : 'Costa Gym')
 
-  const handleSelect = (id) => {
-    onSelectTab(id)
+  const serialSupported = isWebSerialSupported()
+
+  const handleSelectNav = (tabId) => {
+    onSelectTab(tabId)
     setMobileMenuOpen(false)
   }
 
   return (
-    <div className="min-h-screen bg-[#FBFBFA] text-[#121512] lg:flex">
-      {/* Desktop Obsidian Sidebar */}
-      <aside className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col lg:overflow-y-auto lg:bg-[#121512] lg:text-white">
-        <div className="flex h-16 items-center gap-3 border-b border-white/10 px-5">
-          <img src="/logo.svg" alt="Logo Ersona Gym" className="h-8 w-8 shrink-0" />
-          <p className="truncate text-base font-bold tracking-tight text-white">
-            Ersona Gym
+    <div className="min-h-screen bg-canvas flex flex-col lg:flex-row">
+      {/* Desktop Abyssal Rail */}
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-abyssal text-white border-r border-abyssal-soft">
+        <div className="px-5 py-5 border-b border-abyssal-soft">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-base font-extrabold tracking-[0.18em] uppercase text-white">
+              COSTA GYM
+            </span>
+            <span className="rounded bg-abyssal-soft px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-200 border border-white/10">
+              OPS
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs text-slate-300 truncate">
+            {profile?.fullName} ({profile?.role === 'owner' ? t(lang, 'owner') : t(lang, 'kasir')})
           </p>
         </div>
 
-        <nav aria-label="Menu utama" className="flex-1 space-y-1 px-3 pt-4">
-          {visibleNav.map((item) => {
-            const Icon = item.icon
-            const isActive = item.id === activeTab
+        <nav aria-label="Menu utama" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
+          {navItems.map((item) => {
+            const isActive = activeTab === item.id
             return (
               <button
                 key={item.id}
                 type="button"
-                onClick={() => handleSelect(item.id)}
-                className={`flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium transition-colors ${
+                onClick={() => handleSelectNav(item.id)}
+                className={`w-full min-h-[42px] rounded-md px-3.5 text-left text-sm font-semibold transition-colors flex items-center gap-3 ${
                   isActive
-                    ? 'bg-[#A84805] text-white'
-                    : 'text-zinc-300 hover:bg-white/10 hover:text-white'
+                    ? 'bg-brand-primary text-white'
+                    : 'text-slate-200 hover:bg-abyssal-soft hover:text-white'
                 }`}
               >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="truncate">{t(lang, item.labelKey)}</span>
+                <NavIcon tab={item.id} />
+                <span>{item.label}</span>
               </button>
             )
           })}
         </nav>
 
-        <div className="border-t border-white/10 p-3">
-          <button
-            type="button"
-            onClick={() => setDemoPanelOpen(true)}
-            title="Live Demo"
-            className="flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 text-left text-xs font-medium text-zinc-300 transition-colors hover:bg-white/5 hover:text-white"
-          >
-            <span className="flex items-center gap-2 truncate">
-              <span className="h-2 w-2 rounded-full bg-[#D06512]" aria-hidden="true" />
-              <span>Live Demo</span>
-            </span>
-            <SlidersHorizontal className="h-3.5 w-3.5 shrink-0 opacity-70" aria-hidden="true" />
-          </button>
+        <div className="border-t border-abyssal-soft p-4 space-y-3">
+          <div className="rounded-md bg-abyssal-soft px-3 py-2.5 border border-white/10">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+              {t(lang, 'cashierShift')}
+            </p>
+            <p className="mt-0.5 text-xs font-semibold text-white truncate">
+              {activeShift
+                ? `${activeShift.cashierName} (${activeShift.shiftLabel})`
+                : t(lang, 'shiftNotOpen')}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onToggleLang}
+              className="flex-1 min-h-[38px] rounded border border-white/15 bg-abyssal-soft px-2.5 text-xs font-semibold text-slate-200 hover:text-white"
+            >
+              {lang === 'id' ? 'ID' : 'EN'}
+            </button>
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="flex-1 min-h-[38px] rounded border border-white/15 bg-abyssal-soft px-2.5 text-xs font-semibold text-slate-200 hover:bg-red-950/60 hover:text-white"
+            >
+              {t(lang, 'signOut')}
+            </button>
+          </div>
         </div>
       </aside>
 
-      {/* Mobile Navigation Drawer */}
-      {mobileMenuOpen && (
-        <div
-          className="fixed inset-0 z-40 flex lg:hidden"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Navigasi seluler"
-        >
-          <div
-            className="fixed inset-0 bg-black/50"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <div className="relative z-10 flex w-72 max-w-[85vw] flex-col bg-[#121512] text-white">
-            <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
-              <div className="flex items-center gap-2.5">
-                <img src="/logo.svg" alt="Logo Ersona Gym" className="h-8 w-8" />
-                <span className="text-base font-bold text-white">Ersona Gym</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-label={t(lang, 'close')}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-zinc-300 hover:bg-white/10"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
-            <nav className="flex-1 space-y-1 p-3">
-              {visibleNav.map((item) => {
-                const Icon = item.icon
-                const isActive = item.id === activeTab
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleSelect(item.id)}
-                    className={`flex min-h-[44px] w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium ${
-                      isActive
-                        ? 'bg-[#A84805] text-white'
-                        : 'text-zinc-300 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    <span>{t(lang, item.labelKey)}</span>
-                  </button>
-                )
-              })}
-            </nav>
-            <div className="border-t border-white/10 p-3">
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false)
-                  setDemoPanelOpen(true)
-                }}
-                className="flex min-h-[44px] w-full items-center justify-between rounded-lg px-3 text-xs font-medium text-zinc-300 hover:bg-white/5 hover:text-white"
-              >
-                <span className="flex items-center gap-2">
-                  <span className="h-2 w-2 rounded-full bg-[#D06512]" aria-hidden="true" />
-                  <span>Live Demo</span>
-                </span>
-                <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 border-b border-[#E4E4E7] bg-white">
-          <div className="flex min-h-[60px] items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                aria-expanded={mobileMenuOpen}
-                aria-label={t(lang, 'menu')}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm font-semibold text-[#121512] hover:bg-[#F4F4F5] lg:hidden"
-              >
-                <Menu className="h-4 w-4" aria-hidden="true" />
-                <span>{t(lang, 'menu')}</span>
-              </button>
-              <h1 className="text-base font-bold tracking-tight text-[#121512] sm:text-lg">
-                {t(lang, currentItem?.labelKey)}
-              </h1>
-            </div>
-
-            <div className="flex items-center gap-2.5">
-              {/* Language Switcher EN / ID */}
-              <div
-                className="inline-flex items-center rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] p-0.5"
-                role="group"
-                aria-label="Bahasa / Language"
-              >
-                <button
-                  type="button"
-                  onClick={() => onChangeLang('id')}
-                  aria-pressed={lang === 'id'}
-                  className={`min-h-[44px] rounded-md px-3 text-xs font-semibold transition-colors ${
-                    lang === 'id'
-                      ? 'bg-[#121512] text-white'
-                      : 'text-[#52525B] hover:text-[#121512]'
-                  }`}
-                >
-                  ID
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeLang('en')}
-                  aria-pressed={lang === 'en'}
-                  className={`min-h-[44px] rounded-md px-3 text-xs font-semibold transition-colors ${
-                    lang === 'en'
-                      ? 'bg-[#121512] text-white'
-                      : 'text-[#52525B] hover:text-[#121512]'
-                  }`}
-                >
-                  EN
-                </button>
-              </div>
-            </div>
+      <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
+        {/* Mobile Header */}
+        <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between bg-abyssal px-4 py-3 text-white border-b border-abyssal-soft">
+          <div>
+            <p className="text-sm font-extrabold tracking-[0.16em] uppercase">COSTA GYM</p>
+            <p className="text-[11px] text-slate-300">@{profile?.username}</p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onToggleLang}
+              className="min-h-[38px] rounded border border-white/15 bg-abyssal-soft px-2.5 text-xs font-semibold text-slate-200"
+            >
+              {lang === 'id' ? 'ID' : 'EN'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-expanded={mobileMenuOpen}
+              aria-label={t(lang, 'menu')}
+              className="min-h-[38px] rounded border border-white/15 bg-abyssal-soft px-3 text-xs font-semibold text-white"
+            >
+              {mobileMenuOpen ? t(lang, 'close') : t(lang, 'menu')}
+            </button>
           </div>
         </header>
 
-        <main className="min-w-0 flex-1 p-4 pb-24 sm:p-6 lg:px-8 lg:pb-6">
-          <div className="mx-auto w-full max-w-[1600px]">{children}</div>
-        </main>
-
-        {/* Mobile Bottom Navigation */}
-        <nav
-          aria-label="Navigasi bawah seluler"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E4E4E7] bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
-        >
-          <div className="flex items-stretch justify-around">
-            {visibleNav.map((item) => {
-              const Icon = item.icon
-              const isActive = item.id === activeTab
+        {mobileMenuOpen ? (
+          <div className="lg:hidden bg-abyssal border-b border-abyssal-soft px-4 py-3 space-y-1.5">
+            {navItems.map((item) => {
+              const isActive = activeTab === item.id
               return (
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => handleSelect(item.id)}
-                  className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-1 px-1 text-[11px] font-semibold transition-colors ${
-                    isActive
-                      ? 'text-[#A84805]'
-                      : 'text-[#52525B] hover:text-[#121512]'
+                  onClick={() => handleSelectNav(item.id)}
+                  className={`w-full min-h-[44px] rounded-md px-3.5 text-left text-sm font-semibold flex items-center gap-3 ${
+                    isActive ? 'bg-brand-primary text-white' : 'text-slate-200 hover:bg-abyssal-soft'
                   }`}
                 >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{t(lang, item.labelKey)}</span>
+                  <NavIcon tab={item.id} />
+                  <span>{item.label}</span>
                 </button>
               )
             })}
+            <button
+              type="button"
+              onClick={onSignOut}
+              className="w-full min-h-[44px] rounded-md border border-white/15 bg-abyssal-soft px-3.5 text-left text-sm font-semibold text-slate-200 mt-2"
+            >
+              {t(lang, 'signOut')} (@{profile?.username})
+            </button>
           </div>
-        </nav>
-      </div>
+        ) : null}
 
-      {/* Hidden Demo Controls Modal */}
-      {demoPanelOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="demo-panel-title"
-          onClick={() => setDemoPanelOpen(false)}
-        >
-          <div
-            className="w-full max-w-sm rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h2 id="demo-panel-title" className="text-base font-bold text-[#121512]">
-                {t(lang, 'demoSettings')}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setDemoPanelOpen(false)}
-                aria-label={t(lang, 'close')}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F4F4F5]"
-              >
-                <X className="h-5 w-5" aria-hidden="true" />
-              </button>
-            </div>
+        {/* Top Operational Bar + Scanner Controls */}
+        <div className="border-b border-border-subtle bg-surface px-4 sm:px-6 lg:px-8 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-xl font-bold tracking-tight text-abyssal">{currentTabTitle}</h1>
 
-            <div className="mt-4 space-y-4">
-              <div>
-                <p className="mb-2 text-xs font-medium text-[#52525B]">
-                  {t(lang, 'accessMode')}
-                </p>
-                <div className="grid grid-cols-2 gap-2 rounded-lg border border-[#E4E4E7] bg-[#F4F4F5] p-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onChangeRole('owner')
-                      setDemoPanelOpen(false)
-                    }}
-                    className={`min-h-[44px] rounded-md text-xs font-semibold transition-colors ${
-                      demoRole === 'owner'
-                        ? 'bg-[#A84805] text-white'
-                        : 'text-[#52525B] hover:text-[#121512]'
-                    }`}
-                  >
-                    Owner
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onChangeRole('kasir')
-                      setDemoPanelOpen(false)
-                    }}
-                    className={`min-h-[44px] rounded-md text-xs font-semibold transition-colors ${
-                      demoRole === 'kasir'
-                        ? 'bg-[#A84805] text-white'
-                        : 'text-[#52525B] hover:text-[#121512]'
-                    }`}
-                  >
-                    Kasir
-                  </button>
-                </div>
-              </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center rounded border border-border-subtle bg-canvas px-2.5 py-1.5 font-mono text-[11px] font-semibold text-ink-muted">
+                {t(lang, 'scannerHidReady')}
+              </span>
 
-              <div className="border-t border-[#E4E4E7] pt-4">
+              {serialSupported ? (
                 <button
                   type="button"
-                  onClick={() => {
-                    setDemoPanelOpen(false)
-                    onRequestReset()
-                  }}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#E4E4E7] bg-white px-4 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
+                  disabled={scannerBusy}
+                  onClick={scannerConnected ? onDisconnectScanner : onConnectScanner}
+                  className={`min-h-[38px] rounded-md px-3 text-xs font-semibold transition-colors ${
+                    scannerConnected
+                      ? 'border border-emerald-200 bg-[#F0FDF4] text-[#15803D] hover:bg-emerald-100'
+                      : 'bg-brand-primary text-white hover:bg-brand-primary-hover'
+                  } disabled:opacity-60`}
                 >
-                  <RotateCcw className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
-                  {t(lang, 'resetDemo')}
+                  {scannerConnected ? t(lang, 'scannerConnected') : t(lang, 'connectScannerCom')}
                 </button>
-              </div>
+              ) : null}
+
+              {notificationPermission !== 'unsupported' ? (
+                <button
+                  type="button"
+                  onClick={onEnableNotifications}
+                  className={`min-h-[38px] rounded-md border px-3 text-xs font-semibold transition-colors ${
+                    notificationPermission === 'granted'
+                      ? 'border-border-subtle bg-canvas text-ink-muted'
+                      : 'border-border-subtle bg-surface text-abyssal hover:bg-surface-muted'
+                  }`}
+                >
+                  {notificationPermission === 'granted'
+                    ? t(lang, 'notificationsActive')
+                    : t(lang, 'enableNotifications')}
+                </button>
+              ) : null}
             </div>
           </div>
+
+          {scannerError ? (
+            <p className="mt-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-signal-danger">
+              {scannerError}
+            </p>
+          ) : null}
         </div>
-      )}
+
+        {/* Live QR Check-In Toast Banner */}
+        {scanBanner ? (
+          <div className="px-4 sm:px-6 lg:px-8 pt-4">
+            <div
+              role="status"
+              className={`scan-banner-enter rounded-lg border bg-surface p-4 shadow-sm flex flex-wrap items-center justify-between gap-4 ${
+                scanBanner.status === 'not_found'
+                  ? 'border-red-300 bg-red-50'
+                  : scanBanner.memberStatus === 'expired'
+                    ? 'border-amber-300 bg-[#FEF3C7]'
+                    : 'border-brand-border bg-brand-tint'
+              }`}
+            >
+              {scanBanner.status === 'not_found' || !scanBanner.member ? (
+                <div>
+                  <p className="text-sm font-bold text-signal-danger">
+                    {t(lang, 'memberNotFound')}
+                  </p>
+                  <p className="font-mono text-xs text-ink-muted mt-0.5">
+                    Payload: {scanBanner.rawInput}
+                  </p>
+                </div>
+              ) : (
+                <div className="flex items-center gap-3.5 min-w-0">
+                  {scanBanner.member.photoUrl ? (
+                    <img
+                      src={scanBanner.member.photoUrl}
+                      alt={scanBanner.member.name}
+                      width={48}
+                      height={48}
+                      className="h-12 w-12 shrink-0 rounded-md object-cover border border-border-subtle bg-white"
+                    />
+                  ) : (
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md border border-border-subtle bg-white font-mono text-sm font-bold text-abyssal">
+                      {scanBanner.member.name?.slice(0, 2).toUpperCase()}
+                    </div>
+                  )}
+
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-abyssal">
+                        {scanBanner.member.memberCode}
+                      </span>
+                      <span
+                        className={`rounded px-2 py-0.5 text-[11px] font-bold ${
+                          scanBanner.memberStatus === 'expired'
+                            ? 'bg-red-100 text-[#B91C1C]'
+                            : scanBanner.memberStatus === 'hampir_habis'
+                              ? 'bg-amber-200 text-[#92400E]'
+                              : 'bg-[#F0FDF4] text-[#15803D]'
+                        }`}
+                      >
+                        {scanBanner.memberStatus === 'expired'
+                          ? t(lang, 'expired')
+                          : scanBanner.memberStatus === 'hampir_habis'
+                            ? t(lang, 'expiringSoon')
+                            : t(lang, 'active')}
+                      </span>
+                      <span className="font-mono text-xs font-semibold text-abyssal tabular-nums">
+                        Total: {scanBanner.totalVisits ?? 0}x
+                      </span>
+                    </div>
+                    <p className="text-sm font-bold text-abyssal truncate mt-0.5">
+                      {scanBanner.member.name}
+                    </p>
+                    <p className="text-xs text-ink-muted">
+                      {scanBanner.status === 'already_checked_in'
+                        ? t(lang, 'alreadyCheckedInRecently')
+                        : t(lang, 'checkInRecorded')}
+                      {scanBanner.scannedAt ? ` (${formatDateTime(scanBanner.scannedAt)})` : ''}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={onDismissScanBanner}
+                aria-label={t(lang, 'close')}
+                className="min-h-[36px] rounded border border-border-subtle bg-white px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+              >
+                {t(lang, 'close')}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-[1600px] w-full">
+          {children}
+        </main>
+      </div>
     </div>
   )
 }

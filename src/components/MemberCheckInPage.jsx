@@ -1,181 +1,197 @@
-import { useEffect, useRef, useState } from 'react'
-import { AlertTriangle, CheckCircle2, Clock, QrCode, Users, XCircle } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { memberRepo } from '../repositories/memberRepo'
 import { daysRemaining, formatDate, formatDateTime } from '../utils/formatters'
 import { t } from '../utils/i18n'
-import { getMemberCardUrl } from './MemberCard'
 
-export default function MemberCheckInPage({ lang = 'id', memberCode, onCheckIn }) {
+export function MemberCheckInPage({
+  tokenOrCode,
+  lang = 'id',
+  onCheckedIn,
+  onGoToMembers,
+  onBackToApp,
+}) {
   const [result, setResult] = useState(null)
-  const triggeredRef = useRef(false)
+  const [loading, setLoading] = useState(true)
+  const [forcing, setForcing] = useState(false)
+  const [error, setError] = useState('')
+
+  const performCheckIn = useCallback(
+    async (force = false) => {
+      if (force) setForcing(true)
+      else setLoading(true)
+      setError('')
+
+      try {
+        const res = await memberRepo.recordVisit(tokenOrCode, { method: 'qr', force })
+        setResult(res)
+        if (res?.status === 'recorded') {
+          onCheckedIn?.(res)
+        }
+      } catch (err) {
+        setError(err.message || 'Gagal mencatat check-in member.')
+      } finally {
+        setLoading(false)
+        setForcing(false)
+      }
+    },
+    [tokenOrCode, onCheckedIn]
+  )
 
   useEffect(() => {
-    if (triggeredRef.current) return
-    triggeredRef.current = true
-    setResult(onCheckIn(memberCode, { method: 'qr' }))
-  }, [memberCode, onCheckIn])
+    let active = true
+    memberRepo
+      .recordVisit(tokenOrCode, { method: 'qr', force: false })
+      .then((res) => {
+        if (!active) return
+        setResult(res)
+        setError('')
+        if (res?.status === 'recorded') {
+          onCheckedIn?.(res)
+        }
+      })
+      .catch((err) => {
+        if (!active) return
+        setError(err.message || 'Gagal mencatat check-in member.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [tokenOrCode, onCheckedIn])
 
-  if (!result) return null
-
-  const { status, member, visit } = result
-  const isSuccess = status === 'checked_in' || status === 'already_checked_in'
-  const isExpired = status === 'expired'
-  const isNotFound = status === 'not_found'
-  const left = member ? daysRemaining(member.endDate) : 0
-
-  const handleForceCheckIn = () => {
-    setResult(onCheckIn(memberCode, { method: 'qr', force: true }))
-  }
+  const member = result?.member
+  const rem = member ? daysRemaining(member.endDate) : 0
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#FBFBFA] p-4">
-      <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#E4E4E7] bg-white">
-        {/* Top Obsidian Header */}
-        <div className="flex items-center justify-between bg-[#121512] px-5 py-3.5 text-white">
-          <div className="flex items-center gap-2">
-            <img src="/logo.svg" alt="Ersona Gym" className="h-6 w-6" />
-            <span className="text-sm font-bold tracking-tight">Ersona Gym</span>
-          </div>
-          <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-[#D06512]">
-            <QrCode className="h-3.5 w-3.5" aria-hidden="true" />
-            {t(lang, 'qrCheckInTitle')}
-          </span>
-        </div>
+    <div className="min-h-screen bg-canvas flex items-center justify-center px-4 py-8">
+      <div className="w-full max-w-md rounded-lg border border-border-subtle bg-surface overflow-hidden shadow-xs">
+        <header className="bg-abyssal px-5 py-4 text-white flex items-center justify-between">
+          <span className="text-sm font-extrabold tracking-[0.16em] uppercase">COSTA GYM</span>
+          <span className="font-mono text-xs text-slate-300">QR CHECK-IN</span>
+        </header>
 
-        <div className="p-5">
-          {isNotFound && (
-            <div className="space-y-4 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#FEF2F2] text-[#B91C1C]">
-                <XCircle className="h-6 w-6" aria-hidden="true" />
+        <div className="p-6 space-y-5">
+          {loading ? (
+            <p className="text-sm font-medium text-ink-muted text-center py-6">
+              {t(lang, 'loadingData')}
+            </p>
+          ) : error ? (
+            <div className="space-y-4">
+              <div className="rounded-md border border-red-200 bg-red-50 p-4 text-sm text-signal-danger">
+                {error}
               </div>
-              <div>
-                <h1 className="text-base font-bold text-[#121512]">{t(lang, 'memberNotFound')}</h1>
-                <p className="mt-1 font-mono text-xs text-[#52525B]">{memberCode}</p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => performCheckIn(false)}
+                  className="flex-1 min-h-[42px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover"
+                >
+                  {t(lang, 'retry')}
+                </button>
+                <button
+                  type="button"
+                  onClick={onBackToApp}
+                  className="min-h-[42px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                >
+                  {t(lang, 'close')}
+                </button>
               </div>
-              <a
-                href="/?tab=members"
-                className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03]"
+            </div>
+          ) : !member || result?.status === 'not_found' ? (
+            <div className="text-center space-y-4 py-3">
+              <h1 className="text-lg font-bold text-abyssal">{t(lang, 'memberNotFound')}</h1>
+              <p className="text-xs font-mono text-ink-muted break-all">{tokenOrCode}</p>
+              <button
+                type="button"
+                onClick={onGoToMembers}
+                className="w-full min-h-[44px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover"
               >
                 {t(lang, 'goToMembersTab')}
-              </a>
+              </button>
             </div>
-          )}
-
-          {member && (
+          ) : (
             <div className="space-y-4">
-              {/* Status Banner */}
-              {isSuccess && (
-                <div className="flex items-start gap-3 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3.5">
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#15803D]" aria-hidden="true" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-[#15803D]">
-                      {status === 'already_checked_in'
-                        ? t(lang, 'alreadyCheckedInRecently')
-                        : t(lang, 'checkInRecorded')}
-                    </p>
-                    <p className="mt-0.5 flex items-center gap-1 text-xs text-[#166534] tabular-nums">
-                      <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      <span>{formatDateTime(visit?.visitedAt)}</span>
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {isExpired && (
-                <div className="flex items-start gap-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3.5">
-                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#B91C1C]" aria-hidden="true" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-[#B91C1C]">
-                      {t(lang, 'membershipExpiredWarning')}
-                    </p>
-                    <p className="mt-0.5 text-xs text-[#991B1B]">
-                      {t(lang, 'expiredDaysAgoPrefix')} {Math.abs(left)} {t(lang, 'daysAgo')} ({formatDate(member.endDate)})
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* Member Identity */}
-              <div className="flex items-center gap-3.5 rounded-xl border border-[#E4E4E7] bg-[#FBFBFA] p-3.5">
-                {member.photoWebp ? (
+              <div className="flex items-center gap-3.5">
+                {member.photoUrl ? (
                   <img
-                    src={member.photoWebp}
+                    src={member.photoUrl}
                     alt={member.name}
-                    className="h-14 w-14 shrink-0 rounded-xl border border-[#E4E4E7] object-cover"
+                    width={56}
+                    height={56}
+                    className="h-14 w-14 rounded-md object-cover border border-border-subtle"
                   />
                 ) : (
-                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl border border-[#E4E4E7] bg-white text-base font-bold text-[#121512]">
-                    {String(member.name || 'M')
-                      .split(' ')
-                      .slice(0, 2)
-                      .map((p) => p[0])
-                      .join('')
-                      .toUpperCase()}
+                  <div className="flex h-14 w-14 items-center justify-center rounded-md border border-border-subtle bg-surface-muted font-mono text-base font-bold text-abyssal">
+                    {member.name?.slice(0, 2).toUpperCase()}
                   </div>
                 )}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-semibold text-[#A84805] tabular-nums">
-                      {member.memberCode}
-                    </span>
-                    <span className="text-xs font-medium text-[#52525B] tabular-nums">
-                      {member.visitHistory?.length || 0}x {t(lang, 'visitsCountLabel')}
-                    </span>
-                  </div>
-                  <h1 className="truncate text-base font-bold text-[#121512]">{member.name}</h1>
-                  <p className="text-xs text-[#52525B] tabular-nums">
-                    {t(lang, 'activePeriod')}: {formatDate(member.startDate)} - {formatDate(member.endDate)}
+                <div className="min-w-0">
+                  <p className="font-mono text-xs font-semibold text-brand-primary-hover">
+                    {member.memberCode}
+                  </p>
+                  <h1 className="text-lg font-bold text-abyssal truncate">{member.name}</h1>
+                  <p className="text-xs text-ink-muted">
+                    {t(lang, 'endsOn')}: {formatDate(member.endDate)}
                   </p>
                 </div>
               </div>
 
-              {/* Recent visits */}
-              {member.visitHistory?.length > 0 && (
-                <div>
-                  <h2 className="text-xs font-semibold text-[#52525B]">{t(lang, 'recentVisits')}</h2>
-                  <ul className="mt-2 max-h-40 space-y-1.5 overflow-y-auto">
-                    {member.visitHistory.slice(0, 5).map((v) => (
-                      <li
-                        key={v.id}
-                        className="flex items-center justify-between rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] px-3 py-2 text-xs"
-                      >
-                        <span className="font-medium text-[#121512] tabular-nums">
-                          {formatDateTime(v.visitedAt)}
-                        </span>
-                        <span className="rounded border border-[#E4E4E7] bg-white px-2 py-0.5 font-mono text-[10px] uppercase text-[#52525B]">
-                          {v.method === 'manual' ? 'Manual' : 'QR'}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
+              {result.status === 'recorded' ? (
+                <div className="rounded-md border border-emerald-200 bg-[#F0FDF4] p-4 space-y-1">
+                  <p className="text-sm font-bold text-signal-success">
+                    {t(lang, 'checkInRecorded')}
+                  </p>
+                  <p className="text-xs text-abyssal">
+                    {result.visit?.visitedAt ? formatDateTime(result.visit.visitedAt) : ''} · Total:{' '}
+                    <span className="font-mono font-bold tabular-nums">{result.totalVisits}x</span>
+                  </p>
+                </div>
+              ) : result.status === 'already_checked_in' ? (
+                <div className="rounded-md border border-amber-300 bg-[#FEF3C7] p-4 space-y-2">
+                  <p className="text-sm font-bold text-[#92400E]">
+                    {t(lang, 'alreadyCheckedInRecently')}
+                  </p>
+                  <p className="text-xs text-abyssal">
+                    Total:{' '}
+                    <span className="font-mono font-bold tabular-nums">{result.totalVisits}x</span>
+                  </p>
+                </div>
+              ) : (
+                <div className="rounded-md border border-red-200 bg-red-50 p-4 space-y-3">
+                  <p className="text-sm font-bold text-signal-danger">
+                    {t(lang, 'membershipExpiredWarning')}
+                  </p>
+                  <p className="text-xs text-abyssal">
+                    {t(lang, 'expiredDaysAgoPrefix')} {Math.abs(rem)} {t(lang, 'daysAgo')}.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={forcing}
+                    onClick={() => performCheckIn(true)}
+                    className="min-h-[40px] rounded-md bg-brand-primary px-3.5 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                  >
+                    {forcing ? t(lang, 'saving') : t(lang, 'recordVisitAnyway')}
+                  </button>
                 </div>
               )}
 
-              {/* Actions */}
-              <div className="flex flex-col gap-2 pt-1">
-                {isExpired && (
-                  <button
-                    type="button"
-                    onClick={handleForceCheckIn}
-                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#121512] hover:bg-[#F4F4F5]"
-                  >
-                    {t(lang, 'recordVisitAnyway')}
-                  </button>
-                )}
-                <div className="flex gap-2">
-                  <a
-                    href={getMemberCardUrl(member.memberCode)}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
-                  >
-                    {t(lang, 'card')}
-                  </a>
-                  <a
-                    href="/?tab=members"
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#A84805] px-3 text-xs font-semibold text-white hover:bg-[#8C3B03]"
-                  >
-                    <Users className="h-4 w-4" aria-hidden="true" />
-                    <span>{t(lang, 'goToMembersTab')}</span>
-                  </a>
-                </div>
+              <div className="flex gap-2 pt-2 border-t border-border-subtle">
+                <button
+                  type="button"
+                  onClick={onGoToMembers}
+                  className="flex-1 min-h-[42px] rounded-md bg-abyssal px-4 text-xs font-semibold text-white hover:bg-abyssal-soft"
+                >
+                  {t(lang, 'goToMembersTab')}
+                </button>
+                <button
+                  type="button"
+                  onClick={onBackToApp}
+                  className="min-h-[42px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                >
+                  Dashboard
+                </button>
               </div>
             </div>
           )}

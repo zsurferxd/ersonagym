@@ -1,50 +1,78 @@
-import { useMemo, useState } from 'react'
-import { Eye, ImagePlus, Minus, Plus, Receipt, Trash2, X } from 'lucide-react'
-import QrisProofUpload from '../components/QrisProofUpload'
-import { formatRupiah, formatTime } from '../utils/formatters'
+import { useEffect, useId, useMemo, useState } from 'react'
+import { MediaImage } from '../components/MediaImage'
+import { QrisProofUpload } from '../components/QrisProofUpload'
+import { hasStaffPermission } from '../repositories/authRepo'
+import { posRepo } from '../repositories/posRepo'
+import { formatDateTime, formatRupiah } from '../utils/formatters'
 import { t, translateCategory } from '../utils/i18n'
 
-const PAYMENT_METHODS = ['Tunai', 'QRIS', 'Transfer']
-
-export default function PosPage({
+export function PosPage({
   lang = 'id',
-  catalog,
-  transactions,
-  onAddMenu,
-  onCheckoutPos,
-  onViewReceipt,
-  onAttachTxQris,
+  profile,
+  catalog = [],
+  transactions = [],
+  onRefresh,
+  onPreviewReceipt,
+  onOpenSavedReceipt,
 }) {
+  const formId = useId()
+  const [selectedCategory, setSelectedCategory] = useState('all')
+  const [showAddMenu, setShowAddMenu] = useState(false)
+  const [menuForm, setMenuForm] = useState({ name: '', category: 'Minuman', price: '' })
+  const [savingMenu, setSavingMenu] = useState(false)
+
   const [cart, setCart] = useState([])
   const [customerName, setCustomerName] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('Tunai')
   const [qrisProofWebp, setQrisProofWebp] = useState(null)
-  const [qrisModalTx, setQrisModalTx] = useState(null)
-  const [modalProofDraft, setModalProofDraft] = useState(null)
-  const [zoomedImage, setZoomedImage] = useState(null)
 
-  // Add new menu item state
-  const [showAddMenu, setShowAddMenu] = useState(false)
-  const [newMenuName, setNewMenuName] = useState('')
-  const [newMenuCategory, setNewMenuCategory] = useState('Minuman')
-  const [newMenuPrice, setNewMenuPrice] = useState('')
+  const [activeTxProofModal, setActiveTxProofModal] = useState(null)
+  const [pendingProofWebp, setPendingProofWebp] = useState(null)
+  const [savingProof, setSavingProof] = useState(false)
+  const [confirmDeleteTx, setConfirmDeleteTx] = useState(null)
+  const [deletingTx, setDeletingTx] = useState(false)
+  const [error, setError] = useState('')
 
-  const totalAmount = useMemo(
+  const canEditTransactions = hasStaffPermission(profile, 'edit_transactions')
+
+  useEffect(() => {
+    if (!activeTxProofModal && !confirmDeleteTx) return undefined
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        if (!savingProof && activeTxProofModal) setActiveTxProofModal(null)
+        if (!deletingTx && confirmDeleteTx) setConfirmDeleteTx(null)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [activeTxProofModal, confirmDeleteTx, savingProof, deletingTx])
+
+  const categories = useMemo(() => {
+    const unique = Array.from(new Set(catalog.map((i) => i.category).filter(Boolean)))
+    return ['all', ...unique]
+  }, [catalog])
+
+  const visibleCatalog = useMemo(() => {
+    if (selectedCategory === 'all') return catalog
+    return catalog.filter((item) => item.category === selectedCategory)
+  }, [catalog, selectedCategory])
+
+  const cartTotal = useMemo(
     () => cart.reduce((sum, item) => sum + item.price * item.qty, 0),
     [cart]
   )
 
   const addToCart = (item) => {
     setCart((prev) => {
-      const existing = prev.find((c) => c.id === item.id)
-      if (existing) {
-        return prev.map((c) => (c.id === item.id ? { ...c, qty: c.qty + 1 } : c))
+      const idx = prev.findIndex((c) => c.id === item.id)
+      if (idx >= 0) {
+        return prev.map((c, i) => (i === idx ? { ...c, qty: c.qty + 1 } : c))
       }
-      return [...prev, { ...item, qty: 1 }]
+      return [...prev, { id: item.id, name: item.name, price: item.price, qty: 1 }]
     })
   }
 
-  const updateQty = (id, delta) => {
+  const updateCartQty = (id, delta) => {
     setCart((prev) =>
       prev
         .map((c) => (c.id === id ? { ...c, qty: c.qty + delta } : c))
@@ -52,480 +80,526 @@ export default function PosPage({
     )
   }
 
-  const handleAddMenuSubmit = (e) => {
+  const handleSaveMenu = async (e) => {
     e.preventDefault()
-    if (!newMenuName.trim() || !newMenuPrice) return
-    onAddMenu({
-      name: newMenuName,
-      category: newMenuCategory,
-      price: Number(newMenuPrice) || 0,
-    })
-    setNewMenuName('')
-    setNewMenuPrice('')
-    setShowAddMenu(false)
+    if (!menuForm.name.trim()) return
+    setSavingMenu(true)
+    setError('')
+    try {
+      await posRepo.addCatalogItem({
+        name: menuForm.name.trim(),
+        category: menuForm.category.trim() || 'Minuman',
+        price: Number(menuForm.price) || 0,
+      })
+      setMenuForm({ name: '', category: 'Minuman', price: '' })
+      setShowAddMenu(false)
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal menyimpan item kasir.')
+    } finally {
+      setSavingMenu(false)
+    }
   }
 
   const handleCheckout = (e) => {
     e.preventDefault()
     if (cart.length === 0) return
-    onCheckoutPos(
-      {
-        customerName: customerName.trim() || 'Pelanggan',
+    const itemsSnapshot = cart.map((c) => ({ name: c.name, qty: c.qty, price: c.price }))
+    const customerSnapshot = customerName.trim() || 'Pelanggan Kasir'
+
+    onPreviewReceipt({
+      draftTransaction: {
+        receiptNo: '',
+        category: 'Belanja',
+        customerName: customerSnapshot,
         paymentMethod,
-        qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,
-        items: cart.map((c) => ({ name: c.name, qty: c.qty, price: c.price })),
+        totalAmount: cartTotal,
+        items: itemsSnapshot,
       },
-      () => {
+      onConfirm: async () => {
+        const tx = await posRepo.recordTransaction({
+          category: 'Belanja',
+          customerName: customerSnapshot,
+          paymentMethod,
+          qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,
+          items: itemsSnapshot,
+        })
         setCart([])
         setCustomerName('')
+        setPaymentMethod('Tunai')
         setQrisProofWebp(null)
-      }
-    )
+        await onRefresh()
+        return { transaction: tx }
+      },
+    })
   }
 
-  const recentTransactions = transactions.slice(0, 12)
+  const handleSaveProof = async (e) => {
+    e.preventDefault()
+    if (!activeTxProofModal || !pendingProofWebp) return
+    setSavingProof(true)
+    setError('')
+    try {
+      await posRepo.attachQrisProof(activeTxProofModal.id, pendingProofWebp)
+      setActiveTxProofModal(null)
+      setPendingProofWebp(null)
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal mengunggah bukti QRIS.')
+    } finally {
+      setSavingProof(false)
+    }
+  }
+
+  const handleDeleteTx = async () => {
+    if (!confirmDeleteTx) return
+    setDeletingTx(true)
+    setError('')
+    try {
+      await posRepo.deleteTransaction(confirmDeleteTx.id)
+      setConfirmDeleteTx(null)
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal menghapus transaksi.')
+    } finally {
+      setDeletingTx(false)
+    }
+  }
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-        {/* Menu Belanja */}
-        <section className="min-w-0 rounded-xl border border-[#E4E4E7] bg-white p-5 lg:col-span-7">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-semibold text-[#121512]">{t(lang, 'menuList')}</h2>
+      {error ? (
+        <div className="rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-signal-danger">
+          {error}
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        {/* Left Catalog */}
+        <section className="xl:col-span-7 rounded-lg border border-border-subtle bg-surface p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-base font-bold text-abyssal">{t(lang, 'menuList')}</h2>
             <button
               type="button"
               onClick={() => setShowAddMenu((prev) => !prev)}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3.5 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
+              className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
             >
-              <Plus className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
-              <span>{t(lang, 'addMenu')}</span>
+              {showAddMenu ? t(lang, 'cancel') : `+ ${t(lang, 'addMenu')}`}
             </button>
           </div>
 
-          {showAddMenu && (
+          {showAddMenu ? (
             <form
-              onSubmit={handleAddMenuSubmit}
-              className="mt-4 grid gap-3 rounded-xl border border-[#E4E4E7] bg-[#FBFBFA] p-4 sm:grid-cols-3"
+              onSubmit={handleSaveMenu}
+              className="rounded-md border border-border-subtle bg-canvas p-4 grid grid-cols-1 sm:grid-cols-3 gap-3"
             >
               <div>
-                <label htmlFor="menu-name" className="mb-1 block text-xs font-medium text-[#52525B]">
+                <label htmlFor={`${formId}-iname`} className="block text-xs font-semibold text-abyssal mb-1">
                   {t(lang, 'itemName')}
                 </label>
                 <input
-                  id="menu-name"
+                  id={`${formId}-iname`}
                   type="text"
                   required
-                  value={newMenuName}
-                  onChange={(e) => setNewMenuName(e.target.value)}
-                  placeholder="Creatine Sachet"
-                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512]"
+                  value={menuForm.name}
+                  onChange={(e) => setMenuForm((p) => ({ ...p, name: e.target.value }))}
+                  className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-3 text-sm text-abyssal"
                 />
               </div>
               <div>
-                <label htmlFor="menu-category" className="mb-1 block text-xs font-medium text-[#52525B]">
+                <label htmlFor={`${formId}-icat`} className="block text-xs font-semibold text-abyssal mb-1">
                   {t(lang, 'category')}
                 </label>
                 <input
-                  id="menu-category"
+                  id={`${formId}-icat`}
                   type="text"
-                  value={newMenuCategory}
-                  onChange={(e) => setNewMenuCategory(e.target.value)}
-                  placeholder="Minuman / Suplemen"
-                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512]"
+                  value={menuForm.category}
+                  onChange={(e) => setMenuForm((p) => ({ ...p, category: e.target.value }))}
+                  className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-3 text-sm text-abyssal"
                 />
               </div>
               <div>
-                <label htmlFor="menu-price" className="mb-1 block text-xs font-medium text-[#52525B]">
+                <label htmlFor={`${formId}-iprice`} className="block text-xs font-semibold text-abyssal mb-1">
                   {t(lang, 'priceRp')}
                 </label>
                 <input
-                  id="menu-price"
+                  id={`${formId}-iprice`}
                   type="number"
                   min={0}
-                  step={1}
                   required
-                  value={newMenuPrice}
-                  onChange={(e) => setNewMenuPrice(e.target.value)}
-                  placeholder="15000"
-                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512] tabular-nums"
+                  value={menuForm.price}
+                  onChange={(e) => setMenuForm((p) => ({ ...p, price: e.target.value }))}
+                  className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-3 font-mono text-sm text-abyssal"
                 />
               </div>
-              <div className="flex justify-end gap-2 sm:col-span-3">
-                <button
-                  type="button"
-                  onClick={() => setShowAddMenu(false)}
-                  className="inline-flex min-h-[44px] items-center rounded-lg border border-[#E4E4E7] bg-white px-3.5 text-xs font-semibold text-[#121512]"
-                >
-                  {t(lang, 'cancel')}
-                </button>
+              <div className="sm:col-span-3 flex justify-end">
                 <button
                   type="submit"
-                  className="inline-flex min-h-[44px] items-center rounded-lg bg-[#A84805] px-4 text-xs font-semibold text-white hover:bg-[#8C3B03]"
+                  disabled={savingMenu}
+                  className="min-h-[38px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
                 >
-                  {t(lang, 'saveMenu')}
+                  {savingMenu ? t(lang, 'saving') : t(lang, 'saveMenu')}
                 </button>
               </div>
             </form>
-          )}
+          ) : null}
 
-          <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {catalog.map((item) => (
-              <div
-                key={item.id}
-                className="flex flex-col justify-between rounded-xl border border-[#E4E4E7] bg-[#FBFBFA] p-4"
+          <div className="flex flex-wrap gap-1.5">
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setSelectedCategory(cat)}
+                className={`min-h-[34px] rounded px-3 text-xs font-semibold ${
+                  selectedCategory === cat
+                    ? 'bg-abyssal text-white'
+                    : 'bg-canvas text-ink-muted hover:text-abyssal'
+                }`}
               >
-                <div>
-                  <span className="inline-block rounded border border-[#E4E4E7] bg-white px-2 py-0.5 text-[11px] font-medium text-[#52525B]">
-                    {item.category}
-                  </span>
-                  <h3 className="mt-2 text-sm font-bold text-[#121512]">{item.name}</h3>
-                  <p className="mt-1 text-base font-bold text-[#A84805] tabular-nums">
-                    {formatRupiah(item.price)}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => addToCart(item)}
-                  className="mt-4 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:border-[#A84805] hover:bg-[#FFF7ED] hover:text-[#A84805]"
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  {t(lang, 'add')}
-                </button>
-              </div>
+                {cat === 'all' ? t(lang, 'all') : cat}
+              </button>
             ))}
           </div>
+
+          {visibleCatalog.length === 0 ? (
+            <p className="py-10 text-center text-sm text-ink-muted">{t(lang, 'emptyCatalog')}</p>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {visibleCatalog.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => addToCart(item)}
+                  className="rounded-md border border-border-subtle bg-canvas p-3.5 text-left hover:border-brand-primary hover:bg-brand-tint transition-colors flex flex-col justify-between gap-2 min-h-[92px]"
+                >
+                  <div>
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                      {item.category}
+                    </span>
+                    <p className="text-sm font-bold text-abyssal leading-snug mt-0.5">
+                      {item.name}
+                    </p>
+                  </div>
+                  <p className="font-mono text-xs font-bold text-brand-primary-hover tabular-nums">
+                    {formatRupiah(item.price)}
+                  </p>
+                </button>
+              ))}
+            </div>
+          )}
         </section>
 
-        {/* Keranjang */}
-        <section className="min-w-0 rounded-xl border border-[#E4E4E7] bg-white p-5 lg:col-span-5">
-          <h2 className="text-base font-semibold text-[#121512]">{t(lang, 'cart')}</h2>
+        {/* Right Cart */}
+        <section className="xl:col-span-5 rounded-lg border border-border-subtle bg-surface p-5 h-fit space-y-4">
+          <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+            <h2 className="text-base font-bold text-abyssal">{t(lang, 'cart')}</h2>
+            <span className="font-mono text-xs font-semibold text-ink-muted tabular-nums">
+              {cart.reduce((s, c) => s + c.qty, 0)} item
+            </span>
+          </div>
 
-          <form onSubmit={handleCheckout} className="mt-4 space-y-4">
-            {cart.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-[#E4E4E7] bg-[#FBFBFA] p-6 text-center text-xs text-[#52525B]">
-                {t(lang, 'emptyCart')}
-              </div>
-            ) : (
-              <ul className="divide-y divide-[#E4E4E7] rounded-lg border border-[#E4E4E7] bg-[#FBFBFA]">
-                {cart.map((item) => (
-                  <li key={item.id} className="flex items-center justify-between gap-3 p-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-[#121512]">
-                        {item.name}
-                      </p>
-                      <p className="text-xs text-[#52525B] tabular-nums">
-                        {formatRupiah(item.price)}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => updateQty(item.id, -1)}
-                        aria-label={`Kurangi ${item.name}`}
-                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[#E4E4E7] bg-white text-[#121512] hover:bg-[#F4F4F5]"
-                      >
-                        {item.qty === 1 ? (
-                          <Trash2 className="h-4 w-4 text-red-700" aria-hidden="true" />
-                        ) : (
-                          <Minus className="h-4 w-4" aria-hidden="true" />
-                        )}
-                      </button>
-                      <span className="w-7 text-center text-sm font-bold tabular-nums">
-                        {item.qty}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateQty(item.id, 1)}
-                        aria-label={`Tambah ${item.name}`}
-                        className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[#E4E4E7] bg-white text-[#121512] hover:bg-[#F4F4F5]"
-                      >
-                        <Plus className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            )}
+          {cart.length === 0 ? (
+            <p className="py-8 text-center text-xs text-ink-muted">{t(lang, 'emptyCart')}</p>
+          ) : (
+            <ul className="divide-y divide-border-subtle">
+              {cart.map((item) => (
+                <li key={item.id} className="py-3 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="text-sm font-semibold text-abyssal truncate">{item.name}</p>
+                    <p className="font-mono text-xs text-ink-muted tabular-nums">
+                      {formatRupiah(item.price)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => updateCartQty(item.id, -1)}
+                      aria-label={`Kurangi ${item.name}`}
+                      className="h-8 w-8 rounded border border-border-subtle bg-canvas text-xs font-bold text-abyssal hover:bg-surface-muted"
+                    >
+                      -
+                    </button>
+                    <span className="w-7 text-center font-mono text-xs font-bold text-abyssal tabular-nums">
+                      {item.qty}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => updateCartQty(item.id, 1)}
+                      aria-label={`Tambah ${item.name}`}
+                      className="h-8 w-8 rounded border border-border-subtle bg-canvas text-xs font-bold text-abyssal hover:bg-surface-muted"
+                    >
+                      +
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
 
+          <form onSubmit={handleCheckout} className="space-y-3 pt-2 border-t border-border-subtle">
             <div>
-              <label htmlFor="pos-customer" className="mb-1 block text-xs font-medium text-[#52525B]">
+              <label htmlFor={`${formId}-cust`} className="block text-xs font-semibold text-abyssal mb-1">
                 {t(lang, 'customerOptional')}
               </label>
               <input
-                id="pos-customer"
+                id={`${formId}-cust`}
                 type="text"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
-                placeholder={t(lang, 'customer')}
-                className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512] placeholder:text-[#71717A]"
+                placeholder="Pelanggan Kasir"
+                className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
               />
             </div>
 
             <div>
-              <label htmlFor="pos-payment" className="mb-1 block text-xs font-medium text-[#52525B]">
+              <label htmlFor={`${formId}-cpay`} className="block text-xs font-semibold text-abyssal mb-1">
                 {t(lang, 'paymentMethod')}
               </label>
               <select
-                id="pos-payment"
+                id={`${formId}-cpay`}
                 value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-                className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512]"
+                onChange={(e) => {
+                  setPaymentMethod(e.target.value)
+                  if (e.target.value !== 'QRIS') setQrisProofWebp(null)
+                }}
+                className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
               >
-                {PAYMENT_METHODS.map((pm) => (
-                  <option key={pm} value={pm}>
-                    {pm}
-                  </option>
-                ))}
+                <option value="Tunai">{t(lang, 'cash')}</option>
+                <option value="QRIS">QRIS</option>
+                <option value="Transfer">Transfer</option>
               </select>
             </div>
 
-            {paymentMethod === 'QRIS' && (
+            {paymentMethod === 'QRIS' ? (
               <QrisProofUpload
-                inputId="pos-qris-upload"
+                label={t(lang, 'uploadQrisPhoto')}
                 value={qrisProofWebp}
                 onChange={setQrisProofWebp}
+                lang={lang}
+                idPrefix="pos-qris"
               />
-            )}
+            ) : null}
 
-            <div className="flex items-center justify-between rounded-lg bg-[#121512] px-4 py-3 text-white">
-              <span className="text-sm font-medium text-zinc-300">Total</span>
-              <span className="text-lg font-bold tabular-nums">{formatRupiah(totalAmount)}</span>
+            <div className="flex items-center justify-between rounded-md border border-border-subtle bg-canvas px-4 py-3">
+              <span className="text-xs font-semibold text-ink-muted">{t(lang, 'total')}</span>
+              <span className="font-mono text-lg font-extrabold text-abyssal tabular-nums">
+                {formatRupiah(cartTotal)}
+              </span>
             </div>
 
             <button
               type="submit"
               disabled={cart.length === 0}
-              className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03] disabled:bg-zinc-300 disabled:text-zinc-500"
+              className="w-full min-h-[44px] rounded-md bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-50"
             >
-              <Receipt className="h-4 w-4" aria-hidden="true" />
-              {t(lang, 'save')}
+              {t(lang, 'receipt')} & {t(lang, 'save')}
             </button>
           </form>
         </section>
       </div>
 
-      {/* Riwayat Transaksi */}
-      <section className="rounded-xl border border-[#E4E4E7] bg-white p-5">
-        <h2 className="text-base font-semibold text-[#121512]">{t(lang, 'txHistory')}</h2>
-
-        <div className="mt-4 divide-y divide-[#E4E4E7] rounded-lg border border-[#E4E4E7] md:hidden">
-          {recentTransactions.map((tx) => (
-            <div key={tx.id} className="space-y-2.5 p-3.5">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <p className="font-mono text-[11px] font-semibold text-[#52525B] tabular-nums">
-                    {tx.receiptNo} | {formatTime(tx.createdAt)}
-                  </p>
-                  <p className="text-sm font-semibold text-[#121512]">{tx.customerName}</p>
-                  <p className="text-xs text-[#52525B]">
-                    {translateCategory(lang, tx.category)} | {tx.paymentMethod}
-                  </p>
-                </div>
-                <p className="text-sm font-bold text-[#121512] tabular-nums">
-                  {formatRupiah(tx.totalAmount)}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                {tx.paymentMethod === 'QRIS' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setQrisModalTx(tx)
-                      setModalProofDraft(tx.qrisProofWebp || null)
-                    }}
-                    className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1 rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] px-3 text-xs font-semibold text-[#121512]"
-                  >
-                    {tx.qrisProofWebp ? (
-                      <>
-                        <Eye className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
-                        QRIS
-                      </>
-                    ) : (
-                      <>
-                        <ImagePlus className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
-                        {t(lang, 'uploadProof')}
-                      </>
-                    )}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => onViewReceipt(tx)}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512]"
-                >
-                  <Receipt className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
-                  {t(lang, 'receipt')}
-                </button>
-              </div>
-            </div>
-          ))}
+      {/* Transaction History */}
+      <section className="rounded-lg border border-border-subtle bg-surface overflow-hidden">
+        <div className="border-b border-border-subtle px-5 py-4">
+          <h2 className="text-base font-bold text-abyssal">{t(lang, 'txHistory')}</h2>
         </div>
 
-        <div className="mt-4 hidden overflow-x-auto md:block">
-          <table className="w-full min-w-[660px] text-left text-sm">
-            <thead>
-              <tr className="border-b border-[#E4E4E7] text-xs font-semibold text-[#52525B]">
-                <th className="py-2.5 pr-4">{t(lang, 'receiptNo')}</th>
-                <th className="py-2.5 pr-4">{t(lang, 'customer')}</th>
-                <th className="py-2.5 pr-4">{t(lang, 'category')}</th>
-                <th className="py-2.5 pr-4">{t(lang, 'pay')}</th>
-                <th className="py-2.5 pr-4">{t(lang, 'total')}</th>
-                <th className="py-2.5 pr-4">{t(lang, 'time')}</th>
-                <th className="py-2.5 text-right">{t(lang, 'actions')}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#E4E4E7]">
-              {recentTransactions.map((tx) => (
-                <tr key={tx.id}>
-                  <td className="py-3 pr-4 font-mono text-xs font-semibold text-[#121512] tabular-nums">
-                    {tx.receiptNo}
-                  </td>
-                  <td className="py-3 pr-4 font-medium text-[#121512]">{tx.customerName}</td>
-                  <td className="py-3 pr-4 text-xs text-[#52525B]">
-                    {translateCategory(lang, tx.category)}
-                  </td>
-                  <td className="py-3 pr-4 text-xs font-medium text-[#121512]">
-                    {tx.paymentMethod}
-                  </td>
-                  <td className="py-3 pr-4 font-semibold text-[#121512] tabular-nums">
-                    {formatRupiah(tx.totalAmount)}
-                  </td>
-                  <td className="py-3 pr-4 text-xs text-[#52525B] tabular-nums">
-                    {formatTime(tx.createdAt)}
-                  </td>
-                  <td className="py-3 text-right">
-                    <div className="inline-flex items-center gap-2">
-                      {tx.paymentMethod === 'QRIS' && (
+        {transactions.length === 0 ? (
+          <p className="p-8 text-center text-sm text-ink-muted">{t(lang, 'noTransactionsYet')}</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                  <th className="py-3 px-4">{t(lang, 'receiptNo')}</th>
+                  <th className="py-3 px-4">{t(lang, 'time')}</th>
+                  <th className="py-3 px-4">{t(lang, 'customer')}</th>
+                  <th className="py-3 px-4">{t(lang, 'category')}</th>
+                  <th className="py-3 px-4">{t(lang, 'pay')}</th>
+                  <th className="py-3 px-4 text-right">{t(lang, 'total')}</th>
+                  <th className="py-3 px-4 text-right">{t(lang, 'actions')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border-subtle text-xs">
+                {transactions.slice(0, 60).map((tx) => (
+                  <tr key={tx.id} className="hover:bg-canvas/60">
+                    <td className="py-3 px-4 font-mono font-semibold text-abyssal whitespace-nowrap">
+                      {tx.receiptNo}
+                    </td>
+                    <td className="py-3 px-4 font-mono text-ink-muted tabular-nums whitespace-nowrap">
+                      {formatDateTime(tx.createdAt)}
+                    </td>
+                    <td className="py-3 px-4 font-semibold text-abyssal">{tx.customerName}</td>
+                    <td className="py-3 px-4">{translateCategory(lang, tx.category)}</td>
+                    <td className="py-3 px-4">
+                      <span className="rounded border border-border-subtle bg-canvas px-2 py-0.5 font-semibold text-abyssal">
+                        {tx.paymentMethod}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono font-bold text-abyssal tabular-nums whitespace-nowrap">
+                      {formatRupiah(tx.totalAmount)}
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        {tx.paymentMethod === 'QRIS' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPendingProofWebp(null)
+                              setActiveTxProofModal(tx)
+                            }}
+                            className={`min-h-[30px] rounded px-2.5 text-[11px] font-semibold ${
+                              tx.qrisProofUrl
+                                ? 'border border-brand-border bg-brand-tint text-brand-primary-hover'
+                                : 'border border-border-subtle bg-surface text-abyssal hover:bg-surface-muted'
+                            }`}
+                          >
+                            {tx.qrisProofUrl ? 'QRIS' : t(lang, 'uploadProof')}
+                          </button>
+                        ) : null}
                         <button
                           type="button"
-                          onClick={() => {
-                            setQrisModalTx(tx)
-                            setModalProofDraft(tx.qrisProofWebp || null)
-                          }}
-                          className="inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
+                          onClick={() => onOpenSavedReceipt(tx)}
+                          className="min-h-[30px] rounded border border-border-subtle bg-surface px-2.5 text-[11px] font-semibold text-abyssal hover:bg-surface-muted"
                         >
-                          {tx.qrisProofWebp ? (
-                            <>
-                              <Eye className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
-                              QRIS
-                            </>
-                          ) : (
-                            <>
-                              <ImagePlus className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
-                              {t(lang, 'uploadProof')}
-                            </>
-                          )}
+                          {t(lang, 'receipt')}
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => onViewReceipt(tx)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
-                      >
-                        <Receipt className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
-                        {t(lang, 'receipt')}
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+                        {canEditTransactions ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteTx(tx)}
+                            className="min-h-[30px] rounded border border-red-200 bg-surface px-2.5 text-[11px] font-semibold text-signal-danger hover:bg-red-50"
+                          >
+                            {t(lang, 'deleteBtn')}
+                          </button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
-      {qrisModalTx && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Bukti Pembayaran QRIS"
-          onClick={() => setQrisModalTx(null)}
-        >
+      {activeTxProofModal ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label={t(lang, 'close')}
+            onClick={savingProof ? undefined : () => setActiveTxProofModal(null)}
+            className="fixed inset-0 bg-abyssal/50 cursor-default"
+          />
           <div
-            className="w-full max-w-sm rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tx-qris-modal-title"
+            className="relative z-10 w-full max-w-md rounded-lg border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
           >
-            <div className="flex items-center justify-between pb-3">
-              <div>
-                <h3 className="text-sm font-bold text-[#121512]">Bukti Pembayaran QRIS</h3>
-                <p className="text-xs text-[#52525B]">
-                  {qrisModalTx.receiptNo} | {formatRupiah(qrisModalTx.totalAmount)}
-                </p>
-              </div>
+            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+              <h3 id="tx-qris-modal-title" className="text-base font-bold text-abyssal">
+                {t(lang, 'qrisModalTitle')} ({activeTxProofModal.receiptNo})
+              </h3>
               <button
                 type="button"
-                onClick={() => setQrisModalTx(null)}
-                aria-label="Tutup modal"
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F4F4F5]"
+                onClick={() => setActiveTxProofModal(null)}
+                aria-label={t(lang, 'close')}
+                className="min-h-[34px] min-w-[34px] rounded border border-border-subtle text-sm font-bold text-ink-muted"
               >
-                <X className="h-5 w-5" aria-hidden="true" />
+                ×
               </button>
             </div>
-
-            <QrisProofUpload
-              inputId="tx-history-qris"
-              value={modalProofDraft}
-              onChange={setModalProofDraft}
-            />
-
-            {modalProofDraft && (
-              <button
-                type="button"
-                onClick={() => setZoomedImage(modalProofDraft)}
-                className="mt-2 inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
-              >
-                {t(lang, 'enlargePhoto')}
-              </button>
+            {activeTxProofModal.qrisProofUrl ? (
+              <div className="space-y-3">
+                <MediaImage
+                  src={activeTxProofModal.qrisProofUrl}
+                  alt={`Bukti QRIS ${activeTxProofModal.receiptNo}`}
+                  width={400}
+                  height={400}
+                  className="w-full max-h-[380px] rounded-md object-contain border border-border-subtle bg-canvas"
+                />
+                <button
+                  type="button"
+                  onClick={() => setActiveTxProofModal(null)}
+                  className="w-full min-h-[40px] rounded-md bg-abyssal text-xs font-semibold text-white"
+                >
+                  {t(lang, 'close')}
+                </button>
+              </div>
+            ) : (
+              <form onSubmit={handleSaveProof} className="space-y-4">
+                <QrisProofUpload
+                  label={t(lang, 'uploadQrisPhoto')}
+                  value={pendingProofWebp}
+                  onChange={setPendingProofWebp}
+                  lang={lang}
+                  idPrefix="modal-tx-qris"
+                />
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveTxProofModal(null)}
+                    className="min-h-[40px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal"
+                  >
+                    {t(lang, 'cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingProof || !pendingProofWebp}
+                    className="min-h-[40px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                  >
+                    {savingProof ? t(lang, 'saving') : t(lang, 'saveProof')}
+                  </button>
+                </div>
+              </form>
             )}
+          </div>
+        </div>
+      ) : null}
 
-            <div className="mt-4 flex gap-2">
+      {confirmDeleteTx ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label={t(lang, 'close')}
+            onClick={deletingTx ? undefined : () => setConfirmDeleteTx(null)}
+            className="fixed inset-0 bg-abyssal/50 cursor-default"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-tx-title"
+            className="relative z-10 w-full max-w-sm rounded-lg border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
+          >
+            <h3 id="delete-tx-title" className="text-base font-bold text-abyssal">
+              Hapus Transaksi {confirmDeleteTx.receiptNo}?
+            </h3>
+            <p className="text-sm text-ink-muted">
+              Hapus transaksi <strong className="text-abyssal">{confirmDeleteTx.customerName}</strong>{' '}
+              ({formatRupiah(confirmDeleteTx.totalAmount)})?
+            </p>
+            <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setQrisModalTx(null)}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white px-4 text-xs font-semibold text-[#121512]"
+                disabled={deletingTx}
+                onClick={() => setConfirmDeleteTx(null)}
+                className="min-h-[40px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal"
               >
-                {t(lang, 'close')}
+                {t(lang, 'cancel')}
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  onAttachTxQris(qrisModalTx.id, modalProofDraft)
-                  setQrisModalTx(null)
-                }}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-[#A84805] px-4 text-xs font-semibold text-white hover:bg-[#8C3B03]"
+                disabled={deletingTx}
+                onClick={handleDeleteTx}
+                className="min-h-[40px] rounded-md bg-signal-danger px-4 text-xs font-semibold text-white disabled:opacity-60"
               >
-                {t(lang, 'saveProof')}
+                {deletingTx ? t(lang, 'saving') : t(lang, 'deleteBtn')}
               </button>
             </div>
           </div>
         </div>
-      )}
-
-      {zoomedImage && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 p-4"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setZoomedImage(null)}
-        >
-          <button
-            type="button"
-            onClick={() => setZoomedImage(null)}
-            aria-label="Tutup perbesaran foto"
-            className="fixed top-4 right-4 inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg bg-white/10 text-white hover:bg-white/20"
-          >
-            <X className="h-6 w-6" aria-hidden="true" />
-          </button>
-          <img
-            src={zoomedImage}
-            alt="Bukti QRIS diperbesar"
-            className="max-h-[90vh] max-w-[95vw] rounded-lg object-contain"
-            onClick={(e) => e.stopPropagation()}
-          />
-        </div>
-      )}
+      ) : null}
     </div>
   )
 }

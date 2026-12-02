@@ -1,0 +1,624 @@
+import { useCallback, useEffect, useId, useState } from 'react'
+import { authRepo, normalizePermissions } from '../repositories/authRepo'
+import { t } from '../utils/i18n'
+
+const PERMISSION_KEYS = [
+  { key: 'dashboard', labelKey: 'permDashboard' },
+  { key: 'view_shift_history', labelKey: 'permShiftHistory' },
+  { key: 'edit_members', labelKey: 'permEditMembers' },
+  { key: 'edit_transactions', labelKey: 'permEditTransactions' },
+  { key: 'manage_pricing', labelKey: 'permManagePricing' },
+]
+
+const EMPTY_CREATE_FORM = {
+  username: '',
+  fullName: '',
+  password: '',
+  role: 'kasir',
+  permissions: normalizePermissions('kasir', {}),
+}
+
+export function StaffManagementSection({ currentProfile, lang = 'id' }) {
+  const formPrefix = useId()
+  const [staffList, setStaffList] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [actionError, setActionError] = useState('')
+  const [showCreateForm, setShowCreateForm] = useState(false)
+  const [createForm, setCreateForm] = useState(EMPTY_CREATE_FORM)
+  const [creating, setCreating] = useState(false)
+  const [editingStaff, setEditingStaff] = useState(null)
+  const [editPassword, setEditPassword] = useState('')
+  const [savingEdit, setSavingEdit] = useState(false)
+  const [confirmDeleteUser, setConfirmDeleteUser] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+
+  const loadStaff = useCallback(async () => {
+    setLoading(true)
+    setLoadError('')
+    try {
+      const list = await authRepo.listStaff()
+      setStaffList(list)
+    } catch (err) {
+      setLoadError(err.message || 'Gagal memuat akun staf.')
+    } finally {
+      setLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    let active = true
+    authRepo
+      .listStaff()
+      .then((list) => {
+        if (!active) return
+        setStaffList(list)
+        setLoadError('')
+      })
+      .catch((err) => {
+        if (!active) return
+        setLoadError(err.message || 'Gagal memuat akun staf.')
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!editingStaff && !confirmDeleteUser) return undefined
+    const handleKey = (e) => {
+      if (e.key === 'Escape') {
+        if (confirmDeleteUser) setConfirmDeleteUser(null)
+        else if (editingStaff) setEditingStaff(null)
+      }
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [editingStaff, confirmDeleteUser])
+
+  const handleCreate = async (e) => {
+    e.preventDefault()
+    setActionError('')
+    setCreating(true)
+    try {
+      await authRepo.createStaff({
+        username: createForm.username.trim().toLowerCase(),
+        fullName: createForm.fullName.trim(),
+        password: createForm.password,
+        role: createForm.role,
+        permissions: createForm.permissions,
+      })
+      setCreateForm(EMPTY_CREATE_FORM)
+      setShowCreateForm(false)
+      await loadStaff()
+    } catch (err) {
+      setActionError(err.message || 'Gagal menambah akun staf.')
+    } finally {
+      setCreating(false)
+    }
+  }
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault()
+    if (!editingStaff) return
+    setActionError('')
+    setSavingEdit(true)
+    try {
+      await authRepo.updateStaff({
+        userId: editingStaff.id,
+        fullName: editingStaff.fullName,
+        role: editingStaff.role,
+        isActive: editingStaff.isActive,
+        permissions: editingStaff.permissions,
+        ...(editPassword ? { password: editPassword } : {}),
+      })
+      setEditingStaff(null)
+      setEditPassword('')
+      await loadStaff()
+    } catch (err) {
+      setActionError(err.message || 'Gagal menyimpan perubahan staf.')
+    } finally {
+      setSavingEdit(false)
+    }
+  }
+
+  const handleDeleteConfirm = async () => {
+    if (!confirmDeleteUser) return
+    setActionError('')
+    setDeleting(true)
+    try {
+      await authRepo.deleteStaff(confirmDeleteUser.id)
+      setConfirmDeleteUser(null)
+      await loadStaff()
+    } catch (err) {
+      setActionError(err.message || 'Gagal menghapus akun staf.')
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  return (
+    <section className="rounded-lg border border-border-subtle bg-surface">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
+        <div>
+          <h3 className="text-base font-bold text-abyssal">{t(lang, 'staffManagement')}</h3>
+          <p className="text-xs text-ink-muted mt-0.5">
+            Kelola username login staf, peran Owner/Kasir, dan izin khusus tiap kasir.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setActionError('')
+            setShowCreateForm((prev) => !prev)
+          }}
+          className="min-h-[40px] rounded-md bg-brand-primary px-3.5 text-xs font-semibold text-white hover:bg-brand-primary-hover transition-colors"
+        >
+          {showCreateForm ? t(lang, 'cancel') : `+ ${t(lang, 'addStaff')}`}
+        </button>
+      </div>
+
+      {actionError ? (
+        <div
+          role="alert"
+          className="mx-5 mt-4 rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-signal-danger"
+        >
+          {actionError}
+        </div>
+      ) : null}
+
+      {showCreateForm ? (
+        <form
+          onSubmit={handleCreate}
+          className="border-b border-border-subtle bg-canvas px-5 py-4 space-y-4"
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            <div>
+              <label
+                htmlFor={`${formPrefix}-username`}
+                className="block text-xs font-semibold text-abyssal mb-1"
+              >
+                {t(lang, 'username')}
+              </label>
+              <input
+                id={`${formPrefix}-username`}
+                type="text"
+                required
+                minLength={3}
+                value={createForm.username}
+                onChange={(e) =>
+                  setCreateForm((prev) => ({
+                    ...prev,
+                    username: e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''),
+                  }))
+                }
+                placeholder="kasir.pagi"
+                className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-mono text-abyssal"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor={`${formPrefix}-fullname`}
+                className="block text-xs font-semibold text-abyssal mb-1"
+              >
+                {t(lang, 'fullName')}
+              </label>
+              <input
+                id={`${formPrefix}-fullname`}
+                type="text"
+                required
+                value={createForm.fullName}
+                onChange={(e) => setCreateForm((prev) => ({ ...prev, fullName: e.target.value }))}
+                placeholder="Nama staf"
+                className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor={`${formPrefix}-password`}
+                className="block text-xs font-semibold text-abyssal mb-1"
+              >
+                {t(lang, 'password')}
+              </label>
+              <input
+                id={`${formPrefix}-password`}
+                type="password"
+                required
+                minLength={6}
+                value={createForm.password}
+                onChange={(e) => setCreateForm((prev) => ({ ...prev, password: e.target.value }))}
+                placeholder="Min. 6 karakter"
+                className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor={`${formPrefix}-role`}
+                className="block text-xs font-semibold text-abyssal mb-1"
+              >
+                {t(lang, 'role')}
+              </label>
+              <select
+                id={`${formPrefix}-role`}
+                value={createForm.role}
+                onChange={(e) =>
+                  setCreateForm((prev) => ({
+                    ...prev,
+                    role: e.target.value,
+                    permissions: normalizePermissions(e.target.value, prev.permissions),
+                  }))
+                }
+                className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-medium text-abyssal"
+              >
+                <option value="kasir">{t(lang, 'kasir')}</option>
+                <option value="owner">{t(lang, 'owner')}</option>
+              </select>
+            </div>
+          </div>
+
+          {createForm.role === 'kasir' ? (
+            <div>
+              <p className="text-xs font-semibold text-abyssal mb-2">
+                {t(lang, 'permissionsLabel')}
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {PERMISSION_KEYS.map((perm) => (
+                  <label
+                    key={perm.key}
+                    className="flex items-center gap-2.5 rounded-md border border-border-subtle bg-surface px-3 py-2 text-xs font-medium text-abyssal cursor-pointer hover:bg-brand-tint"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(createForm.permissions[perm.key])}
+                      onChange={(e) =>
+                        setCreateForm((prev) => ({
+                          ...prev,
+                          permissions: { ...prev.permissions, [perm.key]: e.target.checked },
+                        }))
+                      }
+                      className="h-4 w-4 accent-[#0F766E]"
+                    />
+                    <span>{t(lang, perm.labelKey)}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCreateForm(false)}
+              className="min-h-[40px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+            >
+              {t(lang, 'cancel')}
+            </button>
+            <button
+              type="submit"
+              disabled={creating}
+              className="min-h-[40px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+            >
+              {creating ? t(lang, 'saving') : t(lang, 'createStaffBtn')}
+            </button>
+          </div>
+        </form>
+      ) : null}
+
+      {loading ? (
+        <div className="p-6 text-sm text-ink-muted">{t(lang, 'loadingData')}</div>
+      ) : loadError ? (
+        <div className="p-6 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-signal-danger">{loadError}</p>
+          <button
+            type="button"
+            onClick={loadStaff}
+            className="min-h-[38px] rounded-md border border-border-subtle bg-surface px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+          >
+            {t(lang, 'retry')}
+          </button>
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                <th className="py-3 px-5">Username</th>
+                <th className="py-3 px-4">{t(lang, 'fullName')}</th>
+                <th className="py-3 px-4">{t(lang, 'role')}</th>
+                <th className="py-3 px-4">Privilege</th>
+                <th className="py-3 px-4">{t(lang, 'status')}</th>
+                <th className="py-3 px-5 text-right">{t(lang, 'actions')}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border-subtle text-sm">
+              {staffList.map((staff) => {
+                const isSelf = staff.id === currentProfile?.id
+                const activePerms = PERMISSION_KEYS.filter((p) => staff.permissions?.[p.key])
+
+                return (
+                  <tr key={staff.id} className="hover:bg-canvas/70 transition-colors">
+                    <td className="py-3.5 px-5 font-mono text-xs font-semibold text-abyssal">
+                      @{staff.username}
+                      {isSelf ? (
+                        <span className="ml-2 rounded bg-brand-tint px-1.5 py-0.5 text-[10px] font-sans font-semibold text-brand-primary-hover border border-brand-border">
+                          Anda
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="py-3.5 px-4 font-semibold text-abyssal">{staff.fullName}</td>
+                    <td className="py-3.5 px-4">
+                      <span
+                        className={`inline-flex rounded px-2 py-0.5 text-xs font-semibold ${
+                          staff.role === 'owner'
+                            ? 'bg-abyssal text-white'
+                            : 'bg-surface-muted text-abyssal'
+                        }`}
+                      >
+                        {staff.role === 'owner' ? t(lang, 'owner') : t(lang, 'kasir')}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-4 text-xs text-ink-muted">
+                      {staff.role === 'owner' ? (
+                        <span className="font-medium text-abyssal">Semua Akses</span>
+                      ) : activePerms.length === 0 ? (
+                        <span>Operasional Dasar Kasir</span>
+                      ) : (
+                        <div className="flex flex-wrap gap-1">
+                          {activePerms.map((p) => (
+                            <span
+                              key={p.key}
+                              className="rounded border border-border-subtle bg-canvas px-1.5 py-0.5 text-[11px] font-medium text-abyssal"
+                            >
+                              {p.key}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-3.5 px-4">
+                      <span
+                        className={`inline-flex rounded px-2 py-0.5 text-xs font-semibold ${
+                          staff.isActive
+                            ? 'bg-[#F0FDF4] text-signal-success border border-emerald-200'
+                            : 'bg-red-50 text-signal-danger border border-red-200'
+                        }`}
+                      >
+                        {staff.isActive ? t(lang, 'activeStatus') : t(lang, 'inactiveStatus')}
+                      </span>
+                    </td>
+                    <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActionError('')
+                            setEditPassword('')
+                            setEditingStaff({
+                              ...staff,
+                              permissions: { ...staff.permissions },
+                            })
+                          }}
+                          className="min-h-[34px] rounded border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                        >
+                          {t(lang, 'editBtn')}
+                        </button>
+                        {!isSelf ? (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteUser(staff)}
+                            className="min-h-[34px] rounded border border-red-200 bg-surface px-2.5 text-xs font-semibold text-signal-danger hover:bg-red-50"
+                          >
+                            {t(lang, 'deleteBtn')}
+                          </button>
+                        ) : null}
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {editingStaff ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-abyssal/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-staff-title"
+        >
+          <div className="w-full max-w-lg rounded-lg border border-border-subtle bg-surface shadow-lg overflow-hidden">
+            <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
+              <div>
+                <h4 id="edit-staff-title" className="text-base font-bold text-abyssal">
+                  {t(lang, 'editStaff')}
+                </h4>
+                <p className="text-xs font-mono text-ink-muted">@{editingStaff.username}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingStaff(null)}
+                aria-label={t(lang, 'close')}
+                className="min-h-[36px] min-w-[36px] rounded border border-border-subtle text-sm font-semibold text-ink-muted hover:text-abyssal hover:bg-surface-muted"
+              >
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="p-5 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor={`${formPrefix}-edit-name`}
+                    className="block text-xs font-semibold text-abyssal mb-1"
+                  >
+                    {t(lang, 'fullName')}
+                  </label>
+                  <input
+                    id={`${formPrefix}-edit-name`}
+                    type="text"
+                    required
+                    value={editingStaff.fullName}
+                    onChange={(e) =>
+                      setEditingStaff((prev) => ({ ...prev, fullName: e.target.value }))
+                    }
+                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor={`${formPrefix}-edit-role`}
+                    className="block text-xs font-semibold text-abyssal mb-1"
+                  >
+                    {t(lang, 'role')}
+                  </label>
+                  <select
+                    id={`${formPrefix}-edit-role`}
+                    disabled={editingStaff.id === currentProfile?.id}
+                    value={editingStaff.role}
+                    onChange={(e) =>
+                      setEditingStaff((prev) => ({
+                        ...prev,
+                        role: e.target.value,
+                        permissions: normalizePermissions(e.target.value, prev.permissions),
+                      }))
+                    }
+                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-medium text-abyssal disabled:bg-canvas"
+                  >
+                    <option value="kasir">{t(lang, 'kasir')}</option>
+                    <option value="owner">{t(lang, 'owner')}</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor={`${formPrefix}-edit-pass`}
+                  className="block text-xs font-semibold text-abyssal mb-1"
+                >
+                  {t(lang, 'newPasswordOptional')}
+                </label>
+                <input
+                  id={`${formPrefix}-edit-pass`}
+                  type="password"
+                  minLength={6}
+                  value={editPassword}
+                  onChange={(e) => setEditPassword(e.target.value)}
+                  placeholder="Kosongkan jika tidak diubah"
+                  className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+                />
+              </div>
+
+              {editingStaff.id !== currentProfile?.id ? (
+                <label className="flex items-center gap-2.5 rounded-md border border-border-subtle bg-canvas px-3 py-2.5 text-xs font-semibold text-abyssal cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={Boolean(editingStaff.isActive)}
+                    onChange={(e) =>
+                      setEditingStaff((prev) => ({ ...prev, isActive: e.target.checked }))
+                    }
+                    className="h-4 w-4 accent-[#0F766E]"
+                  />
+                  <span>Akun Aktif (dapat login ke admin Costa Gym)</span>
+                </label>
+              ) : null}
+
+              {editingStaff.role === 'kasir' ? (
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-abyssal">
+                    {t(lang, 'permissionsLabel')}
+                  </p>
+                  <div className="grid grid-cols-1 gap-2">
+                    {PERMISSION_KEYS.map((perm) => (
+                      <label
+                        key={perm.key}
+                        className="flex items-center gap-2.5 rounded-md border border-border-subtle bg-surface px-3 py-2 text-xs font-medium text-abyssal cursor-pointer hover:bg-brand-tint"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={Boolean(editingStaff.permissions?.[perm.key])}
+                          onChange={(e) =>
+                            setEditingStaff((prev) => ({
+                              ...prev,
+                              permissions: {
+                                ...prev.permissions,
+                                [perm.key]: e.target.checked,
+                              },
+                            }))
+                          }
+                          className="h-4 w-4 accent-[#0F766E]"
+                        />
+                        <span>{t(lang, perm.labelKey)}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-border-subtle">
+                <button
+                  type="button"
+                  onClick={() => setEditingStaff(null)}
+                  className="min-h-[40px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                >
+                  {t(lang, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="min-h-[40px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                >
+                  {savingEdit ? t(lang, 'saving') : t(lang, 'save')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {confirmDeleteUser ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-abyssal/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-staff-title"
+        >
+          <div className="w-full max-w-sm rounded-lg border border-border-subtle bg-surface p-5 shadow-lg space-y-4">
+            <h4 id="delete-staff-title" className="text-base font-bold text-abyssal">
+              {t(lang, 'deleteStaff')}?
+            </h4>
+            <p className="text-sm text-ink-muted">
+              Hapus akun <strong className="text-abyssal">@{confirmDeleteUser.username}</strong> (
+              {confirmDeleteUser.fullName})? Staf ini tidak akan bisa masuk lagi.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteUser(null)}
+                className="min-h-[40px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+              >
+                {t(lang, 'cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleDeleteConfirm}
+                className="min-h-[40px] rounded-md bg-signal-danger px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
+              >
+                {deleting ? t(lang, 'saving') : t(lang, 'deleteStaff')}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </section>
+  )
+}

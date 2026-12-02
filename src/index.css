@@ -1,34 +1,65 @@
 @import "tailwindcss";
-@import "@fontsource/plus-jakarta-sans/400.css";
-@import "@fontsource/plus-jakarta-sans/500.css";
-@import "@fontsource/plus-jakarta-sans/600.css";
-@import "@fontsource/plus-jakarta-sans/700.css";
-@import "@fontsource/jetbrains-mono/400.css";
-@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/manrope/400.css";
+@import "@fontsource/manrope/500.css";
+@import "@fontsource/manrope/600.css";
+@import "@fontsource/manrope/700.css";
+@import "@fontsource/manrope/800.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource/ibm-plex-mono/600.css";
 
 @theme {
-  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-  --color-brand-accent: #D06512;
-  --color-brand-primary: #A84805;
-  --color-brand-primary-hover: #8C3B03;
-  --color-obsidian: #121512;
-  --color-canvas: #FBFBFA;
+  --font-sans: "Manrope", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-abyssal: #0B2B33;
+  --color-abyssal-soft: #123D47;
+  --color-canvas: #F3F6F6;
   --color-surface: #FFFFFF;
-  --color-surface-muted: #F4F4F5;
-  --color-border-subtle: #E4E4E7;
+  --color-surface-muted: #E8EEEE;
+  --color-border-subtle: #D5E0DF;
+  --color-ink-muted: #435A60;
+
+  --color-brand-primary: #0F766E;
+  --color-brand-primary-hover: #115E59;
+  --color-brand-tint: #F0FDFA;
+  --color-brand-border: #99F6E4;
+
+  --color-signal-amber: #B45309;
+  --color-signal-danger: #B91C1C;
+  --color-signal-success: #15803D;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    color: #121512;
-    background-color: #FBFBFA;
+    color: var(--color-abyssal);
+    background-color: var(--color-canvas);
+    scrollbar-color: #9FB5B4 transparent;
+  }
+
+  input,
+  textarea {
+    caret-color: var(--color-brand-primary);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #5B7277;
+    opacity: 1;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   ::selection {
-    background-color: #FDE8D7;
-    color: #121512;
+    background-color: #CCFBF1;
+    color: var(--color-abyssal);
+  }
+
+  a[href] {
+    text-underline-offset: 3px;
   }
 
   button:not(:disabled),
@@ -46,13 +77,28 @@
   }
 
   :focus-visible {
-    outline: 2px solid #A84805;
+    outline: 2px solid var(--color-brand-primary);
     outline-offset: 2px;
   }
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes scanBannerIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.scan-banner-enter {
+  animation: scanBannerIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -77,6 +123,6 @@
     margin: 0 auto;
     padding: 4mm;
     background: #ffffff;
-    color: #121512;
+    color: #0B2B33;
   }
 }

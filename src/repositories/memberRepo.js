@@ -1,79 +1,96 @@
-import { getLocalDateKey, getMemberStatus } from '../utils/formatters'
+import { uploadWebpToR2 } from '../lib/mediaClient'
+import { supabase } from '../lib/supabase'
+import { daysRemaining, getLocalDateKey, getMemberStatus } from '../utils/formatters'
 import { posRepo } from './posRepo'
-import { ensureSeeded } from './seedData'
 import { settingsRepo } from './settingsRepo'
-import { STORAGE_KEYS, generateId, readStorage, writeStorage } from './storageClient'
 
-function nextMemberCode(members) {
-  const maxNum = members.reduce((max, m) => {
-    const num = parseInt(String(m.memberCode || '').replace(/\D/g, ''), 10)
-    return Number.isFinite(num) && num > max ? num : max
-  }, 0)
-  return `ERS-${String(maxNum + 1).padStart(3, '0')}`
-}
+function mapMemberRow(row) {
+  const visitHistory = Array.isArray(row.member_visits)
+    ? [...row.member_visits]
+        .map((v) => ({
+          id: v.id,
+          visitedAt: v.visited_at,
+          method: v.method || 'qr',
+        }))
+        .sort((a, b) => new Date(b.visitedAt) - new Date(a.visitedAt))
+    : []
 
-function extractMemberCode(rawInput) {
-  const raw = String(rawInput || '').trim()
-  if (!raw) return ''
-  try {
-    if (raw.includes('http://') || raw.includes('https://') || raw.startsWith('/?')) {
-      const url = new URL(raw, 'https://ersonagym.local')
-      const fromParam = url.searchParams.get('checkin') || url.searchParams.get('card')
-      if (fromParam) return fromParam.trim()
-    }
-  } catch {
-    // Fallback to raw string matching
+  return {
+    id: row.id,
+    memberCode: row.member_code,
+    cardToken: row.card_token,
+    name: row.name,
+    phone: row.phone,
+    notes: row.notes || '',
+    photoUrl: row.photo_url || null,
+    startDate: row.start_date,
+    endDate: row.end_date,
+    membershipHistory: Array.isArray(row.membership_history) ? row.membership_history : [],
+    visitHistory,
+    visitCount: visitHistory.length,
+    lastVisitAt: visitHistory[0]?.visitedAt || null,
+    status: getMemberStatus(row.end_date),
+    createdAt: row.created_at,
   }
-  return raw
 }
-
-const CHECKIN_COOLDOWN_MS = 60 * 1000
 
 export const memberRepo = {
-  getAll() {
-    ensureSeeded()
-    const members = readStorage(STORAGE_KEYS.MEMBERS, [])
-    return members
-      .map((member) => {
-        const visitHistory = Array.isArray(member.visitHistory)
-          ? [...member.visitHistory].sort(
-              (a, b) => new Date(b.visitedAt) - new Date(a.visitedAt)
-            )
-          : []
-        return {
-          ...member,
-          membershipHistory: Array.isArray(member.membershipHistory)
-            ? member.membershipHistory
-            : [{ startDate: member.startDate, endDate: member.endDate, months: 1, note: 'Aktif' }],
-          visitHistory,
-          lastVisitAt: visitHistory[0]?.visitedAt || null,
-          status: getMemberStatus(member.endDate),
-        }
-      })
-      .sort((a, b) => a.memberCode.localeCompare(b.memberCode))
-  },
-
-  getById(id) {
-    return this.getAll().find((m) => m.id === id) || null
-  },
-
-  getByCode(code) {
-    const target = String(code || '').trim().toLowerCase()
-    return this.getAll().find((m) => m.memberCode.toLowerCase() === target) || null
-  },
-
-  getExpiringSoon(maxDays = 7) {
-    return this.getAll().filter((m) => {
-      if (m.status !== 'hampir_habis') return false
-      const diff = Math.round(
-        (new Date(m.endDate).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) /
-          (1000 * 60 * 60 * 24)
+  async getAll() {
+    const { data, error } = await supabase
+      .from('members')
+      .select(
+        'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_at, member_visits(id, visited_at, method)'
       )
+      .order('member_code', { ascending: true })
+
+    if (error) throw new Error(error.message || 'Gagal memuat data member.')
+    return (data || []).map(mapMemberRow)
+  },
+
+  async getById(id) {
+    const { data, error } = await supabase
+      .from('members')
+      .select(
+        'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_at, member_visits(id, visited_at, method)'
+      )
+      .eq('id', id)
+      .maybeSingle()
+
+    if (error) throw new Error(error.message)
+    return data ? mapMemberRow(data) : null
+  },
+
+  async getPublicCardByToken(cardToken) {
+    const clean = String(cardToken || '').trim()
+    if (!clean) return null
+
+    const { data, error } = await supabase.rpc('get_public_member_card', {
+      p_card_token: clean,
+    })
+
+    if (error) throw new Error(error.message || 'Gagal memuat kartu member.')
+    if (!data) return null
+
+    return {
+      memberCode: data.member_code,
+      cardToken: data.card_token,
+      name: data.name,
+      photoUrl: data.photo_url || null,
+      startDate: data.start_date,
+      endDate: data.end_date,
+      status: getMemberStatus(data.end_date),
+    }
+  },
+
+  getExpiringSoonFromList(members = [], maxDays = 7) {
+    return members.filter((m) => {
+      if (m.status !== 'hampir_habis') return false
+      const diff = daysRemaining(m.endDate)
       return diff >= 0 && diff <= maxDays
     })
   },
 
-  create({
+  async create({
     name,
     phone,
     notes = '',
@@ -84,8 +101,6 @@ export const memberRepo = {
     paymentMethod,
     qrisProofWebp = null,
   }) {
-    ensureSeeded()
-    const members = readStorage(STORAGE_KEYS.MEMBERS, [])
     const durationMonths = Math.max(1, Number(months) || 1)
     const startIso = startDate ? new Date(startDate).toISOString() : new Date().toISOString()
     const endIso = endDate
@@ -96,50 +111,63 @@ export const memberRepo = {
           return d.toISOString()
         })()
 
-    const newMember = {
-      id: generateId(),
-      memberCode: nextMemberCode(members),
-      name: name.trim(),
-      phone: phone.trim(),
-      notes: notes.trim(),
-      photoWebp,
-      startDate: startIso,
-      endDate: endIso,
-      membershipHistory: [
-        {
-          startDate: startIso,
-          endDate: endIso,
-          months: durationMonths,
-          note: 'Member baru',
-        },
-      ],
-      visitHistory: [],
-      createdAt: new Date().toISOString(),
+    const [photoUrl, qrisProofUrl, settings] = await Promise.all([
+      photoWebp ? uploadWebpToR2(photoWebp, 'members') : Promise.resolve(null),
+      paymentMethod === 'QRIS' && qrisProofWebp
+        ? uploadWebpToR2(qrisProofWebp, 'qris')
+        : Promise.resolve(null),
+      settingsRepo.getSettings(),
+    ])
+
+    const { data: inserted, error } = await supabase
+      .from('members')
+      .insert({
+        member_code: '',
+        card_token: '',
+        name: name.trim(),
+        phone: phone.trim(),
+        notes: notes.trim(),
+        photo_url: photoUrl,
+        start_date: startIso,
+        end_date: endIso,
+        membership_history: [
+          {
+            startDate: startIso,
+            endDate: endIso,
+            months: durationMonths,
+            note: 'Member baru',
+          },
+        ],
+      })
+      .select('id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_at')
+      .single()
+
+    if (error || !inserted) {
+      throw new Error(error?.message || 'Gagal menyimpan data member.')
     }
 
-    writeStorage(STORAGE_KEYS.MEMBERS, [newMember, ...members])
-
-    const { memberMonthlyPrice } = settingsRepo.getSettings()
-
-    const transaction = posRepo.recordTransaction({
+    const transaction = await posRepo.recordTransaction({
       category: 'Membership',
-      customerName: newMember.name,
-      memberId: newMember.id,
+      customerName: inserted.name,
+      memberId: inserted.id,
       paymentMethod,
-      qrisProofWebp,
+      qrisProofUrl,
       items: [
         {
           name: `Membership Baru (${durationMonths} Bulan)`,
           qty: durationMonths,
-          price: memberMonthlyPrice,
+          price: settings.memberMonthlyPrice,
         },
       ],
     })
 
-    return { member: this.getById(newMember.id), transaction }
+    return {
+      member: mapMemberRow({ ...inserted, member_visits: [] }),
+      transaction,
+    }
   },
 
-  renew({
+  async renew({
     memberId,
     startDate,
     endDate,
@@ -147,10 +175,8 @@ export const memberRepo = {
     paymentMethod,
     qrisProofWebp = null,
   }) {
-    ensureSeeded()
-    const members = readStorage(STORAGE_KEYS.MEMBERS, [])
-    const idx = members.findIndex((m) => m.id === memberId)
-    if (idx === -1) throw new Error('Data member tidak ditemukan.')
+    const existing = await this.getById(memberId)
+    if (!existing) throw new Error('Data member tidak ditemukan.')
 
     const durationMonths = Math.max(1, Number(months) || 1)
     const startIso = startDate ? new Date(startDate).toISOString() : new Date().toISOString()
@@ -162,108 +188,141 @@ export const memberRepo = {
           return d.toISOString()
         })()
 
-    const existingHistory = Array.isArray(members[idx].membershipHistory)
-      ? members[idx].membershipHistory
-      : [{ startDate: members[idx].startDate, endDate: members[idx].endDate, months: 1, note: 'Periode awal' }]
+    const nextHistory = [
+      ...(existing.membershipHistory || []),
+      {
+        startDate: startIso,
+        endDate: endIso,
+        months: durationMonths,
+        note: 'Perpanjang',
+      },
+    ]
 
-    const updated = {
-      ...members[idx],
-      startDate: startIso,
-      endDate: endIso,
-      membershipHistory: [
-        ...existingHistory,
-        {
-          startDate: startIso,
-          endDate: endIso,
-          months: durationMonths,
-          note: 'Perpanjang',
-        },
-      ],
+    const [qrisProofUrl, settings] = await Promise.all([
+      paymentMethod === 'QRIS' && qrisProofWebp
+        ? uploadWebpToR2(qrisProofWebp, 'qris')
+        : Promise.resolve(null),
+      settingsRepo.getSettings(),
+    ])
+
+    const { data: updated, error } = await supabase
+      .from('members')
+      .update({
+        start_date: startIso,
+        end_date: endIso,
+        membership_history: nextHistory,
+      })
+      .eq('id', memberId)
+      .select(
+        'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_at, member_visits(id, visited_at, method)'
+      )
+      .single()
+
+    if (error || !updated) {
+      throw new Error(error?.message || 'Gagal memperpanjang membership.')
     }
 
-    const nextList = [...members]
-    nextList[idx] = updated
-    writeStorage(STORAGE_KEYS.MEMBERS, nextList)
-
-    const { memberMonthlyPrice } = settingsRepo.getSettings()
-
-    const transaction = posRepo.recordTransaction({
+    const transaction = await posRepo.recordTransaction({
       category: 'Membership',
       customerName: updated.name,
       memberId: updated.id,
       paymentMethod,
-      qrisProofWebp,
+      qrisProofUrl,
       items: [
         {
           name: `Perpanjang Membership (${durationMonths} Bulan)`,
           qty: durationMonths,
-          price: memberMonthlyPrice,
+          price: settings.memberMonthlyPrice,
         },
       ],
     })
 
-    return { member: this.getById(updated.id), transaction }
+    return { member: mapMemberRow(updated), transaction }
   },
 
-  updatePhoto(memberId, photoWebp) {
-    ensureSeeded()
-    const members = readStorage(STORAGE_KEYS.MEMBERS, [])
-    const next = members.map((m) => (m.id === memberId ? { ...m, photoWebp } : m))
-    writeStorage(STORAGE_KEYS.MEMBERS, next)
-    return this.getById(memberId)
+  async updateDetails(memberId, { name, phone, notes }) {
+    const { data, error } = await supabase
+      .from('members')
+      .update({
+        name: String(name || '').trim(),
+        phone: String(phone || '').trim(),
+        notes: String(notes || '').trim(),
+      })
+      .eq('id', memberId)
+      .select(
+        'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_at, member_visits(id, visited_at, method)'
+      )
+      .single()
+
+    if (error) throw new Error(error.message || 'Gagal memperbarui profil member.')
+    return mapMemberRow(data)
   },
 
-  recordVisit(codeOrId, { method = 'qr', force = false } = {}) {
-    ensureSeeded()
-    const extracted = extractMemberCode(codeOrId)
-    const normalized = extracted.toLowerCase()
-    const members = readStorage(STORAGE_KEYS.MEMBERS, [])
-    const idx = members.findIndex(
-      (m) => m.id === extracted || m.memberCode.toLowerCase() === normalized
-    )
-    if (idx === -1) {
-      return { status: 'not_found', member: null, visit: null }
+  async deleteMember(memberId) {
+    const { error } = await supabase.from('members').delete().eq('id', memberId)
+    if (error) throw new Error(error.message || 'Gagal menghapus member.')
+    return true
+  },
+
+  async updatePhoto(memberId, photoWebp) {
+    const photoUrl = photoWebp ? await uploadWebpToR2(photoWebp, 'members') : null
+    const { data, error } = await supabase
+      .from('members')
+      .update({ photo_url: photoUrl })
+      .eq('id', memberId)
+      .select(
+        'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_at, member_visits(id, visited_at, method)'
+      )
+      .single()
+
+    if (error) throw new Error(error.message || 'Gagal menyimpan foto member.')
+    return mapMemberRow(data)
+  },
+
+  async recordVisit(tokenOrCode, { method = 'qr', force = false } = {}) {
+    const { data, error } = await supabase.rpc('record_member_visit_by_token', {
+      p_token_or_code: String(tokenOrCode || '').trim(),
+      p_method: method === 'manual' ? 'manual' : 'qr',
+      p_force: Boolean(force),
+    })
+
+    if (error) throw new Error(error.message || 'Gagal mencatat kunjungan member.')
+    if (!data || data.status === 'not_found') {
+      return { status: 'not_found', member: null, visit: null, totalVisits: 0 }
     }
 
-    const rawMember = members[idx]
-    const currentMember = this.getById(rawMember.id)
-    if (currentMember.status === 'expired' && !force) {
-      return { status: 'expired', member: currentMember, visit: null }
-    }
-
-    const existingVisits = Array.isArray(rawMember.visitHistory)
-      ? [...rawMember.visitHistory].sort(
-          (a, b) => new Date(b.visitedAt) - new Date(a.visitedAt)
-        )
-      : []
-
-    const latest = existingVisits[0]
-    if (latest && Date.now() - new Date(latest.visitedAt).getTime() < CHECKIN_COOLDOWN_MS) {
-      return { status: 'already_checked_in', member: currentMember, visit: latest }
-    }
-
-    const newVisit = {
-      id: generateId(),
-      visitedAt: new Date().toISOString(),
-      method,
-    }
-
-    const nextList = [...members]
-    nextList[idx] = {
-      ...rawMember,
-      visitHistory: [newVisit, ...existingVisits],
-    }
-    writeStorage(STORAGE_KEYS.MEMBERS, nextList)
+    const normalizedStatus = data.status === 'checked_in' ? 'recorded' : data.status
 
     return {
-      status: 'checked_in',
-      member: this.getById(rawMember.id),
-      visit: newVisit,
+      status: normalizedStatus,
+      memberStatus: data.member_status || data.member?.status,
+      totalVisits: Number(data.total_visits || 0),
+      member: data.member
+        ? {
+            id: data.member.id,
+            memberCode: data.member.member_code,
+            cardToken: data.member.card_token,
+            name: data.member.name,
+            phone: data.member.phone,
+            photoUrl: data.member.photo_url || null,
+            startDate: data.member.start_date,
+            endDate: data.member.end_date,
+            status: data.member.status,
+            visitCount: Number(data.total_visits || 0),
+          }
+        : null,
+      visit: data.visit
+        ? {
+            id: data.visit.id,
+            visitedAt: data.visit.visited_at,
+            method: data.visit.method,
+          }
+        : null,
     }
   },
 
-  getVisitsInRange(startKey, endKey) {
-    return this.getAll()
+  getVisitsInRangeFromList(members = [], startKey, endKey) {
+    return members
       .flatMap((member) =>
         (member.visitHistory || [])
           .filter((v) => {

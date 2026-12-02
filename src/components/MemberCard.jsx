@@ -1,94 +1,122 @@
 import { QRCodeSVG } from 'qrcode.react'
+import { getPublicMemberCardUrl } from '../utils/domainRouter'
 import { daysRemaining, formatDate } from '../utils/formatters'
+import { t } from '../utils/i18n'
 
-export function getMemberCardUrl(memberCode) {
-  if (typeof window === 'undefined') return `/?card=${memberCode}`
-  return `${window.location.origin}/?card=${encodeURIComponent(memberCode)}`
+function getInitials(name = '') {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'CG'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
 }
 
-export function getMemberCheckInUrl(memberCode) {
-  if (typeof window === 'undefined') return `/?checkin=${memberCode}`
-  return `${window.location.origin}/?checkin=${encodeURIComponent(memberCode)}`
-}
+/**
+ * Digital membership pass for Costa Gym.
+ * Privacy guarantee: never displays phone numbers or internal staff notes.
+ */
+export function MemberCard({ member, lang = 'id' }) {
+  if (!member) return null
 
-export default function MemberCard({ member }) {
-  const left = daysRemaining(member.endDate)
-  const checkInUrl = getMemberCheckInUrl(member.memberCode)
-  const initials = String(member.name || 'M')
-    .split(' ')
-    .slice(0, 2)
-    .map((p) => p[0])
-    .join('')
-    .toUpperCase()
+  const qrPayload = getPublicMemberCardUrl(member.cardToken || member.memberCode || '')
+  const rem = daysRemaining(member.endDate)
+  const isExpired = member.status === 'expired'
+  const isExpiring = member.status === 'hampir_habis'
 
-  const statusText =
-    member.status === 'expired'
-      ? 'Expired'
-      : member.status === 'hampir_habis'
-        ? 'Hampir Habis'
-        : 'Aktif'
+  const statusBadge = isExpired
+    ? {
+        label: 'EXPIRED',
+        cls: 'bg-red-50 text-[#B91C1C] border border-red-200',
+      }
+    : isExpiring
+      ? {
+          label: lang === 'en' ? 'EXPIRING SOON' : 'HAMPIR HABIS',
+          cls: 'bg-[#FEF3C7] text-[#92400E] border border-amber-300',
+        }
+      : {
+          label: lang === 'en' ? 'ACTIVE' : 'AKTIF',
+          cls: 'bg-[#F0FDF4] text-[#15803D] border border-emerald-200',
+        }
 
-  const statusDot =
-    member.status === 'expired'
-      ? 'bg-[#B91C1C]'
-      : member.status === 'hampir_habis'
-        ? 'bg-[#D06512]'
-        : 'bg-[#15803D]'
+  const remainingLabel = isExpired
+    ? `${Math.abs(rem)} ${t(lang, 'daysAgo')}`
+    : rem === 0
+      ? t(lang, 'endsToday')
+      : `${rem} ${t(lang, 'days')}`
 
   return (
-    <div className="mx-auto flex aspect-[3/4] w-full max-w-[300px] flex-col justify-between overflow-hidden rounded-2xl border border-[#E4E4E7] bg-white shadow-sm">
-      {/* Top Obsidian Header */}
-      <div className="flex items-center justify-between bg-[#121512] px-4 py-3 text-white">
-        <div className="flex items-center gap-2">
-          <img src="/logo.svg" alt="Ersona Gym" className="h-6 w-6" />
-          <span className="text-sm font-bold tracking-tight">Ersona Gym</span>
+    <article className="mx-auto w-full max-w-[360px] overflow-hidden rounded-lg border border-border-subtle bg-surface shadow-sm">
+      <header className="flex items-center justify-between bg-abyssal px-5 py-4 text-white">
+        <div>
+          <p className="text-sm font-extrabold tracking-[0.16em] uppercase">COSTA GYM</p>
+          <p className="text-[11px] font-medium tracking-wider text-slate-300 uppercase mt-0.5">
+            Member Pass
+          </p>
         </div>
-        <span className="font-mono text-xs font-semibold text-[#D06512] tabular-nums">
+        <span className="rounded bg-abyssal-soft px-2.5 py-1 font-mono text-xs font-semibold text-white border border-white/15 tabular-nums">
           {member.memberCode}
         </span>
-      </div>
+      </header>
 
-      {/* Member Photo & Identity */}
-      <div className="flex flex-1 flex-col items-center justify-center px-4 pt-3 text-center">
-        {member.photoWebp ? (
-          <img
-            src={member.photoWebp}
-            alt={member.name}
-            className="h-20 w-20 rounded-xl border border-[#E4E4E7] object-cover"
-          />
-        ) : (
-          <div className="flex h-20 w-20 items-center justify-center rounded-xl border border-[#E4E4E7] bg-[#F4F4F5] text-lg font-bold text-[#121512]">
-            {initials}
+      <div className="p-5 space-y-5">
+        <div className="flex items-center gap-3.5">
+          {member.photoUrl ? (
+            <img
+              src={member.photoUrl}
+              alt={member.name}
+              width={64}
+              height={64}
+              className="h-16 w-16 shrink-0 rounded-md object-cover border border-border-subtle bg-canvas"
+            />
+          ) : (
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md border border-border-subtle bg-surface-muted font-mono text-lg font-bold text-abyssal">
+              {getInitials(member.name)}
+            </div>
+          )}
+
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <h2 className="truncate text-lg font-bold text-abyssal leading-snug">{member.name}</h2>
+            <span
+              className={`inline-flex items-center rounded px-2 py-0.5 text-[11px] font-bold tracking-wide ${statusBadge.cls}`}
+            >
+              {statusBadge.label}
+            </span>
           </div>
-        )}
-
-        <h3 className="mt-2.5 text-base font-bold text-[#121512]">{member.name}</h3>
-        <div className="mt-1 inline-flex items-center gap-1.5 rounded-md border border-[#E4E4E7] bg-[#FBFBFA] px-2.5 py-0.5 text-xs font-semibold text-[#121512]">
-          <span className={`h-1.5 w-1.5 rounded-full ${statusDot}`} aria-hidden="true" />
-          <span>{statusText}</span>
         </div>
 
-        <p className="mt-2 text-xs text-[#52525B] tabular-nums">
-          {formatDate(member.startDate)} - {formatDate(member.endDate)}
-        </p>
-        <p className="mt-0.5 text-xs font-semibold text-[#121512] tabular-nums">
-          {left < 0
-            ? `${Math.abs(left)} hari lalu`
-            : left === 0
-              ? 'Berakhir hari ini'
-              : `Sisa ${left} hari`}
-        </p>
-      </div>
+        <dl className="grid grid-cols-2 gap-3 rounded-md border border-border-subtle bg-canvas p-3 text-xs">
+          <div>
+            <dt className="text-ink-muted font-medium">{t(lang, 'activeFrom')}</dt>
+            <dd className="mt-0.5 font-mono font-semibold text-abyssal tabular-nums">
+              {formatDate(member.startDate)}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-ink-muted font-medium">{t(lang, 'endsOn')}</dt>
+            <dd className="mt-0.5 font-mono font-semibold text-abyssal tabular-nums">
+              {formatDate(member.endDate)}
+            </dd>
+          </div>
+          <div className="col-span-2 flex items-center justify-between border-t border-border-subtle pt-2">
+            <dt className="text-ink-muted font-medium">{t(lang, 'remainingDays')}</dt>
+            <dd className="font-mono font-bold text-abyssal tabular-nums">{remainingLabel}</dd>
+          </div>
+        </dl>
 
-      {/* Scannable QR Code */}
-      <div className="flex flex-col items-center border-t border-[#E4E4E7] bg-[#FBFBFA] px-4 py-3">
-        <div className="rounded-lg border border-[#E4E4E7] bg-white p-2">
-          <QRCodeSVG value={checkInUrl} size={84} level="M" />
+        <div className="flex flex-col items-center justify-center rounded-md border border-border-subtle bg-white p-4">
+          <QRCodeSVG
+            value={qrPayload}
+            size={180}
+            bgColor="#FFFFFF"
+            fgColor="#0B2B33"
+            level="M"
+            marginSize={2}
+            title={`QR ${member.memberCode}`}
+          />
+          <p className="mt-2.5 text-center text-xs font-medium text-ink-muted">
+            {t(lang, 'showCardHint')}
+          </p>
         </div>
-        <p className="mt-1.5 font-mono text-[10px] text-[#52525B]">
-          Scan QR untuk catat kunjungan
-        </p>
       </div>
-    </div>
+    </article>
   )
 }

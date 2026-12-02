@@ -1,251 +1,255 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CheckCircle2, Printer, Send, X } from 'lucide-react'
-import { formatDateTime, formatRupiah } from '../utils/formatters'
-import { t } from '../utils/i18n'
+import { buildWhatsAppUrl, formatDateTime, formatRupiah } from '../utils/formatters'
+import { t, translateCategory } from '../utils/i18n'
 
-export default function ReceiptModal({
-  lang = 'id',
+export function ReceiptModal({
   transaction,
-  draftReceipt = null,
-  defaultPhone = '',
+  lang = 'id',
   onClose,
+  onConfirm,
+  defaultWhatsappPhone = '',
 }) {
-  const [savedTx, setSavedTx] = useState(null)
-  const [phone, setPhone] = useState(draftReceipt?.phone || defaultPhone || '')
-
-  const activeTx = transaction || (draftReceipt ? savedTx || draftReceipt.previewTransaction : null)
-  const isDraft = Boolean(draftReceipt && !savedTx && !transaction)
-  const justSaved = Boolean(draftReceipt && savedTx)
+  const waInputId = useId()
+  const [waPhone, setWaPhone] = useState(() => defaultWhatsappPhone || '')
+  const [confirming, setConfirming] = useState(false)
+  const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!activeTx) return undefined
-    const handleKey = (e) => {
-      if (e.key === 'Escape') onClose()
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && !confirming) onClose()
     }
-    window.addEventListener('keydown', handleKey)
-    return () => window.removeEventListener('keydown', handleKey)
-  }, [activeTx, onClose])
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [onClose, confirming])
 
-  if (!activeTx) return null
+  if (!transaction) return null
 
-  const buildReceiptText = () => {
-    const lines = [
-      '*STRUK DIGITAL - ERSONA GYM*',
-      `No. Struk: ${activeTx.receiptNo}`,
-      `Tanggal: ${formatDateTime(activeTx.createdAt)}`,
-      `Pelanggan: ${activeTx.customerName}`,
-      `Metode Bayar: ${activeTx.paymentMethod}`,
-      '--------------------------------',
-      ...activeTx.items.map(
-        (item) =>
-          `${item.name} (${item.qty}x) = ${formatRupiah(item.price * item.qty)}`
-      ),
-      '--------------------------------',
-      `*Total Bayar: ${formatRupiah(activeTx.totalAmount)}*`,
+  const receiptCode = transaction.receiptNo || t(lang, 'draftReceiptNo')
+  const timestamp = transaction.createdAt ? formatDateTime(transaction.createdAt) : '-'
+
+  const handleConfirm = async () => {
+    if (!onConfirm) return
+    setConfirming(true)
+    setError('')
+    try {
+      await onConfirm()
+    } catch (err) {
+      setError(err.message || 'Gagal menyimpan transaksi.')
+    } finally {
+      setConfirming(false)
+    }
+  }
+
+  const handleSendWa = () => {
+    const itemLines = (transaction.items || [])
+      .map((i) => `- ${i.name} x${i.qty}: ${formatRupiah(i.price * i.qty)}`)
+      .join('\n')
+
+    const msg = [
+      '*COSTA GYM - Struk Digital*',
+      `No: ${receiptCode}`,
+      `Tanggal: ${timestamp}`,
+      `Pelanggan: ${transaction.customerName || 'Tamu'}`,
+      `Kategori: ${transaction.category}`,
       '',
-      'Terima kasih telah berolahraga di Ersona Gym.',
-    ]
-    return lines.join('\n')
-  }
+      itemLines,
+      '',
+      `*Total: ${formatRupiah(transaction.totalAmount)}*`,
+      `Metode: ${transaction.paymentMethod}`,
+      '',
+      t(lang, 'receiptFooter'),
+    ].join('\n')
 
-  const handleSendWhatsApp = () => {
-    const cleanDigits = String(phone || '').replace(/\D/g, '')
-    const normalized = cleanDigits
-      ? cleanDigits.startsWith('0')
-        ? `62${cleanDigits.slice(1)}`
-        : cleanDigits.startsWith('62')
-          ? cleanDigits
-          : `62${cleanDigits}`
-      : ''
-    const url = normalized
-      ? `https://wa.me/${normalized}?text=${encodeURIComponent(buildReceiptText())}`
-      : `https://wa.me/?text=${encodeURIComponent(buildReceiptText())}`
-    window.open(url, '_blank', 'noopener,noreferrer')
-  }
-
-  const handleConfirmSave = () => {
-    if (!draftReceipt?.onConfirm) return
-    const confirmedTx = draftReceipt.onConfirm()
-    if (confirmedTx) {
-      setSavedTx(confirmedTx)
+    const url = buildWhatsAppUrl(waPhone, msg)
+    if (url) {
+      window.open(url, '_blank', 'noopener,noreferrer')
     }
   }
 
-  const receiptCard = (
-    <div className="rounded-lg border border-dashed border-[#D4D4D8] bg-[#FBFBFA] p-5 font-mono text-xs text-[#121512] print:border-[#121512] print:bg-white">
-      <div className="mb-4 text-center">
-        <img
-          src="/logo.svg"
-          alt="Logo Ersona Gym"
-          className="mx-auto mb-2 h-9 w-9"
-        />
-        <p className="font-sans text-sm font-bold tracking-tight text-[#121512]">
-          ERSONA GYM
-        </p>
+  const printSheet = createPortal(
+    <div id="receipt-print-sheet" className="hidden font-sans text-xs text-abyssal">
+      <div className="text-center border-b border-dashed border-slate-400 pb-2 mb-2">
+        <p className="text-sm font-extrabold tracking-[0.14em] uppercase">COSTA GYM</p>
+        <p className="text-[10px] font-mono">{receiptCode}</p>
+        <p className="text-[10px]">{timestamp}</p>
       </div>
-
-      <div className="space-y-1 border-y border-dashed border-[#D4D4D8] py-3">
-        <div className="flex justify-between gap-2">
-          <span className="text-[#52525B]">{t(lang, 'receiptNo')}</span>
-          <span className="font-medium tabular-nums">
-            {isDraft ? t(lang, 'draftReceiptNo') : activeTx.receiptNo}
-          </span>
-        </div>
-        <div className="flex justify-between gap-2">
-          <span className="text-[#52525B]">{t(lang, 'time')}</span>
-          <span className="tabular-nums">{formatDateTime(activeTx.createdAt)}</span>
-        </div>
-        <div className="flex justify-between gap-2">
-          <span className="text-[#52525B]">{t(lang, 'customer')}</span>
-          <span className="text-right font-sans font-medium">
-            {activeTx.customerName}
-          </span>
-        </div>
-        <div className="flex justify-between gap-2">
-          <span className="text-[#52525B]">{t(lang, 'pay')}</span>
-          <span className="font-medium">{activeTx.paymentMethod}</span>
-        </div>
+      <div className="space-y-0.5 mb-2 text-[11px]">
+        <p>Pelanggan: {transaction.customerName || 'Tamu'}</p>
+        <p>Kategori: {transaction.category}</p>
+        <p>Bayar: {transaction.paymentMethod}</p>
       </div>
-
-      <div className="space-y-2 py-3">
-        {activeTx.items.map((item, idx) => (
-          <div key={idx} className="flex items-start justify-between gap-3">
-            <div className="font-sans">
-              <p className="font-medium text-[#121512]">{item.name}</p>
-              <p className="text-[11px] text-[#52525B] tabular-nums">
-                {item.qty} x {formatRupiah(item.price)}
-              </p>
-            </div>
-            <span className="shrink-0 font-medium tabular-nums">
+      <div className="border-t border-b border-dashed border-slate-400 py-2 space-y-1">
+        {(transaction.items || []).map((item, idx) => (
+          <div key={idx} className="flex justify-between gap-2">
+            <span>
+              {item.name} x{item.qty}
+            </span>
+            <span className="font-mono tabular-nums">
               {formatRupiah(item.price * item.qty)}
             </span>
           </div>
         ))}
       </div>
-
-      <div className="flex items-center justify-between border-t border-dashed border-[#D4D4D8] pt-3 font-sans text-sm font-bold">
-        <span>{t(lang, 'total')}</span>
-        <span className="tabular-nums text-[#A84805]">
-          {formatRupiah(activeTx.totalAmount)}
-        </span>
+      <div className="flex justify-between font-bold text-sm pt-2">
+        <span>Total</span>
+        <span className="font-mono tabular-nums">{formatRupiah(transaction.totalAmount)}</span>
       </div>
-
-      <p className="mt-4 text-center font-sans text-[11px] text-[#52525B]">
-        {t(lang, 'receiptFooter')}
-      </p>
-    </div>
+      <p className="text-center text-[10px] mt-4">{t(lang, 'receiptFooter')}</p>
+    </div>,
+    document.body
   )
 
   return (
     <>
-      {!isDraft &&
-        typeof document !== 'undefined' &&
-        createPortal(
-          <div id="receipt-print-sheet" className="hidden print:block">
-            {receiptCard}
-          </div>,
-          document.body
-        )}
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 print:hidden"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="receipt-modal-title"
-        onClick={onClose}
-      >
+      {printSheet}
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <button
+          type="button"
+          aria-label={t(lang, 'close')}
+          onClick={confirming ? undefined : onClose}
+          className="fixed inset-0 bg-abyssal/50 cursor-default"
+        />
+
         <div
-          className="w-full max-w-md rounded-xl border border-[#E4E4E7] bg-white shadow-xl"
-          onClick={(e) => e.stopPropagation()}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="receipt-modal-title"
+          className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto rounded-lg border border-border-subtle bg-surface shadow-xl"
         >
-          <div className="flex items-center justify-between border-b border-[#E4E4E7] px-5 py-4">
-            <h2 id="receipt-modal-title" className="text-base font-semibold text-[#121512]">
+          <header className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
+            <h2 id="receipt-modal-title" className="text-base font-bold text-abyssal">
               {t(lang, 'receiptPreviewTitle')}
             </h2>
             <button
               type="button"
+              disabled={confirming}
               onClick={onClose}
-              aria-label="Tutup preview struk"
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#121512]"
+              aria-label={t(lang, 'close')}
+              className="min-h-[36px] min-w-[36px] rounded border border-border-subtle text-sm font-bold text-ink-muted hover:text-abyssal hover:bg-surface-muted disabled:opacity-60"
             >
-              <X className="h-5 w-5" aria-hidden="true" />
+              ×
             </button>
-          </div>
+          </header>
 
-          <div className="max-h-[70vh] overflow-y-auto p-5">
-            {justSaved && (
-              <div className="mb-4 flex items-center gap-2 rounded-lg border border-[#BBF7D0] bg-[#F0FDF4] px-3.5 py-2.5 text-xs font-semibold text-[#15803D]">
-                <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{draftReceipt?.successMessage || t(lang, 'visitorRecordedSuccess')}</span>
+          <div className="p-5 space-y-4">
+            {error ? (
+              <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-semibold text-signal-danger">
+                {error}
               </div>
-            )}
+            ) : null}
 
-            {receiptCard}
-
-            {!isDraft && (
-              <div className="mt-4">
-                <label
-                  htmlFor="wa-receipt-phone"
-                  className="mb-1.5 block text-xs font-medium text-[#52525B]"
-                >
-                  {t(lang, 'waPhoneOptional')}
-                </label>
-                <input
-                  id="wa-receipt-phone"
-                  type="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="Contoh: 081200000101"
-                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512] placeholder:text-[#71717A] focus:border-[#A84805] focus:outline-none"
-                />
+            <div className="rounded-md border border-border-subtle bg-canvas p-4 space-y-3">
+              <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+                <div>
+                  <p className="text-xs font-extrabold tracking-[0.14em] text-abyssal uppercase">
+                    COSTA GYM
+                  </p>
+                  <p className="font-mono text-xs text-ink-muted mt-0.5">{receiptCode}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs font-semibold text-abyssal">
+                    {translateCategory(lang, transaction.category)}
+                  </p>
+                  <p className="font-mono text-[11px] text-ink-muted tabular-nums">{timestamp}</p>
+                </div>
               </div>
-            )}
-          </div>
 
-          <div className="flex flex-col gap-2.5 border-t border-[#E4E4E7] px-5 py-4 sm:flex-row">
-            {isDraft ? (
-              <>
+              <div className="flex justify-between text-xs">
+                <span className="text-ink-muted">{t(lang, 'customer')}</span>
+                <span className="font-semibold text-abyssal">
+                  {transaction.customerName || 'Tamu'}
+                </span>
+              </div>
+
+              <div className="border-t border-b border-border-subtle py-2.5 space-y-2">
+                {(transaction.items || []).map((item, idx) => (
+                  <div key={idx} className="flex items-start justify-between gap-2 text-xs">
+                    <div>
+                      <p className="font-medium text-abyssal">{item.name}</p>
+                      <p className="font-mono text-[11px] text-ink-muted tabular-nums">
+                        {item.qty} x {formatRupiah(item.price)}
+                      </p>
+                    </div>
+                    <p className="font-mono font-semibold text-abyssal tabular-nums">
+                      {formatRupiah(item.price * item.qty)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-ink-muted">
+                  {t(lang, 'paymentMethod')}: {transaction.paymentMethod}
+                </span>
+                <span className="font-mono text-base font-extrabold text-abyssal tabular-nums">
+                  {formatRupiah(transaction.totalAmount)}
+                </span>
+              </div>
+            </div>
+
+            {onConfirm ? (
+              <div className="flex gap-2">
                 <button
                   type="button"
+                  disabled={confirming}
                   onClick={onClose}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#121512] hover:bg-[#F4F4F5]"
+                  className="flex-1 min-h-[44px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted disabled:opacity-60"
                 >
                   {t(lang, 'cancel')}
                 </button>
                 <button
                   type="button"
-                  onClick={handleConfirmSave}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03]"
+                  disabled={confirming}
+                  onClick={handleConfirm}
+                  className="flex-1 min-h-[44px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
                 >
-                  {t(lang, 'save')}
+                  {confirming ? t(lang, 'saving') : t(lang, 'save')}
                 </button>
-              </>
+              </div>
             ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
-                >
-                  <Printer className="h-4 w-4" aria-hidden="true" />
-                  {t(lang, 'printReceipt')}
-                </button>
-                <button
-                  type="button"
-                  onClick={handleSendWhatsApp}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
-                >
-                  <Send className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
-                  {t(lang, 'sendToWa')}
-                </button>
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#121512] px-4 text-xs font-semibold text-white hover:bg-zinc-800"
-                >
-                  {t(lang, 'doneBtn')}
-                </button>
-              </>
+              <div className="space-y-3">
+                <div>
+                  <label htmlFor={waInputId} className="block text-xs font-semibold text-abyssal mb-1">
+                    {t(lang, 'waPhoneOptional')}
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      id={waInputId}
+                      type="tel"
+                      value={waPhone}
+                      onChange={(e) => setWaPhone(e.target.value)}
+                      placeholder="0812..."
+                      className="flex-1 min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-xs text-abyssal"
+                    />
+                    <button
+                      type="button"
+                      disabled={!waPhone.trim()}
+                      onClick={handleSendWa}
+                      className="min-h-[40px] rounded-md bg-[#15803D] px-3.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                    >
+                      {t(lang, 'sendToWa')}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex gap-2 pt-2 border-t border-border-subtle">
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="flex-1 min-h-[42px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                  >
+                    {t(lang, 'printReceipt')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onClose}
+                    className="flex-1 min-h-[42px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover"
+                  >
+                    {t(lang, 'doneBtn')}
+                  </button>
+                </div>
+              </div>
             )}
           </div>
         </div>

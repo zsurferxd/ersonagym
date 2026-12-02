@@ -1,71 +1,103 @@
-import { useState } from 'react'
-import { ImagePlus, Trash2 } from 'lucide-react'
+import { useId, useRef, useState } from 'react'
 import { convertImageToWebP } from '../utils/imageConverter'
+import { t } from '../utils/i18n'
+import { MediaImage } from './MediaImage'
 
-export default function QrisProofUpload({ value, onChange, inputId = 'qris-upload' }) {
-  const [converting, setConverting] = useState(false)
+export function QrisProofUpload({
+  value,
+  onChange,
+  label,
+  lang = 'id',
+  maxWidth = 960,
+  compact = false,
+  idPrefix = 'proof',
+}) {
+  const inputRef = useRef(null)
+  const fallbackId = useId()
+  const inputId = `${idPrefix}-${fallbackId}`
+  const [processing, setProcessing] = useState(false)
   const [error, setError] = useState('')
 
-  const handleFileChange = async (e) => {
+  const handleFile = async (e) => {
     const file = e.target.files?.[0]
     if (!file) return
     setError('')
-    setConverting(true)
+    setProcessing(true)
     try {
-      const webpUrl = await convertImageToWebP(file)
-      onChange(webpUrl)
+      const webpDataUrl = await convertImageToWebP(file, maxWidth, 0.82)
+      onChange(webpDataUrl)
     } catch (err) {
       setError(err.message || 'Gagal memproses gambar.')
     } finally {
-      setConverting(false)
+      setProcessing(false)
+      if (inputRef.current) inputRef.current.value = ''
     }
   }
 
   return (
-    <div className="rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] p-3">
-      <div className="flex items-center justify-between gap-2">
-        <label htmlFor={inputId} className="text-xs font-medium text-[#121512]">
-          Bukti Pembayaran QRIS
+    <div className="space-y-1.5">
+      {label ? (
+        <label htmlFor={inputId} className="block text-xs font-semibold text-abyssal">
+          {label}
         </label>
-        {value && (
-          <button
-            type="button"
-            onClick={() => onChange(null)}
-            className="inline-flex min-h-[44px] items-center gap-1 rounded-md px-2 text-xs font-medium text-[#52525B] hover:text-[#121512]"
-          >
-            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Hapus
-          </button>
-        )}
-      </div>
+      ) : null}
+
+      <input
+        id={inputId}
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        onChange={handleFile}
+        className="sr-only"
+      />
 
       {value ? (
-        <div className="mt-2 flex items-center gap-3">
-          <img
+        <div className="flex items-center gap-3 rounded-md border border-border-subtle bg-canvas p-2.5">
+          <MediaImage
             src={value}
-            alt="Bukti transfer QRIS"
-            className="h-16 w-16 rounded-md border border-[#E4E4E7] object-cover"
+            alt={label || 'Preview foto'}
+            width={compact ? 44 : 56}
+            height={compact ? 44 : 56}
+            className={`${compact ? 'h-11 w-11' : 'h-14 w-14'} shrink-0 rounded object-cover border border-border-subtle bg-white`}
           />
-          <span className="text-xs text-[#52525B]">Foto bukti tersimpan</span>
+          <div className="flex-1 min-w-0">
+            <p className="text-xs font-semibold text-signal-success">{t(lang, 'proofSaved')}</p>
+            <p className="text-xs text-ink-muted">WebP terkompresi</p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => inputRef.current?.click()}
+              disabled={processing}
+              className="min-h-[36px] rounded border border-border-subtle bg-white px-2.5 text-xs font-semibold text-abyssal hover:bg-surface-muted disabled:opacity-60"
+            >
+              Ganti
+            </button>
+            <button
+              type="button"
+              onClick={() => onChange(null)}
+              disabled={processing}
+              className="min-h-[36px] rounded border border-red-200 bg-white px-2.5 text-xs font-semibold text-signal-danger hover:bg-red-50 disabled:opacity-60"
+            >
+              {t(lang, 'remove')}
+            </button>
+          </div>
         </div>
       ) : (
-        <label
-          htmlFor={inputId}
-          className="mt-2 flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-[#D4D4D8] bg-white px-3 text-xs font-medium text-[#52525B] hover:border-[#A84805] hover:text-[#121512]"
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={processing}
+          className="w-full min-h-[44px] rounded-md border border-dashed border-border-subtle bg-canvas px-3 py-2.5 text-left text-xs font-semibold text-ink-muted hover:border-brand-primary hover:bg-brand-tint hover:text-brand-primary-hover transition-colors flex items-center justify-between gap-2 disabled:opacity-60"
         >
-          <ImagePlus className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
-          <span>{converting ? 'Memproses foto...' : 'Unggah Foto Bukti QRIS'}</span>
-          <input
-            id={inputId}
-            type="file"
-            accept="image/*"
-            onChange={handleFileChange}
-            className="sr-only"
-          />
-        </label>
+          <span>{processing ? t(lang, 'processingPhoto') : label || t(lang, 'uploadQrisPhoto')}</span>
+          <span className="rounded bg-white px-2 py-0.5 text-[11px] font-mono font-semibold text-abyssal border border-border-subtle">
+            WEBP
+          </span>
+        </button>
       )}
 
-      {error && <p className="mt-1.5 text-xs text-red-700">{error}</p>}
+      {error ? <p className="text-xs font-medium text-signal-danger">{error}</p> : null}
     </div>
   )
 }

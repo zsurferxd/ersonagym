@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "costagym-media",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-02",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "r2_buckets": [
+    {
+      "binding": "MEDIA_BUCKET",
+      "bucket_name": "costagym-media"
+    }
+  ],
+  "vars": {
+    "SUPABASE_URL": "https://qpvfgseqxhvkeqkdtmxv.supabase.co",
+    "SUPABASE_PUBLISHABLE_KEY": "sb_publishable_ila-pvrqtm8Y9-rJC7xQ7g_MYyyKFJG",
+    "ALLOWED_ORIGINS": "https://admincosta.ersona.site,https://costagym.ersona.site,https://costagym.pages.dev,http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173"
+  }
+}

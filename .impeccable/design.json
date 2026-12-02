@@ -1,0 +1,28 @@
+{
+  "name": "Costa Gym - Harbor Athletic Pavilion",
+  "seed": "5374ebba9adc93e0",
+  "mode": "operate",
+  "tokens": {
+    "colors": {
+      "abyssal": "#0B2B33",
+      "abyssalSoft": "#123D47",
+      "canvas": "#F3F6F6",
+      "surface": "#FFFFFF",
+      "surfaceMuted": "#E8EEEE",
+      "borderSubtle": "#D5E0DF",
+      "inkMuted": "#435A60",
+      "placeholder": "#5B7277",
+      "brandPrimary": "#0F766E",
+      "brandPrimaryHover": "#115E59",
+      "brandTint": "#F0FDFA",
+      "brandBorder": "#99F6E4",
+      "signalSuccess": "#15803D",
+      "signalAmber": "#B45309",
+      "signalDanger": "#B91C1C"
+    },
+    "typography": {
+      "sans": "Manrope",
+      "mono": "IBM Plex Mono"
+    }
+  }
+}

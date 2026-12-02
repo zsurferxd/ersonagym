@@ -1,16 +1,20 @@
+import { uploadWebpToR2 } from '../lib/mediaClient'
+import { supabase } from '../lib/supabase'
 import { getLocalDateKey } from '../utils/formatters'
-import { ledgerRepo } from './ledgerRepo'
-import { ensureSeeded } from './seedData'
 import { shiftRepo } from './shiftRepo'
-import { STORAGE_KEYS, generateId, readStorage, writeStorage } from './storageClient'
 
 function createReceiptNumber() {
   const now = new Date()
   const y = now.getFullYear()
   const m = String(now.getMonth() + 1).padStart(2, '0')
   const d = String(now.getDate()).padStart(2, '0')
-  const rand = String(Math.floor(100 + Math.random() * 900))
-  return `INV-${y}${m}${d}-${rand}`
+  const buf = new Uint8Array(3)
+  crypto.getRandomValues(buf)
+  const suffix = Array.from(buf)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase()
+  return `INV-${y}${m}${d}-${suffix}`
 }
 
 function inDateRange(iso, startKey, endKey) {
@@ -18,77 +22,141 @@ function inDateRange(iso, startKey, endKey) {
   return key >= startKey && key <= endKey
 }
 
+function mapTransaction(row) {
+  return {
+    id: row.id,
+    receiptNo: row.receipt_no,
+    category: row.category,
+    customerName: row.customer_name,
+    memberId: row.member_id || null,
+    shiftId: row.shift_id || null,
+    paymentMethod: row.payment_method,
+    qrisProofUrl: row.qris_proof_url || null,
+    items: Array.isArray(row.items) ? row.items : [],
+    totalAmount: Number(row.total_amount) || 0,
+    createdAt: row.created_at,
+  }
+}
+
 export const posRepo = {
-  getCatalog() {
-    ensureSeeded()
-    return readStorage(STORAGE_KEYS.POS_ITEMS, [])
+  async getCatalog() {
+    const { data, error } = await supabase
+      .from('pos_items')
+      .select('id, name, category, price, is_active')
+      .eq('is_active', true)
+      .order('created_at', { ascending: true })
+
+    if (error) throw new Error(error.message || 'Gagal memuat katalog kasir.')
+    return data || []
   },
 
-  addCatalogItem({ name, category, price }) {
-    ensureSeeded()
-    const existing = readStorage(STORAGE_KEYS.POS_ITEMS, [])
-    const newItem = {
-      id: generateId(),
-      name: name.trim(),
-      category: category.trim() || 'Minuman',
-      price: Math.max(0, Number(price) || 0),
-    }
-    writeStorage(STORAGE_KEYS.POS_ITEMS, [...existing, newItem])
-    return newItem
+  async addCatalogItem({ name, category, price }) {
+    const { data, error } = await supabase
+      .from('pos_items')
+      .insert({
+        name: name.trim(),
+        category: category.trim() || 'Minuman',
+        price: Math.max(0, Math.round(Number(price) || 0)),
+        is_active: true,
+      })
+      .select('id, name, category, price, is_active')
+      .single()
+
+    if (error) throw new Error(error.message || 'Gagal menambah menu kasir.')
+    return data
   },
 
-  getTransactions() {
-    ensureSeeded()
-    return readStorage(STORAGE_KEYS.TRANSACTIONS, []).sort(
-      (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
-    )
+  async getTransactions() {
+    const { data, error } = await supabase
+      .from('transactions')
+      .select(
+        'id, receipt_no, category, customer_name, member_id, shift_id, payment_method, qris_proof_url, items, total_amount, created_at'
+      )
+      .order('created_at', { ascending: false })
+
+    if (error) throw new Error(error.message || 'Gagal memuat transaksi.')
+    return (data || []).map(mapTransaction)
   },
 
-  recordTransaction({
+  async recordTransaction({
     category,
     customerName,
     memberId = null,
     paymentMethod,
     qrisProofWebp = null,
-    items,
+    qrisProofUrl = null,
+    items = [],
   }) {
-    ensureSeeded()
-    const activeShift = shiftRepo.getActiveShift()
+    const [activeShift, uploadedProofUrl, authData] = await Promise.all([
+      shiftRepo.getActiveShift(),
+      qrisProofUrl !== null
+        ? Promise.resolve(qrisProofUrl)
+        : paymentMethod === 'QRIS' && qrisProofWebp
+          ? uploadWebpToR2(qrisProofWebp, 'qris')
+          : Promise.resolve(null),
+      supabase.auth.getUser(),
+    ])
+
     const totalAmount = items.reduce((sum, item) => sum + item.price * item.qty, 0)
 
-    const tx = {
-      id: generateId(),
-      receiptNo: createReceiptNumber(),
-      category: category || 'Belanja',
-      customerName: customerName || 'Pelanggan Ersona Gym',
-      memberId,
-      shiftId: activeShift?.id || null,
-      paymentMethod,
-      qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,
-      items,
-      totalAmount,
-      createdAt: new Date().toISOString(),
+    const { data, error } = await supabase
+      .from('transactions')
+      .insert({
+        receipt_no: createReceiptNumber(),
+        category: category || 'Belanja',
+        customer_name: customerName || 'Pelanggan Costa Gym',
+        member_id: memberId,
+        shift_id: activeShift?.id || null,
+        payment_method: paymentMethod,
+        qris_proof_url: paymentMethod === 'QRIS' ? uploadedProofUrl : null,
+        items,
+        total_amount: Math.max(0, Math.round(totalAmount)),
+        recorded_by: authData?.data?.user?.id || null,
+      })
+      .select(
+        'id, receipt_no, category, customer_name, member_id, shift_id, payment_method, qris_proof_url, items, total_amount, created_at'
+      )
+      .single()
+
+    if (error || !data) {
+      throw new Error(error?.message || 'Gagal menyimpan transaksi.')
     }
-
-    const existing = readStorage(STORAGE_KEYS.TRANSACTIONS, [])
-    writeStorage(STORAGE_KEYS.TRANSACTIONS, [tx, ...existing])
-    return tx
+    return mapTransaction(data)
   },
 
-  attachQrisProof(txId, qrisProofWebp) {
-    ensureSeeded()
-    const existing = readStorage(STORAGE_KEYS.TRANSACTIONS, [])
-    const next = existing.map((tx) =>
-      tx.id === txId ? { ...tx, qrisProofWebp } : tx
-    )
-    writeStorage(STORAGE_KEYS.TRANSACTIONS, next)
+  async attachQrisProof(txId, qrisProofWebp) {
+    const qrisProofUrl = qrisProofWebp ? await uploadWebpToR2(qrisProofWebp, 'qris') : null
+    const { data, error } = await supabase
+      .from('transactions')
+      .update({ qris_proof_url: qrisProofUrl })
+      .eq('id', txId)
+      .select(
+        'id, receipt_no, category, customer_name, member_id, shift_id, payment_method, qris_proof_url, items, total_amount, created_at'
+      )
+      .single()
+
+    if (error) throw new Error(error.message || 'Gagal menyimpan bukti QRIS.')
+    return mapTransaction(data)
   },
 
-  getRevenueSummary(startKey, endKey) {
-    const txs = this.getTransactions().filter((tx) =>
-      inDateRange(tx.createdAt, startKey, endKey)
+  async deleteTransaction(txId) {
+    const { error } = await supabase.from('transactions').delete().eq('id', txId)
+    if (error) throw new Error(error.message || 'Gagal menghapus transaksi.')
+    return true
+  },
+
+  computeRevenueSummary(transactions = [], ledgerEntries = [], startKey, endKey) {
+    const txs = transactions.filter((tx) => inDateRange(tx.createdAt, startKey, endKey))
+    const ledgerInRange = ledgerEntries.filter((e) =>
+      inDateRange(e.createdAt, startKey, endKey)
     )
-    const { manualIncome, expense } = ledgerRepo.getTotalsInRange(startKey, endKey)
+
+    let manualIncome = 0
+    let expense = 0
+    ledgerInRange.forEach((e) => {
+      if (e.type === 'income') manualIncome += e.amount
+      else if (e.type === 'expense') expense += e.amount
+    })
 
     const breakdown = {
       tiketHarian: 0,
@@ -109,17 +177,14 @@ export const posRepo = {
     })
 
     breakdown.netProfit = breakdown.total - expense
-
     return breakdown
   },
 
-  getRevenueSeries(startKey, endKey) {
-    const txs = this.getTransactions().filter((tx) =>
-      inDateRange(tx.createdAt, startKey, endKey)
+  computeRevenueSeries(transactions = [], ledgerEntries = [], startKey, endKey) {
+    const txs = transactions.filter((tx) => inDateRange(tx.createdAt, startKey, endKey))
+    const manualIncomes = ledgerEntries.filter(
+      (e) => e.type === 'income' && inDateRange(e.createdAt, startKey, endKey)
     )
-    const manualIncomes = ledgerRepo
-      .getInRange(startKey, endKey)
-      .filter((e) => e.type === 'income')
 
     const start = new Date(`${startKey}T00:00:00`)
     const end = new Date(`${endKey}T00:00:00`)
@@ -127,7 +192,7 @@ export const posRepo = {
 
     if (totalDays > 14) {
       const weeks = []
-      let cursor = new Date(start)
+      const cursor = new Date(start)
       let weekNum = 1
       while (cursor <= end) {
         const bucketStart = new Date(cursor)

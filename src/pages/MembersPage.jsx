@@ -1,1022 +1,844 @@
-import { useMemo, useState } from 'react'
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  ChevronDown,
-  ChevronRight,
-  ImagePlus,
-  MessageCircle,
-  Plus,
-  QrCode,
-  RefreshCw,
-  Search,
-  UserCheck,
-  UserPlus,
-  X,
-} from 'lucide-react'
-import MemberDetailModal from '../components/MemberDetailModal'
-import QrCheckInModal from '../components/QrCheckInModal'
-import QrisProofUpload from '../components/QrisProofUpload'
+import { useEffect, useId, useMemo, useState } from 'react'
+import { MemberDetailModal } from '../components/MemberDetailModal'
+import { QrCheckInModal } from '../components/QrCheckInModal'
+import { QrisProofUpload } from '../components/QrisProofUpload'
+import { hasStaffPermission } from '../repositories/authRepo'
+import { memberRepo } from '../repositories/memberRepo'
+import { visitRepo } from '../repositories/visitRepo'
 import {
   buildWhatsAppUrl,
   daysRemaining,
   formatDate,
   formatDateTime,
   formatRupiah,
+  getLocalDateKey,
 } from '../utils/formatters'
 import { t } from '../utils/i18n'
-import { convertImageToWebP } from '../utils/imageConverter'
 
-const STATUS_FILTERS = [
-  { id: 'aktif', labelKey: 'active' },
-  { id: 'hampir_habis', labelKey: 'expiringSoon' },
-  { id: 'expired', labelKey: 'expired' },
-  { id: 'all', labelKey: 'all' },
-]
-
-const DURATION_OPTIONS = [1, 2, 3, 6, 12]
-const PAYMENT_METHODS = ['Tunai', 'QRIS', 'Transfer']
-
-function toDateInputValue(date) {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
+function computeEndDate(startDateStr, months) {
+  if (!startDateStr) return ''
+  const [y, m, d] = startDateStr.split('-').map(Number)
+  const dt = new Date(y, m - 1, d)
+  dt.setMonth(dt.getMonth() + Math.max(1, Number(months) || 1))
+  return getLocalDateKey(dt.toISOString())
 }
 
-function addMonthsToDateInput(startStr, months) {
-  const base = startStr ? new Date(startStr) : new Date()
-  base.setMonth(base.getMonth() + months)
-  return toDateInputValue(base)
+function getInitials(name = '') {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return 'CG'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
 }
 
-export default function MembersPage({
+export function MembersPage({
   lang = 'id',
-  members,
-  expiringMembers,
-  memberMonthlyPrice,
-  onCreateMember,
-  onRenewMember,
-  onUpdateMemberPhoto,
-  onRecordVisit,
+  profile,
+  settings,
+  members = [],
+  visits = [],
+  onRefresh,
+  onPreviewReceipt,
 }) {
-  // Default filter: Member Aktif
-  const [filter, setFilter] = useState('aktif')
-  const [query, setQuery] = useState('')
-  const [sortBy, setSortBy] = useState('memberCode')
-  const [sortDir, setSortDir] = useState('asc')
-  const [showAddForm, setShowAddForm] = useState(false)
-  const [showQrModal, setShowQrModal] = useState(false)
-  const [showVisitLog, setShowVisitLog] = useState(true)
-  const [detailMemberId, setDetailMemberId] = useState(null)
-
-  const recentMemberVisits = useMemo(() => {
-    return members
-      .flatMap((m) =>
-        (m.visitHistory || []).map((v) => ({
-          ...v,
-          memberId: m.id,
-          memberCode: m.memberCode,
-          memberName: m.name,
-        }))
-      )
-      .sort((a, b) => new Date(b.visitedAt) - new Date(a.visitedAt))
-      .slice(0, 20)
-  }, [members])
-
-  // New member state
-  const todayStr = toDateInputValue(new Date())
-  const [name, setName] = useState('')
-  const [phone, setPhone] = useState('')
-  const [notes, setNotes] = useState('')
-  const [photoWebp, setPhotoWebp] = useState(null)
-  const [startDate, setStartDate] = useState(todayStr)
-  const [months, setMonths] = useState(1)
-  const [endDate, setEndDate] = useState(() => addMonthsToDateInput(todayStr, 1))
-  const [paymentMethod, setPaymentMethod] = useState('QRIS')
-  const [qrisProofWebp, setQrisProofWebp] = useState(null)
-
-  // Renew state
-  const [renewTarget, setRenewTarget] = useState(null)
-  const [renewStartDate, setRenewStartDate] = useState(todayStr)
-  const [renewMonths, setRenewMonths] = useState(1)
-  const [renewEndDate, setRenewEndDate] = useState(() => addMonthsToDateInput(todayStr, 1))
-  const [renewPayment, setRenewPayment] = useState('QRIS')
-  const [renewQrisProof, setRenewQrisProof] = useState(null)
-
-  const counts = useMemo(() => {
+  const formId = useId()
+  const [dateKeys] = useState(() => {
+    const now = new Date()
     return {
-      all: members.length,
-      aktif: members.filter((m) => m.status === 'aktif').length,
-      hampir_habis: members.filter((m) => m.status === 'hampir_habis').length,
-      expired: members.filter((m) => m.status === 'expired').length,
+      todayKey: getLocalDateKey(now.toISOString()),
+      monthStartKey: getLocalDateKey(
+        new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
+      ),
     }
-  }, [members])
+  })
 
-  const detailMember = useMemo(
-    () => members.find((m) => m.id === detailMemberId) || null,
-    [members, detailMemberId]
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [sortByRemaining, setSortByRemaining] = useState(false)
+  const [subTab, setSubTab] = useState('list')
+
+  const [showNewForm, setShowNewForm] = useState(false)
+  const [newForm, setNewForm] = useState(() => ({
+    name: '',
+    phone: '',
+    notes: '',
+    photoWebp: null,
+    months: 1,
+    startDate: dateKeys.todayKey,
+    paymentMethod: 'Tunai',
+    qrisProofWebp: null,
+  }))
+
+  const [renewMember, setRenewMember] = useState(null)
+  const [renewForm, setRenewForm] = useState(() => ({
+    months: 1,
+    startDate: dateKeys.todayKey,
+    paymentMethod: 'Tunai',
+    qrisProofWebp: null,
+  }))
+
+  const [selectedMemberId, setSelectedMemberId] = useState(null)
+  const [showQrModal, setShowQrModal] = useState(false)
+  const [copiedId, setCopiedId] = useState(null)
+
+  const canEditMembers = hasStaffPermission(profile, 'edit_members')
+  const monthlyPrice = settings?.memberMonthlyPrice || 175000
+
+  const selectedMember = useMemo(
+    () => members.find((m) => m.id === selectedMemberId) || null,
+    [members, selectedMemberId]
   )
 
-  const toggleSort = (field) => {
-    if (sortBy === field) {
-      setSortDir((prev) => (prev === 'asc' ? 'desc' : 'asc'))
-    } else {
-      setSortBy(field)
-      setSortDir('asc')
+  useEffect(() => {
+    if (!renewMember) return undefined
+    const onKey = (e) => {
+      if (e.key === 'Escape') setRenewMember(null)
     }
-  }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [renewMember])
 
-  const filteredAndSortedMembers = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    const filtered = members.filter((m) => {
-      const matchesFilter = filter === 'all' || m.status === filter
-      const matchesQuery =
-        !q ||
+  const filteredMembers = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const list = members.filter((m) => {
+      if (statusFilter === 'active' && m.status !== 'aktif') return false
+      if (statusFilter === 'expiring' && m.status !== 'hampir_habis') return false
+      if (statusFilter === 'expired' && m.status !== 'expired') return false
+      if (!q) return true
+      return (
         m.name.toLowerCase().includes(q) ||
-        m.phone.toLowerCase().includes(q) ||
         m.memberCode.toLowerCase().includes(q) ||
+        m.phone.toLowerCase().includes(q) ||
         (m.notes || '').toLowerCase().includes(q)
-      return matchesFilter && matchesQuery
+      )
     })
 
-    const dir = sortDir === 'asc' ? 1 : -1
-    return [...filtered].sort((a, b) => {
-      if (sortBy === 'daysLeft') {
-        return (daysRemaining(a.endDate) - daysRemaining(b.endDate)) * dir
-      }
-      if (sortBy === 'name') {
-        return a.name.localeCompare(b.name) * dir
-      }
-      if (sortBy === 'endDate') {
-        return (new Date(a.endDate) - new Date(b.endDate)) * dir
-      }
-      if (sortBy === 'status') {
-        return a.status.localeCompare(b.status) * dir
-      }
-      if (sortBy === 'lastVisit') {
-        const aTime = a.lastVisitAt ? new Date(a.lastVisitAt).getTime() : 0
-        const bTime = b.lastVisitAt ? new Date(b.lastVisitAt).getTime() : 0
-        return (aTime - bTime) * dir
-      }
-      return a.memberCode.localeCompare(b.memberCode) * dir
+    if (sortByRemaining) {
+      return [...list].sort((a, b) => daysRemaining(a.endDate) - daysRemaining(b.endDate))
+    }
+    return list
+  }, [members, search, statusFilter, sortByRemaining])
+
+  const todayVisitsCombined = useMemo(() => {
+    const { todayKey, monthStartKey } = dateKeys
+    const mVisits = memberRepo.getVisitsInRangeFromList(members, monthStartKey, todayKey).map((v) => ({
+      id: `m-${v.id}`,
+      visitedAt: v.visitedAt,
+      kind: 'member',
+      code: v.memberCode,
+      name: v.memberName,
+      detail: v.method.toUpperCase(),
+    }))
+    const wVisits = visitRepo.getVisitsInRangeFromList(visits, monthStartKey, todayKey).map((v) => ({
+      id: `w-${v.id}`,
+      visitedAt: v.visitedAt,
+      kind: 'walkin',
+      code: 'HARIAN',
+      name: v.visitorName,
+      detail: `${v.qty} org`,
+    }))
+    return [...mVisits, ...wVisits].sort((a, b) => new Date(b.visitedAt) - new Date(a.visitedAt))
+  }, [members, visits, dateKeys])
+
+  const handleOpenRenew = (m) => {
+    const today = getLocalDateKey(new Date().toISOString())
+    const oldEndKey = getLocalDateKey(m.endDate)
+    const defaultStart = oldEndKey > today ? oldEndKey : today
+    setRenewForm({
+      months: 1,
+      startDate: defaultStart,
+      paymentMethod: 'Tunai',
+      qrisProofWebp: null,
     })
-  }, [members, filter, query, sortBy, sortDir])
-
-  const handleStartDateChange = (val) => {
-    setStartDate(val)
-    setEndDate(addMonthsToDateInput(val, months))
-  }
-
-  const handleMonthsChange = (m) => {
-    setMonths(m)
-    setEndDate(addMonthsToDateInput(startDate, m))
-  }
-
-  const handlePhotoSelect = async (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    const webp = await convertImageToWebP(file, 600, 0.85)
-    setPhotoWebp(webp)
+    setRenewMember(m)
   }
 
   const handleCreateSubmit = (e) => {
     e.preventDefault()
-    if (!name.trim() || !phone.trim()) return
-    onCreateMember(
-      {
-        name,
-        phone,
-        notes,
-        photoWebp,
-        startDate,
-        endDate,
-        months,
-        paymentMethod,
-        qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,
-      },
-      () => {
-        setName('')
-        setPhone('')
-        setNotes('')
-        setPhotoWebp(null)
-        setMonths(1)
-        setStartDate(todayStr)
-        setEndDate(addMonthsToDateInput(todayStr, 1))
-        setQrisProofWebp(null)
-        setShowAddForm(false)
-      }
-    )
-  }
+    const monthsCount = Math.max(1, Number(newForm.months) || 1)
+    const calculatedEnd = computeEndDate(newForm.startDate, monthsCount)
 
-  const openRenewModal = (e, member) => {
-    e.stopPropagation()
-    const currentEnd = new Date(member.endDate)
-    const now = new Date()
-    const base = currentEnd > now ? toDateInputValue(currentEnd) : todayStr
-    setRenewTarget(member)
-    setRenewStartDate(base)
-    setRenewMonths(1)
-    setRenewEndDate(addMonthsToDateInput(base, 1))
-    setRenewPayment('QRIS')
-    setRenewQrisProof(null)
+    onPreviewReceipt({
+      defaultWhatsappPhone: newForm.phone,
+      draftTransaction: {
+        receiptNo: '',
+        category: 'Membership',
+        customerName: newForm.name.trim(),
+        paymentMethod: newForm.paymentMethod,
+        totalAmount: monthsCount * monthlyPrice,
+        items: [
+          {
+            name: `Membership Baru (${monthsCount} Bulan)`,
+            qty: monthsCount,
+            price: monthlyPrice,
+          },
+        ],
+      },
+      onConfirm: async () => {
+        const res = await memberRepo.create({
+          name: newForm.name.trim(),
+          phone: newForm.phone.trim(),
+          notes: newForm.notes.trim(),
+          photoWebp: newForm.photoWebp,
+          startDate: `${newForm.startDate}T00:00:00`,
+          endDate: `${calculatedEnd}T23:59:59`,
+          months: monthsCount,
+          paymentMethod: newForm.paymentMethod,
+          qrisProofWebp: newForm.paymentMethod === 'QRIS' ? newForm.qrisProofWebp : null,
+        })
+        const today = getLocalDateKey(new Date().toISOString())
+        setNewForm({
+          name: '',
+          phone: '',
+          notes: '',
+          photoWebp: null,
+          months: 1,
+          startDate: today,
+          paymentMethod: 'Tunai',
+          qrisProofWebp: null,
+        })
+        setShowNewForm(false)
+        await onRefresh()
+        return { transaction: res.transaction, whatsappPhone: res.member.phone }
+      },
+    })
   }
 
   const handleRenewSubmit = (e) => {
     e.preventDefault()
-    if (!renewTarget) return
-    onRenewMember(
-      {
-        memberId: renewTarget.id,
-        startDate: renewStartDate,
-        endDate: renewEndDate,
-        months: renewMonths,
-        paymentMethod: renewPayment,
-        qrisProofWebp: renewPayment === 'QRIS' ? renewQrisProof : null,
+    if (!renewMember) return
+    const target = renewMember
+    const monthsCount = Math.max(1, Number(renewForm.months) || 1)
+    const calculatedEnd = computeEndDate(renewForm.startDate, monthsCount)
+
+    onPreviewReceipt({
+      defaultWhatsappPhone: target.phone,
+      draftTransaction: {
+        receiptNo: '',
+        category: 'Membership',
+        customerName: target.name,
+        paymentMethod: renewForm.paymentMethod,
+        totalAmount: monthsCount * monthlyPrice,
+        items: [
+          {
+            name: `Perpanjang Membership (${monthsCount} Bulan)`,
+            qty: monthsCount,
+            price: monthlyPrice,
+          },
+        ],
       },
-      () => {
-        setRenewTarget(null)
-      }
-    )
+      onConfirm: async () => {
+        const res = await memberRepo.renew({
+          memberId: target.id,
+          startDate: `${renewForm.startDate}T00:00:00`,
+          endDate: `${calculatedEnd}T23:59:59`,
+          months: monthsCount,
+          paymentMethod: renewForm.paymentMethod,
+          qrisProofWebp: renewForm.paymentMethod === 'QRIS' ? renewForm.qrisProofWebp : null,
+        })
+        setRenewMember(null)
+        await onRefresh()
+        return { transaction: res.transaction, whatsappPhone: res.member.phone }
+      },
+    })
   }
 
-  const renderStatusBadge = (status) => {
-    if (status === 'expired') {
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-red-50/70 px-2.5 py-1 text-xs font-medium text-red-800">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#B91C1C]" aria-hidden="true" />
-          {t(lang, 'expired')}
-        </span>
-      )
+  const handleRecordVisit = async (tokenOrCode, options) => {
+    const res = await memberRepo.recordVisit(tokenOrCode, options)
+    if (res?.status === 'recorded') {
+      await onRefresh()
     }
-    if (status === 'hampir_habis') {
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-md border border-[#F3D9C4] bg-[#FFF7ED] px-2.5 py-1 text-xs font-medium text-[#A84805]">
-          <span className="h-1.5 w-1.5 rounded-full bg-[#D06512]" aria-hidden="true" />
-          {t(lang, 'expiringSoon')}
-        </span>
-      )
-    }
-    return (
-      <span className="inline-flex items-center gap-1.5 rounded-md border border-[#E4E4E7] bg-white px-2.5 py-1 text-xs font-medium text-[#121512]">
-        <span className="h-1.5 w-1.5 rounded-full bg-[#15803D]" aria-hidden="true" />
-        {t(lang, 'active')}
-      </span>
-    )
+    return res
   }
 
-  const renderDaysLeft = (endDateIso) => {
-    const left = daysRemaining(endDateIso)
-    if (left < 0) {
-      return (
-        <span className="text-xs font-medium text-red-800 tabular-nums">
-          {Math.abs(left)} {lang === 'en' ? 'days ago' : 'hari lalu'}
-        </span>
-      )
+  const handleCopyCode = async (member) => {
+    try {
+      await navigator.clipboard.writeText(member.memberCode)
+      setCopiedId(member.id)
+      setTimeout(() => setCopiedId(null), 1500)
+    } catch {
+      // Ignore clipboard restriction
     }
-    if (left === 0) {
-      return <span className="text-xs font-semibold text-[#A84805]">{t(lang, 'today')}</span>
-    }
-    return (
-      <span
-        className={`text-xs font-semibold tabular-nums ${
-          left <= 7 ? 'text-[#A84805]' : 'text-[#121512]'
-        }`}
-      >
-        {left} {t(lang, 'days')}
-      </span>
-    )
-  }
-
-  const renderSortIcon = (field) => {
-    if (sortBy !== field) return <ArrowUpDown className="h-3.5 w-3.5 opacity-50" aria-hidden="true" />
-    return sortDir === 'asc' ? (
-      <ArrowUp className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
-    ) : (
-      <ArrowDown className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
-    )
   }
 
   return (
     <div className="space-y-5">
-      {/* Member Hampir Habis (<= 7 Hari) - dapat diakses Owner & Kasir */}
-      {expiringMembers.length > 0 && (
-        <section className="rounded-xl border border-[#F3D9C4] bg-[#FFF7ED]/50 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-[#121512]">
-              {t(lang, 'expiringMembers')}
-            </h2>
-            <span className="rounded-md border border-[#F3D9C4] bg-white px-2.5 py-0.5 text-xs font-semibold text-[#A84805] tabular-nums">
-              {expiringMembers.length}
-            </span>
-          </div>
-
-          <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
-            {expiringMembers.map((member) => {
-              const left = daysRemaining(member.endDate)
-              const waMsg = `Halo ${member.name}, kami dari Ersona Gym menginformasikan masa aktif member Anda akan berakhir dalam ${left} hari (${formatDate(member.endDate)}). Yuk perpanjang di resepsionis agar latihan tetap lancar.`
-              return (
-                <div
-                  key={member.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-[#E4E4E7] bg-white p-3"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[#121512]">
-                      {member.name}
-                    </p>
-                    <p className="text-xs text-[#52525B] tabular-nums">
-                      {t(lang, 'daysLeft')}{' '}
-                      <span className="font-semibold text-[#A84805]">
-                        {left === 0 ? t(lang, 'today') : `${left} ${t(lang, 'days')}`}
-                      </span>
-                    </p>
-                  </div>
-                  <a
-                    href={buildWhatsAppUrl(member.phone, waMsg)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg bg-[#A84805] px-3 text-xs font-semibold text-white hover:bg-[#8C3B03]"
-                  >
-                    <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                    <span>WA</span>
-                  </a>
-                </div>
-              )
-            })}
-          </div>
-        </section>
-      )}
-
-      {/* Search, Filter Tabs, Add Button */}
-      <div className="flex flex-col gap-3 rounded-xl border border-[#E4E4E7] bg-white p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative flex-1">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#71717A]"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder={t(lang, 'searchMemberPlaceholder')}
-              aria-label={t(lang, 'searchMemberPlaceholder')}
-              className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] pr-3 pl-10 text-sm text-[#121512] placeholder:text-[#71717A] focus:border-[#A84805] focus:bg-white focus:outline-none"
-            />
-          </div>
-
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => setShowQrModal(true)}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#121512] hover:bg-[#F4F4F5] sm:flex-none"
-            >
-              <UserCheck className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
-              <span>{t(lang, 'scanQrCheckIn')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowAddForm((prev) => !prev)}
-              className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03] sm:flex-none"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>{t(lang, 'addMember')}</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Filter status member">
-            {STATUS_FILTERS.map((tab) => {
-              const active = filter === tab.id
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setFilter(tab.id)}
-                  className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3.5 text-xs font-semibold transition-colors ${
-                    active
-                      ? 'border-[#121512] bg-[#121512] text-white'
-                      : 'border-[#E4E4E7] bg-white text-[#52525B] hover:bg-[#F4F4F5] hover:text-[#121512]'
-                  }`}
-                >
-                  <span>{t(lang, tab.labelKey)}</span>
-                  <span
-                    className={`rounded px-1.5 py-0.5 text-[11px] tabular-nums ${
-                      active ? 'bg-white/15 text-white' : 'bg-[#F4F4F5] text-[#121512]'
-                    }`}
-                  >
-                    {counts[tab.id]}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-
+      {/* Sub-navigation + Actions */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5 rounded-md border border-border-subtle bg-surface p-1">
           <button
             type="button"
-            onClick={() => toggleSort('daysLeft')}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5] md:hidden"
+            onClick={() => setSubTab('list')}
+            className={`min-h-[36px] rounded px-3 text-xs font-semibold ${
+              subTab === 'list' ? 'bg-abyssal text-white' : 'text-ink-muted hover:text-abyssal'
+            }`}
           >
-            <span>{t(lang, 'sortDaysLeft')}</span>
-            {renderSortIcon('daysLeft')}
+            {t(lang, 'navMembers')} ({members.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('activity')}
+            className={`min-h-[36px] rounded px-3 text-xs font-semibold ${
+              subTab === 'activity' ? 'bg-abyssal text-white' : 'text-ink-muted hover:text-abyssal'
+            }`}
+          >
+            {t(lang, 'gymVisitsActivityTitle')}
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowQrModal(true)}
+            className="min-h-[42px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+          >
+            {t(lang, 'scanQrCheckIn')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowNewForm((prev) => !prev)}
+            className="min-h-[42px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover transition-colors"
+          >
+            {showNewForm ? t(lang, 'cancel') : `+ ${t(lang, 'addMember')}`}
           </button>
         </div>
       </div>
 
-      {/* Form Tambah Member Baru */}
-      {showAddForm && (
-        <section className="rounded-xl border border-[#E4E4E7] bg-white p-5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <UserPlus className="h-5 w-5 text-[#A84805]" aria-hidden="true" />
-              <h2 className="text-base font-semibold text-[#121512]">
-                {t(lang, 'newMember')} ({formatRupiah(memberMonthlyPrice)} {t(lang, 'perMonth')})
-              </h2>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowAddForm(false)}
-              aria-label={t(lang, 'close')}
-              className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F4F4F5]"
-            >
-              <X className="h-5 w-5" aria-hidden="true" />
-            </button>
+      {/* Add New Member Form */}
+      {showNewForm ? (
+        <section className="rounded-lg border border-border-subtle bg-surface p-5 space-y-4">
+          <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+            <h2 className="text-base font-bold text-abyssal">{t(lang, 'newMember')}</h2>
+            <span className="font-mono text-xs font-semibold text-brand-primary-hover tabular-nums">
+              {formatRupiah(monthlyPrice)} {t(lang, 'perMonth')}
+            </span>
           </div>
 
-          <form onSubmit={handleCreateSubmit} className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            <div>
-              <label htmlFor="new-member-name" className="mb-1 block text-xs font-medium text-[#52525B]">
-                {t(lang, 'fullName')}
-              </label>
-              <input
-                id="new-member-name"
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Nama member"
-                className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512]"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="new-member-phone" className="mb-1 block text-xs font-medium text-[#52525B]">
-                {t(lang, 'phone')}
-              </label>
-              <input
-                id="new-member-phone"
-                type="tel"
-                required
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="081200000123"
-                className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512]"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="new-member-notes" className="mb-1 block text-xs font-medium text-[#52525B]">
-                {t(lang, 'notesOptional')}
-              </label>
-              <input
-                id="new-member-notes"
-                type="text"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Mis. Jadwal latihan pagi"
-                className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512]"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="new-member-months" className="mb-1 block text-xs font-medium text-[#52525B]">
-                {t(lang, 'duration')}
-              </label>
-              <select
-                id="new-member-months"
-                value={months}
-                onChange={(e) => handleMonthsChange(Number(e.target.value))}
-                className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512]"
-              >
-                {DURATION_OPTIONS.map((m) => (
-                  <option key={m} value={m}>
-                    {m} {t(lang, 'months')} ({formatRupiah(m * memberMonthlyPrice)})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="new-member-start" className="mb-1 block text-xs font-medium text-[#52525B]">
-                {t(lang, 'activeFrom')}
-              </label>
-              <input
-                id="new-member-start"
-                type="date"
-                required
-                value={startDate}
-                onChange={(e) => handleStartDateChange(e.target.value)}
-                className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512] tabular-nums"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="new-member-end" className="mb-1 block text-xs font-medium text-[#52525B]">
-                {t(lang, 'endsOn')}
-              </label>
-              <input
-                id="new-member-end"
-                type="date"
-                required
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512] tabular-nums"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="new-member-payment" className="mb-1 block text-xs font-medium text-[#52525B]">
-                {t(lang, 'paymentMethod')}
-              </label>
-              <select
-                id="new-member-payment"
-                value={paymentMethod}
-                onChange={(e) => setPaymentMethod(e.target.value)}
-                className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512]"
-              >
-                {PAYMENT_METHODS.map((pm) => (
-                  <option key={pm} value={pm}>
-                    {pm}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <span className="mb-1 block text-xs font-medium text-[#52525B]">
-                {t(lang, 'memberPhotoOptional')}
-              </span>
-              <label className="flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-[#D4D4D8] bg-[#FBFBFA] px-3 text-xs font-medium text-[#52525B] hover:border-[#A84805] hover:text-[#121512]">
-                <ImagePlus className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
-                <span>{photoWebp ? t(lang, 'photoSelected') : t(lang, 'uploadMemberPhoto')}</span>
+          <form onSubmit={handleCreateSubmit} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              <div>
+                <label htmlFor={`${formId}-name`} className="block text-xs font-semibold text-abyssal mb-1">
+                  {t(lang, 'fullName')}
+                </label>
                 <input
-                  type="file"
-                  accept="image/*"
-                  onChange={handlePhotoSelect}
-                  className="sr-only"
-                />
-              </label>
-            </div>
-
-            {paymentMethod === 'QRIS' && (
-              <div className="sm:col-span-2 lg:col-span-1">
-                <QrisProofUpload
-                  inputId="new-member-qris"
-                  value={qrisProofWebp}
-                  onChange={setQrisProofWebp}
+                  id={`${formId}-name`}
+                  type="text"
+                  required
+                  value={newForm.name}
+                  onChange={(e) => setNewForm((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="Nama member"
+                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
                 />
               </div>
-            )}
 
-            <div className="flex items-center justify-end gap-2 sm:col-span-2 lg:col-span-3">
-              <button
-                type="button"
-                onClick={() => setShowAddForm(false)}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#121512] hover:bg-[#F4F4F5]"
-              >
-                {t(lang, 'cancel')}
-              </button>
-              <button
-                type="submit"
-                className="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-[#A84805] px-5 text-sm font-semibold text-white hover:bg-[#8C3B03]"
-              >
-                {t(lang, 'save')}
-              </button>
+              <div>
+                <label htmlFor={`${formId}-phone`} className="block text-xs font-semibold text-abyssal mb-1">
+                  {t(lang, 'phone')}
+                </label>
+                <input
+                  id={`${formId}-phone`}
+                  type="tel"
+                  required
+                  value={newForm.phone}
+                  onChange={(e) => setNewForm((p) => ({ ...p, phone: e.target.value }))}
+                  placeholder="0812..."
+                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                />
+              </div>
+
+              <div>
+                <label htmlFor={`${formId}-notes`} className="block text-xs font-semibold text-abyssal mb-1">
+                  {t(lang, 'notesOptional')}
+                </label>
+                <input
+                  id={`${formId}-notes`}
+                  type="text"
+                  value={newForm.notes}
+                  onChange={(e) => setNewForm((p) => ({ ...p, notes: e.target.value }))}
+                  placeholder="Catatan internal staf"
+                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+                />
+              </div>
+
+              <div>
+                <label htmlFor={`${formId}-months`} className="block text-xs font-semibold text-abyssal mb-1">
+                  {t(lang, 'duration')}
+                </label>
+                <select
+                  id={`${formId}-months`}
+                  value={newForm.months}
+                  onChange={(e) => setNewForm((p) => ({ ...p, months: Number(e.target.value) }))}
+                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-medium text-abyssal"
+                >
+                  {[1, 2, 3, 6, 12].map((m) => (
+                    <option key={m} value={m}>
+                      {m} {t(lang, 'months')}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor={`${formId}-start`} className="block text-xs font-semibold text-abyssal mb-1">
+                  {t(lang, 'activeFrom')}
+                </label>
+                <input
+                  id={`${formId}-start`}
+                  type="date"
+                  value={newForm.startDate}
+                  onChange={(e) => setNewForm((p) => ({ ...p, startDate: e.target.value }))}
+                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                />
+              </div>
+
+              <div>
+                <label htmlFor={`${formId}-pay`} className="block text-xs font-semibold text-abyssal mb-1">
+                  {t(lang, 'paymentMethod')}
+                </label>
+                <select
+                  id={`${formId}-pay`}
+                  value={newForm.paymentMethod}
+                  onChange={(e) =>
+                    setNewForm((p) => ({
+                      ...p,
+                      paymentMethod: e.target.value,
+                      qrisProofWebp: e.target.value === 'QRIS' ? p.qrisProofWebp : null,
+                    }))
+                  }
+                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-medium text-abyssal"
+                >
+                  <option value="Tunai">{t(lang, 'cash')}</option>
+                  <option value="QRIS">QRIS</option>
+                  <option value="Transfer">Transfer</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <QrisProofUpload
+                label={t(lang, 'memberPhotoOptional')}
+                value={newForm.photoWebp}
+                onChange={(webp) => setNewForm((p) => ({ ...p, photoWebp: webp }))}
+                lang={lang}
+                maxWidth={600}
+                idPrefix="new-member-photo"
+              />
+              {newForm.paymentMethod === 'QRIS' ? (
+                <QrisProofUpload
+                  label={t(lang, 'uploadQrisPhoto')}
+                  value={newForm.qrisProofWebp}
+                  onChange={(webp) => setNewForm((p) => ({ ...p, qrisProofWebp: webp }))}
+                  lang={lang}
+                  idPrefix="new-member-qris"
+                />
+              ) : null}
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-border-subtle bg-canvas px-4 py-3">
+              <div className="text-xs text-ink-muted">
+                {t(lang, 'endsOn')}:{' '}
+                <span className="font-mono font-semibold text-abyssal">
+                  {computeEndDate(newForm.startDate, newForm.months)}
+                </span>
+              </div>
+              <div className="flex items-center gap-4">
+                <span className="font-mono text-base font-extrabold text-abyssal tabular-nums">
+                  {formatRupiah(newForm.months * monthlyPrice)}
+                </span>
+                <button
+                  type="submit"
+                  className="min-h-[42px] rounded-md bg-brand-primary px-5 text-xs font-semibold text-white hover:bg-brand-primary-hover"
+                >
+                  {t(lang, 'save')} & {t(lang, 'receipt')}
+                </button>
+              </div>
             </div>
           </form>
         </section>
-      )}
+      ) : null}
 
-      {/* Daftar Member Terstruktur */}
-      <section className="rounded-xl border border-[#E4E4E7] bg-white">
-        {filteredAndSortedMembers.length === 0 ? (
-          <div className="p-8 text-center text-sm text-[#52525B]">
-            {t(lang, 'noMembersFound')}
+      {subTab === 'activity' ? (
+        <section className="rounded-lg border border-border-subtle bg-surface overflow-hidden">
+          <div className="border-b border-border-subtle px-5 py-4">
+            <h2 className="text-base font-bold text-abyssal">{t(lang, 'gymVisitsActivityTitle')}</h2>
           </div>
-        ) : (
-          <>
-            {/* Mobile view */}
-            <div className="divide-y divide-[#E4E4E7] md:hidden">
-              {filteredAndSortedMembers.map((member) => (
-                <div
-                  key={member.id}
-                  onClick={() => setDetailMemberId(member.id)}
-                  className="cursor-pointer space-y-3 p-4 hover:bg-[#FBFBFA]"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-mono text-xs text-[#52525B]">{member.memberCode}</p>
-                      <p className="text-sm font-bold text-[#121512]">{member.name}</p>
-                      <p className="text-xs text-[#52525B] tabular-nums">{member.phone}</p>
-                    </div>
-                    {renderStatusBadge(member.status)}
-                  </div>
-                  {member.notes && (
-                    <p className="rounded bg-[#FBFBFA] px-2.5 py-1.5 text-xs text-[#52525B]">
-                      {member.notes}
-                    </p>
-                  )}
-                  <div className="flex items-center justify-between text-xs text-[#52525B]">
-                    <span className="tabular-nums">
-                      {formatDate(member.startDate)} - {formatDate(member.endDate)}
-                    </span>
-                    {renderDaysLeft(member.endDate)}
-                  </div>
-                  <div className="flex items-center justify-between rounded bg-[#FBFBFA] px-2.5 py-1.5 text-xs text-[#52525B]">
-                    <span>{t(lang, 'lastVisit')}</span>
-                    <span className="font-medium text-[#121512] tabular-nums">
-                      {member.lastVisitAt
-                        ? `${formatDateTime(member.lastVisitAt)} (${member.visitHistory?.length || 0}x)`
-                        : t(lang, 'noVisitsYet')}
-                    </span>
-                  </div>
-                  <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      type="button"
-                      onClick={(e) => openRenewModal(e, member)}
-                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-[#A84805] px-3 text-xs font-semibold text-white hover:bg-[#8C3B03]"
-                    >
-                      <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                      {t(lang, 'renew')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDetailMemberId(member.id)}
-                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
-                    >
-                      <QrCode className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
-                      {t(lang, 'card')}
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {/* Desktop table */}
-            <div className="hidden overflow-x-auto md:block">
-              <table className="w-full text-left text-sm">
+          {todayVisitsCombined.length === 0 ? (
+            <p className="p-8 text-sm text-ink-muted text-center">{t(lang, 'noVisitsInPeriod')}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[#E4E4E7] bg-[#FBFBFA] text-xs font-semibold text-[#52525B]">
-                    <th className="px-5 py-3">
-                      <button
-                        type="button"
-                        onClick={() => toggleSort('memberCode')}
-                        className="inline-flex min-h-[44px] items-center gap-1 font-semibold hover:text-[#121512]"
-                      >
-                        <span>{t(lang, 'code')}</span>
-                        {renderSortIcon('memberCode')}
-                      </button>
-                    </th>
-                    <th className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => toggleSort('name')}
-                        className="inline-flex min-h-[44px] items-center gap-1 font-semibold hover:text-[#121512]"
-                      >
-                        <span>{t(lang, 'nameAndContact')}</span>
-                        {renderSortIcon('name')}
-                      </button>
-                    </th>
-                    <th className="px-4 py-3">{t(lang, 'notes')}</th>
-                    <th className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => toggleSort('endDate')}
-                        className="inline-flex min-h-[44px] items-center gap-1 font-semibold hover:text-[#121512]"
-                      >
-                        <span>{t(lang, 'activePeriod')}</span>
-                        {renderSortIcon('endDate')}
-                      </button>
-                    </th>
-                    <th className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => toggleSort('daysLeft')}
-                        className="inline-flex min-h-[44px] items-center gap-1 font-semibold hover:text-[#121512]"
-                      >
-                        <span>{t(lang, 'remainingDays')}</span>
-                        {renderSortIcon('daysLeft')}
-                      </button>
-                    </th>
-                    <th className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => toggleSort('lastVisit')}
-                        className="inline-flex min-h-[44px] items-center gap-1 font-semibold hover:text-[#121512]"
-                      >
-                        <span>{t(lang, 'lastVisit')}</span>
-                        {renderSortIcon('lastVisit')}
-                      </button>
-                    </th>
-                    <th className="px-4 py-3">
-                      <button
-                        type="button"
-                        onClick={() => toggleSort('status')}
-                        className="inline-flex min-h-[44px] items-center gap-1 font-semibold hover:text-[#121512]"
-                      >
-                        <span>{t(lang, 'status')}</span>
-                        {renderSortIcon('status')}
-                      </button>
-                    </th>
-                    <th className="px-5 py-3 text-right">{t(lang, 'actions')}</th>
+                  <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    <th className="py-3 px-4">{t(lang, 'time')}</th>
+                    <th className="py-3 px-4">{t(lang, 'type')}</th>
+                    <th className="py-3 px-4">{t(lang, 'code')}</th>
+                    <th className="py-3 px-4">{t(lang, 'name')}</th>
+                    <th className="py-3 px-4 text-right">Detail</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E4E4E7]">
-                  {filteredAndSortedMembers.map((member) => (
-                    <tr
-                      key={member.id}
-                      onClick={() => setDetailMemberId(member.id)}
-                      className="cursor-pointer hover:bg-[#FBFBFA]"
-                    >
-                      <td className="px-5 py-3.5 font-mono text-xs font-semibold text-[#52525B] tabular-nums">
-                        {member.memberCode}
+                <tbody className="divide-y divide-border-subtle text-xs">
+                  {todayVisitsCombined.slice(0, 80).map((item) => (
+                    <tr key={item.id} className="hover:bg-canvas/60">
+                      <td className="py-3 px-4 font-mono text-ink-muted tabular-nums whitespace-nowrap">
+                        {formatDateTime(item.visitedAt)}
                       </td>
-                      <td className="px-4 py-3.5">
-                        <p className="font-semibold text-[#121512]">{member.name}</p>
-                        <p className="text-xs text-[#52525B] tabular-nums">{member.phone}</p>
+                      <td className="py-3 px-4">
+                        <span
+                          className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                            item.kind === 'member'
+                              ? 'bg-brand-tint text-brand-primary-hover border border-brand-border'
+                              : 'bg-canvas text-abyssal border border-border-subtle'
+                          }`}
+                        >
+                          {item.kind === 'member'
+                            ? t(lang, 'memberCheckInsLabel')
+                            : t(lang, 'walkInVisitorsLabel')}
+                        </span>
                       </td>
-                      <td className="max-w-[200px] px-4 py-3.5 text-xs text-[#52525B]">
-                        {member.notes || '-'}
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-[#52525B] tabular-nums">
-                        {formatDate(member.startDate)} - {formatDate(member.endDate)}
-                      </td>
-                      <td className="px-4 py-3.5">{renderDaysLeft(member.endDate)}</td>
-                      <td className="px-4 py-3.5 text-xs text-[#52525B] tabular-nums">
-                        {member.lastVisitAt ? (
-                          <div>
-                            <p className="font-medium text-[#121512]">{formatDateTime(member.lastVisitAt)}</p>
-                            <p className="text-[11px] text-[#52525B]">
-                              {member.visitHistory?.length || 0}x {t(lang, 'visitsCountLabel')}
-                            </p>
-                          </div>
-                        ) : (
-                          <span>-</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3.5">{renderStatusBadge(member.status)}</td>
-                      <td className="px-5 py-3.5" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex justify-end gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setDetailMemberId(member.id)}
-                            title="Kartu & Detail Member"
-                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
-                          >
-                            <QrCode className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
-                            {t(lang, 'card')}
-                          </button>
-                          <a
-                            href={buildWhatsAppUrl(
-                              member.phone,
-                              `Halo ${member.name}, masa aktif member Ersona Gym Anda berlaku hingga ${formatDate(member.endDate)}.`
-                            )}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-[#E4E4E7] bg-white px-3 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
-                          >
-                            <MessageCircle className="h-3.5 w-3.5 text-[#A84805]" aria-hidden="true" />
-                            WA
-                          </a>
-                          <button
-                            type="button"
-                            onClick={(e) => openRenewModal(e, member)}
-                            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-[#A84805] px-3.5 text-xs font-semibold text-white hover:bg-[#8C3B03]"
-                          >
-                            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                            {t(lang, 'renew')}
-                          </button>
-                        </div>
-                      </td>
+                      <td className="py-3 px-4 font-mono font-semibold text-abyssal">{item.code}</td>
+                      <td className="py-3 px-4 font-semibold text-abyssal">{item.name}</td>
+                      <td className="py-3 px-4 text-right font-mono text-ink-muted">{item.detail}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </>
-        )}
-      </section>
+          )}
+        </section>
+      ) : (
+        <section className="rounded-lg border border-border-subtle bg-surface overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
+            <input
+              type="search"
+              aria-label={t(lang, 'searchMemberPlaceholder')}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t(lang, 'searchMemberPlaceholder')}
+              className="w-full sm:w-80 min-h-[40px] rounded-md border border-border-subtle bg-canvas px-3 text-sm text-abyssal"
+            />
 
-      {/* Log Kunjungan Member Terbaru */}
-      <section className="rounded-xl border border-[#E4E4E7] bg-white">
-        <button
-          type="button"
-          aria-expanded={showVisitLog}
-          onClick={() => setShowVisitLog((prev) => !prev)}
-          className="flex min-h-[52px] w-full items-center justify-between gap-3 px-5 py-3.5 text-left hover:bg-[#FBFBFA]"
-        >
-          <div className="flex items-center gap-2">
-            {showVisitLog ? (
-              <ChevronDown className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
-            ) : (
-              <ChevronRight className="h-4 w-4 text-[#52525B]" aria-hidden="true" />
-            )}
-            <h2 className="text-sm font-bold text-[#121512]">{t(lang, 'memberVisitLogTitle')}</h2>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                { id: 'all', label: t(lang, 'all') },
+                { id: 'active', label: t(lang, 'active') },
+                { id: 'expiring', label: t(lang, 'expiringSoon') },
+                { id: 'expired', label: t(lang, 'expired') },
+              ].map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.id)}
+                  className={`min-h-[34px] rounded px-2.5 text-xs font-semibold ${
+                    statusFilter === tab.id
+                      ? 'bg-abyssal text-white'
+                      : 'bg-canvas text-ink-muted hover:text-abyssal'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setSortByRemaining((p) => !p)}
+                className={`min-h-[34px] rounded border px-2.5 text-xs font-semibold ${
+                  sortByRemaining
+                    ? 'border-brand-border bg-brand-tint text-brand-primary-hover'
+                    : 'border-border-subtle bg-surface text-ink-muted'
+                }`}
+              >
+                {t(lang, 'sortDaysLeft')}
+              </button>
+            </div>
           </div>
-          <span className="rounded-md border border-[#E4E4E7] bg-[#FBFBFA] px-2.5 py-0.5 text-xs font-semibold text-[#52525B] tabular-nums">
-            {recentMemberVisits.length}
-          </span>
-        </button>
 
-        {showVisitLog && (
-          <div className="border-t border-[#E4E4E7]">
-            {recentMemberVisits.length === 0 ? (
-              <p className="p-5 text-center text-xs text-[#52525B]">{t(lang, 'noVisitsYet')}</p>
-            ) : (
-              <ul className="divide-y divide-[#E4E4E7]">
-                {recentMemberVisits.map((visit) => (
-                  <li
-                    key={visit.id}
-                    onClick={() => setDetailMemberId(visit.memberId)}
-                    className="flex cursor-pointer items-center justify-between gap-3 px-5 py-3 text-xs hover:bg-[#FBFBFA]"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate font-semibold text-[#121512]">
-                        {visit.memberName}{' '}
-                        <span className="font-mono font-normal text-[#52525B]">
-                          ({visit.memberCode})
-                        </span>
-                      </p>
-                      <p className="mt-0.5 text-[#52525B] tabular-nums">
-                        {formatDateTime(visit.visitedAt)}
-                      </p>
-                    </div>
-                    <span className="shrink-0 rounded border border-[#E4E4E7] bg-[#FBFBFA] px-2 py-0.5 font-mono text-[10px] uppercase text-[#52525B]">
-                      {visit.method === 'manual' ? 'Manual' : 'QR'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* Modal Detail Member + 3:4 Card + History */}
-      <MemberDetailModal
-        lang={lang}
-        member={detailMember}
-        onClose={() => setDetailMemberId(null)}
-        onUpdatePhoto={onUpdateMemberPhoto}
-        onRecordVisit={onRecordVisit}
-      />
-
-      {/* Modal Catat Kunjungan Member (Nama / Kode / Scan QR) */}
-      {showQrModal && (
-        <QrCheckInModal
-          lang={lang}
-          members={members}
-          onClose={() => setShowQrModal(false)}
-          onRecordVisit={onRecordVisit}
-        />
+          {filteredMembers.length === 0 ? (
+            <p className="p-8 text-sm text-ink-muted text-center">{t(lang, 'noMembersFound')}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    <th className="py-3 px-4">{t(lang, 'code')}</th>
+                    <th className="py-3 px-4">{t(lang, 'nameAndContact')}</th>
+                    <th className="py-3 px-4">{t(lang, 'activePeriod')}</th>
+                    <th className="py-3 px-4">{t(lang, 'remainingDays')}</th>
+                    <th className="py-3 px-4">{t(lang, 'status')}</th>
+                    <th className="py-3 px-4 text-right">{t(lang, 'actions')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-subtle text-xs">
+                  {filteredMembers.map((m) => {
+                    const rem = daysRemaining(m.endDate)
+                    const waUrl = buildWhatsAppUrl(
+                      m.phone,
+                      `Halo ${m.name}, informasi membership Costa Gym (${m.memberCode}) aktif hingga ${formatDate(m.endDate)}.`
+                    )
+                    return (
+                      <tr key={m.id} className="hover:bg-canvas/60">
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handleCopyCode(m)}
+                            title={t(lang, 'copyLink')}
+                            className="font-mono font-bold text-abyssal hover:text-brand-primary-hover"
+                          >
+                            {copiedId === m.id ? t(lang, 'copied') : m.memberCode}
+                          </button>
+                        </td>
+                        <td className="py-3.5 px-4">
+                          <div className="flex items-center gap-3">
+                            {m.photoUrl ? (
+                              <img
+                                src={m.photoUrl}
+                                alt={m.name}
+                                width={36}
+                                height={36}
+                                className="h-9 w-9 shrink-0 rounded object-cover border border-border-subtle"
+                              />
+                            ) : (
+                              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded border border-border-subtle bg-surface-muted font-mono text-xs font-bold text-abyssal">
+                                {getInitials(m.name)}
+                              </div>
+                            )}
+                            <div className="min-w-0">
+                              <button
+                                type="button"
+                                onClick={() => setSelectedMemberId(m.id)}
+                                className="text-left text-sm font-bold text-abyssal hover:text-brand-primary-hover hover:underline truncate block"
+                              >
+                                {m.name}
+                              </button>
+                              <p className="font-mono text-[11px] text-ink-muted">{m.phone}</p>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3.5 px-4 font-mono text-ink-muted tabular-nums whitespace-nowrap">
+                          {formatDate(m.startDate)} - {formatDate(m.endDate)}
+                        </td>
+                        <td className="py-3.5 px-4 font-mono font-semibold text-abyssal tabular-nums whitespace-nowrap">
+                          {rem < 0
+                            ? `${Math.abs(rem)} ${t(lang, 'daysAgo')}`
+                            : rem === 0
+                              ? t(lang, 'endsToday')
+                              : `${rem} ${t(lang, 'days')}`}
+                        </td>
+                        <td className="py-3.5 px-4 whitespace-nowrap">
+                          <span
+                            className={`inline-flex rounded px-2 py-0.5 text-[11px] font-bold ${
+                              m.status === 'expired'
+                                ? 'bg-red-50 text-[#B91C1C] border border-red-200'
+                                : m.status === 'hampir_habis'
+                                  ? 'bg-[#FEF3C7] text-[#92400E] border border-amber-300'
+                                  : 'bg-[#F0FDF4] text-[#15803D] border border-emerald-200'
+                            }`}
+                          >
+                            {m.status === 'expired'
+                              ? t(lang, 'expired')
+                              : m.status === 'hampir_habis'
+                                ? t(lang, 'expiringSoon')
+                                : t(lang, 'active')}
+                          </span>
+                        </td>
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedMemberId(m.id)}
+                              className="min-h-[32px] rounded border border-border-subtle bg-surface px-2.5 font-semibold text-abyssal hover:bg-surface-muted"
+                            >
+                              {t(lang, 'card')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenRenew(m)}
+                              className="min-h-[32px] rounded bg-brand-primary px-2.5 font-semibold text-white hover:bg-brand-primary-hover"
+                            >
+                              {t(lang, 'renew')}
+                            </button>
+                            {waUrl ? (
+                              <a
+                                href={waUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="min-h-[32px] inline-flex items-center rounded border border-emerald-200 bg-[#F0FDF4] px-2.5 font-semibold text-[#15803D] hover:bg-emerald-100"
+                              >
+                                WA
+                              </a>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
       )}
 
-      {/* Modal Perpanjang Member */}
-      {renewTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="renew-modal-title"
-          onClick={() => setRenewTarget(null)}
-        >
+      {/* Renew Modal */}
+      {renewMember ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label={t(lang, 'close')}
+            onClick={() => setRenewMember(null)}
+            className="fixed inset-0 bg-abyssal/50 cursor-default"
+          />
           <div
-            className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-xl"
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="renew-member-title"
+            className="relative z-10 w-full max-w-md rounded-lg border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
               <div>
-                <h2 id="renew-modal-title" className="text-base font-bold text-[#121512]">
+                <h3 id="renew-member-title" className="text-base font-bold text-abyssal">
                   {t(lang, 'renewMember')}
-                </h2>
-                <p className="text-xs text-[#52525B]">
-                  {renewTarget.name} ({renewTarget.memberCode})
+                </h3>
+                <p className="text-xs text-ink-muted">
+                  {renewMember.name} ({renewMember.memberCode})
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setRenewTarget(null)}
+                onClick={() => setRenewMember(null)}
                 aria-label={t(lang, 'close')}
-                className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F4F4F5]"
+                className="min-h-[34px] min-w-[34px] rounded border border-border-subtle text-sm font-bold text-ink-muted"
               >
-                <X className="h-5 w-5" aria-hidden="true" />
+                ×
               </button>
             </div>
 
-            <form onSubmit={handleRenewSubmit} className="mt-4 space-y-3.5">
-              <div>
-                <label htmlFor="renew-months" className="mb-1 block text-xs font-medium text-[#52525B]">
-                  {t(lang, 'renewDuration')}
-                </label>
-                <select
-                  id="renew-months"
-                  value={renewMonths}
-                  onChange={(e) => {
-                    const m = Number(e.target.value)
-                    setRenewMonths(m)
-                    setRenewEndDate(addMonthsToDateInput(renewStartDate, m))
-                  }}
-                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512]"
-                >
-                  {DURATION_OPTIONS.map((m) => (
-                    <option key={m} value={m}>
-                      {m} {t(lang, 'months')} ({formatRupiah(m * memberMonthlyPrice)})
-                    </option>
-                  ))}
-                </select>
-              </div>
-
+            <form onSubmit={handleRenewSubmit} className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label htmlFor="renew-start" className="mb-1 block text-xs font-medium text-[#52525B]">
+                  <label htmlFor={`${formId}-rmonths`} className="block text-xs font-semibold text-abyssal mb-1">
+                    {t(lang, 'renewDuration')}
+                  </label>
+                  <select
+                    id={`${formId}-rmonths`}
+                    value={renewForm.months}
+                    onChange={(e) => setRenewForm((p) => ({ ...p, months: Number(e.target.value) }))}
+                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+                  >
+                    {[1, 2, 3, 6, 12].map((m) => (
+                      <option key={m} value={m}>
+                        {m} {t(lang, 'months')}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor={`${formId}-rstart`} className="block text-xs font-semibold text-abyssal mb-1">
                     {t(lang, 'activeFrom')}
                   </label>
                   <input
-                    id="renew-start"
+                    id={`${formId}-rstart`}
                     type="date"
-                    required
-                    value={renewStartDate}
-                    onChange={(e) => {
-                      setRenewStartDate(e.target.value)
-                      setRenewEndDate(addMonthsToDateInput(e.target.value, renewMonths))
-                    }}
-                    className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512] tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="renew-end" className="mb-1 block text-xs font-medium text-[#52525B]">
-                    {t(lang, 'endsOn')}
-                  </label>
-                  <input
-                    id="renew-end"
-                    type="date"
-                    required
-                    value={renewEndDate}
-                    onChange={(e) => setRenewEndDate(e.target.value)}
-                    className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] px-3 text-sm text-[#121512] tabular-nums"
+                    value={renewForm.startDate}
+                    onChange={(e) => setRenewForm((p) => ({ ...p, startDate: e.target.value }))}
+                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="renew-payment" className="mb-1 block text-xs font-medium text-[#52525B]">
+                <label htmlFor={`${formId}-rpay`} className="block text-xs font-semibold text-abyssal mb-1">
                   {t(lang, 'paymentMethod')}
                 </label>
                 <select
-                  id="renew-payment"
-                  value={renewPayment}
-                  onChange={(e) => setRenewPayment(e.target.value)}
-                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-white px-3 text-sm text-[#121512]"
+                  id={`${formId}-rpay`}
+                  value={renewForm.paymentMethod}
+                  onChange={(e) =>
+                    setRenewForm((p) => ({
+                      ...p,
+                      paymentMethod: e.target.value,
+                      qrisProofWebp: e.target.value === 'QRIS' ? p.qrisProofWebp : null,
+                    }))
+                  }
+                  className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
                 >
-                  {PAYMENT_METHODS.map((pm) => (
-                    <option key={pm} value={pm}>
-                      {pm}
-                    </option>
-                  ))}
+                  <option value="Tunai">{t(lang, 'cash')}</option>
+                  <option value="QRIS">QRIS</option>
+                  <option value="Transfer">Transfer</option>
                 </select>
               </div>
 
-              {renewPayment === 'QRIS' && (
+              {renewForm.paymentMethod === 'QRIS' ? (
                 <QrisProofUpload
-                  inputId="renew-qris-upload"
-                  value={renewQrisProof}
-                  onChange={setRenewQrisProof}
+                  label={t(lang, 'uploadQrisPhoto')}
+                  value={renewForm.qrisProofWebp}
+                  onChange={(webp) => setRenewForm((p) => ({ ...p, qrisProofWebp: webp }))}
+                  lang={lang}
+                  idPrefix="renew-qris"
                 />
-              )}
+              ) : null}
 
-              <div className="flex gap-2.5 pt-2">
+              <div className="flex items-center justify-between rounded border border-border-subtle bg-canvas px-3.5 py-2.5 text-xs">
+                <span className="text-ink-muted">
+                  {t(lang, 'endsOn')}: {computeEndDate(renewForm.startDate, renewForm.months)}
+                </span>
+                <span className="font-mono text-sm font-bold text-abyssal tabular-nums">
+                  {formatRupiah(renewForm.months * monthlyPrice)}
+                </span>
+              </div>
+
+              <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setRenewTarget(null)}
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#121512] hover:bg-[#F4F4F5]"
+                  onClick={() => setRenewMember(null)}
+                  className="min-h-[40px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal"
                 >
                   {t(lang, 'cancel')}
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03]"
+                  className="min-h-[40px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover"
                 >
-                  {t(lang, 'save')}
+                  {t(lang, 'renew')} & {t(lang, 'receipt')}
                 </button>
               </div>
             </form>
           </div>
         </div>
-      )}
+      ) : null}
+
+      {selectedMember ? (
+        <MemberDetailModal
+          key={selectedMember.id}
+          member={selectedMember}
+          lang={lang}
+          canEditMembers={canEditMembers}
+          onClose={() => setSelectedMemberId(null)}
+          onRenew={(m) => {
+            setSelectedMemberId(null)
+            handleOpenRenew(m)
+          }}
+          onUpdatePhoto={async (id, webp) => {
+            await memberRepo.updatePhoto(id, webp)
+            await onRefresh()
+          }}
+          onUpdateMember={async (id, payload) => {
+            await memberRepo.updateDetails(id, payload)
+            await onRefresh()
+          }}
+          onDeleteMember={async (id) => {
+            await memberRepo.deleteMember(id)
+            await onRefresh()
+          }}
+          onRecordVisit={handleRecordVisit}
+        />
+      ) : null}
+
+      {showQrModal ? (
+        <QrCheckInModal
+          members={members}
+          lang={lang}
+          onClose={() => setShowQrModal(false)}
+          onRecordVisit={handleRecordVisit}
+        />
+      ) : null}
     </div>
   )
 }

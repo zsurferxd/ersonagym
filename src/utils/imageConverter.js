@@ -1,6 +1,6 @@
 /**
  * Converts an uploaded image File (JPG/PNG/etc.) into a compressed WebP Data URL
- * using an offscreen HTML5 Canvas so it can be stored cleanly in local session.
+ * using an offscreen HTML5 Canvas prior to uploading to Cloudflare R2.
  */
 export function convertImageToWebP(file, maxWidth = 960, quality = 0.8) {
   return new Promise((resolve, reject) => {
@@ -26,6 +26,10 @@ export function convertImageToWebP(file, maxWidth = 960, quality = 0.8) {
         ctx.drawImage(img, 0, 0, width, height)
 
         const webpDataUrl = canvas.toDataURL('image/webp', quality)
+        if (!webpDataUrl.startsWith('data:image/webp')) {
+          reject(new Error('Browser ini tidak mendukung ekspor WebP.'))
+          return
+        }
         resolve(webpDataUrl)
       }
       img.src = reader.result

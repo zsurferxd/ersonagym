@@ -1,53 +1,82 @@
-import { GYM_PRICING, ensureSeeded } from './seedData'
-import { STORAGE_KEYS, clearDemoStorage, readStorage, writeStorage } from './storageClient'
+import { supabase } from '../lib/supabase'
+
+const LANG_KEY = 'costagym_ui_lang'
+
+export const DEFAULT_PRICING = {
+  WALKIN_PRICE: 30000,
+  MEMBER_MONTHLY_PRICE: 175000,
+}
 
 export const settingsRepo = {
-  getSettings() {
-    ensureSeeded()
-    const saved = readStorage(STORAGE_KEYS.SETTINGS, {})
-    return {
-      demoRole: saved.demoRole === 'kasir' ? 'kasir' : 'owner',
-      language: saved.language === 'en' ? 'en' : 'id',
-      businessName: saved.businessName || 'Ersona Gym',
-      walkinPrice:
-        typeof saved.walkinPrice === 'number'
-          ? saved.walkinPrice
-          : GYM_PRICING.WALKIN_PRICE,
-      memberMonthlyPrice:
-        typeof saved.memberMonthlyPrice === 'number'
-          ? saved.memberMonthlyPrice
-          : GYM_PRICING.MEMBER_MONTHLY_PRICE,
+  getLanguage() {
+    try {
+      const saved = window.localStorage.getItem(LANG_KEY)
+      return saved === 'en' ? 'en' : 'id'
+    } catch {
+      return 'id'
     }
-  },
-
-  setDemoRole(role) {
-    const current = this.getSettings()
-    const updated = { ...current, demoRole: role === 'kasir' ? 'kasir' : 'owner' }
-    writeStorage(STORAGE_KEYS.SETTINGS, updated)
-    return updated
   },
 
   setLanguage(lang) {
-    const current = this.getSettings()
-    const updated = { ...current, language: lang === 'en' ? 'en' : 'id' }
-    writeStorage(STORAGE_KEYS.SETTINGS, updated)
-    return updated
-  },
-
-  updatePricing({ walkinPrice, memberMonthlyPrice }) {
-    const current = this.getSettings()
-    const updated = {
-      ...current,
-      walkinPrice: Math.max(0, Number(walkinPrice) || 0),
-      memberMonthlyPrice: Math.max(0, Number(memberMonthlyPrice) || 0),
+    const next = lang === 'en' ? 'en' : 'id'
+    try {
+      window.localStorage.setItem(LANG_KEY, next)
+    } catch {
+      // Ignore storage failures
     }
-    writeStorage(STORAGE_KEYS.SETTINGS, updated)
-    return updated
+    return next
   },
 
-  resetDemoData() {
-    clearDemoStorage()
-    ensureSeeded(true)
-    return this.getSettings()
+  async getSettings() {
+    const { data, error } = await supabase
+      .from('settings')
+      .select('business_name, walkin_price, member_monthly_price, updated_at')
+      .eq('id', 1)
+      .single()
+
+    if (error) {
+      throw new Error(error.message || 'Gagal memuat pengaturan tarif.')
+    }
+
+    return {
+      language: this.getLanguage(),
+      businessName: data?.business_name || 'Costa Gym',
+      walkinPrice:
+        typeof data?.walkin_price === 'number'
+          ? data.walkin_price
+          : DEFAULT_PRICING.WALKIN_PRICE,
+      memberMonthlyPrice:
+        typeof data?.member_monthly_price === 'number'
+          ? data.member_monthly_price
+          : DEFAULT_PRICING.MEMBER_MONTHLY_PRICE,
+      updatedAt: data?.updated_at || null,
+    }
+  },
+
+  async updatePricing({ walkinPrice, memberMonthlyPrice }) {
+    const nextWalkin = Math.max(0, Math.round(Number(walkinPrice) || 0))
+    const nextMember = Math.max(0, Math.round(Number(memberMonthlyPrice) || 0))
+
+    const { data, error } = await supabase
+      .from('settings')
+      .update({
+        walkin_price: nextWalkin,
+        member_monthly_price: nextMember,
+      })
+      .eq('id', 1)
+      .select('business_name, walkin_price, member_monthly_price, updated_at')
+      .single()
+
+    if (error) {
+      throw new Error(error.message || 'Gagal memperbarui tarif.')
+    }
+
+    return {
+      language: this.getLanguage(),
+      businessName: data.business_name,
+      walkinPrice: data.walkin_price,
+      memberMonthlyPrice: data.member_monthly_price,
+      updatedAt: data.updated_at,
+    }
   },
 }

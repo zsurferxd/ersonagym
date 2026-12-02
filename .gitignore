@@ -11,6 +11,16 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+.env.*
+!.env.example
+workers/media-worker/.dev.vars
+
+# Impeccable scratch artifacts
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/questions/
+.impeccable/tmp/
 
 # Editor directories and files
 .vscode/*

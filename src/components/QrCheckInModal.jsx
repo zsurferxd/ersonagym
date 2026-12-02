@@ -1,31 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import {
-  AlertTriangle,
-  Camera,
-  CheckCircle2,
-  Clock,
-  Search,
-  UserCheck,
-  X,
-  XCircle,
-} from 'lucide-react'
-import { formatDate, formatDateTime } from '../utils/formatters'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { formatDate } from '../utils/formatters'
 import { t } from '../utils/i18n'
+import { extractMemberToken } from '../utils/scannerService'
 
-export default function QrCheckInModal({
-  lang = 'id',
-  members = [],
-  onClose,
-  onRecordVisit,
-}) {
-  const [inputCode, setInputCode] = useState('')
+export function QrCheckInModal({ members = [], lang = 'id', onClose, onRecordVisit }) {
+  const inputId = useId()
+  const [query, setQuery] = useState('')
+  const [submitting, setSubmitting] = useState(false)
   const [result, setResult] = useState(null)
-  const [pendingCheckIn, setPendingCheckIn] = useState(null)
+  const [error, setError] = useState('')
   const [cameraActive, setCameraActive] = useState(false)
   const [cameraError, setCameraError] = useState('')
   const videoRef = useRef(null)
   const streamRef = useRef(null)
-  const inputRef = useRef(null)
 
   const stopCamera = () => {
     if (streamRef.current) {
@@ -35,248 +22,293 @@ export default function QrCheckInModal({
     setCameraActive(false)
   }
 
-  const handleClose = () => {
-    stopCamera()
-    onClose()
-  }
-
   useEffect(() => {
-    const focusTimer = setTimeout(() => inputRef.current?.focus(), 60)
-    const onKey = (e) => {
-      if (e.key === 'Escape') handleClose()
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        stopCamera()
+        onClose()
+      }
     }
-    window.addEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKeyDown)
     return () => {
-      clearTimeout(focusTimer)
-      window.removeEventListener('keydown', onKey)
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach((track) => track.stop())
-        streamRef.current = null
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    if (!cameraActive || typeof window === 'undefined') return undefined
-    let cancelled = false
-    let rafId = null
-
-    const startScan = async () => {
-      if (!('BarcodeDetector' in window)) {
-        setCameraError(t(lang, 'cameraUnsupported'))
-        setCameraActive(false)
-        return
-      }
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment' },
-        })
-        if (cancelled) {
-          stream.getTracks().forEach((tr) => tr.stop())
-          return
-        }
-        streamRef.current = stream
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream
-          await videoRef.current.play()
-        }
-        const detector = new window.BarcodeDetector({ formats: ['qr_code'] })
-        const tick = async () => {
-          if (cancelled || !videoRef.current) return
-          try {
-            if (videoRef.current.readyState >= 2) {
-              const codes = await detector.detect(videoRef.current)
-              if (codes.length > 0 && codes[0].rawValue) {
-                const scannedValue = codes[0].rawValue
-                const res = onRecordVisit(scannedValue, { method: 'qr' })
-                setResult(res)
-                setInputCode('')
-                stopCamera()
-                return
-              }
-            }
-          } catch {
-            // Continue scanning frames
-          }
-          rafId = requestAnimationFrame(tick)
-        }
-        rafId = requestAnimationFrame(tick)
-      } catch {
-        setCameraError(t(lang, 'cameraPermissionDenied'))
-        setCameraActive(false)
-      }
-    }
-
-    startScan()
-    return () => {
-      cancelled = true
-      if (rafId) cancelAnimationFrame(rafId)
+      window.removeEventListener('keydown', onKeyDown)
       stopCamera()
     }
-  }, [cameraActive, lang, onRecordVisit])
+  }, [onClose])
 
-  const matchingMembers = useMemo(() => {
-    const q = inputCode.trim().toLowerCase()
-    if (q.includes('http://') || q.includes('https://') || q.startsWith('/?')) {
-      return []
-    }
-    if (!q) {
-      return members.slice(0, 12)
-    }
+  const matches = useMemo(() => {
+    const clean = query.trim().toLowerCase()
+    if (!clean) return members.slice(0, 8)
+    const token = extractMemberToken(query).toLowerCase()
     return members
       .filter(
         (m) =>
-          m.name.toLowerCase().includes(q) ||
-          m.memberCode.toLowerCase().includes(q) ||
-          (m.phone || '').toLowerCase().includes(q)
+          m.name.toLowerCase().includes(clean) ||
+          m.memberCode.toLowerCase().includes(clean) ||
+          (m.cardToken && m.cardToken.toLowerCase() === token) ||
+          m.phone.toLowerCase().includes(clean)
       )
-      .slice(0, 12)
-  }, [inputCode, members])
+      .slice(0, 8)
+  }, [members, query])
 
-  const resolveMemberFromInput = (raw) => {
-    const trimmed = String(raw || '').trim()
-    if (!trimmed) return null
-    let targetCode = trimmed
+  const handleCheckIn = async (rawTokenOrCode, method = 'manual', force = false) => {
+    const clean = extractMemberToken(rawTokenOrCode)
+    if (!clean) return
+    setSubmitting(true)
+    setError('')
     try {
-      if (trimmed.includes('http://') || trimmed.includes('https://') || trimmed.startsWith('/?')) {
-        const url = new URL(trimmed, 'https://ersonagym.local')
-        const fromParam = url.searchParams.get('checkin') || url.searchParams.get('card')
-        if (fromParam) targetCode = fromParam.trim()
+      const res = await onRecordVisit(clean, { method, force })
+      setResult(res)
+      if (res?.status === 'recorded') {
+        setQuery('')
       }
-    } catch {
-      // Fallback
+    } catch (err) {
+      setError(err.message || 'Gagal mencatat kunjungan.')
+    } finally {
+      setSubmitting(false)
     }
-    const lower = targetCode.toLowerCase()
-    return (
-      members.find((m) => m.id === targetCode || m.memberCode.toLowerCase() === lower) ||
-      null
-    )
   }
 
-  const handleSelectMember = (member) => {
-    setResult(null)
-    setPendingCheckIn({ member, method: 'manual' })
+  const handleStartCamera = async () => {
+    setCameraError('')
+    if (typeof window === 'undefined' || !('BarcodeDetector' in window)) {
+      setCameraError(t(lang, 'cameraUnsupported'))
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+      })
+      streamRef.current = stream
+      setCameraActive(true)
+
+      setTimeout(() => {
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream
+          videoRef.current.play().catch(() => {})
+        }
+      }, 60)
+
+      const detector = new window.BarcodeDetector({ formats: ['qr_code'] })
+      const scanFrame = async () => {
+        if (!streamRef.current || !videoRef.current) return
+        try {
+          const codes = await detector.detect(videoRef.current)
+          if (codes.length > 0 && codes[0].rawValue) {
+            stopCamera()
+            await handleCheckIn(codes[0].rawValue, 'qr', false)
+            return
+          }
+        } catch {
+          // Continue polling
+        }
+        if (streamRef.current) {
+          requestAnimationFrame(scanFrame)
+        }
+      }
+      requestAnimationFrame(scanFrame)
+    } catch {
+      setCameraError(t(lang, 'cameraPermissionDenied'))
+      stopCamera()
+    }
   }
 
   const handleSubmit = (e) => {
     e.preventDefault()
-    const raw = inputCode.trim()
-    if (!raw) return
-    const isUrl = raw.includes('http://') || raw.includes('https://') || raw.startsWith('/?')
-    const exactMatch = resolveMemberFromInput(raw)
-    const matched = exactMatch || (!isUrl ? matchingMembers[0] : null)
-    if (!matched) {
-      setResult({ status: 'not_found', member: null, visit: null })
-      setInputCode('')
-      return
-    }
-    setResult(null)
-    setPendingCheckIn({
-      member: matched,
-      method: isUrl || exactMatch ? 'qr' : 'manual',
-    })
-    setInputCode('')
-  }
-
-  const handleConfirmPending = () => {
-    if (!pendingCheckIn) return
-    const res = onRecordVisit(pendingCheckIn.member.id, {
-      method: pendingCheckIn.method,
-      force: pendingCheckIn.member.status === 'expired',
-    })
-    setResult(res)
-    setPendingCheckIn(null)
-    inputRef.current?.focus()
-  }
-
-  const handleForceCheckIn = () => {
-    if (!result?.member) return
-    const res = onRecordVisit(result.member.id, { method: 'manual', force: true })
-    setResult(res)
+    if (!query.trim()) return
+    const exactMatch =
+      matches.length === 1 &&
+      extractMemberToken(query).toLowerCase() !== matches[0].memberCode.toLowerCase()
+        ? matches[0].cardToken || matches[0].memberCode
+        : query
+    handleCheckIn(exactMatch, 'manual', false)
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="qr-checkin-modal-title"
-      onClick={handleClose}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <button
+        type="button"
+        aria-label={t(lang, 'close')}
+        onClick={() => {
+          stopCamera()
+          onClose()
+        }}
+        className="fixed inset-0 bg-abyssal/50 cursor-default"
+      />
+
       <div
-        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-xl sm:p-6"
-        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="qr-checkin-modal-title"
+        className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg border border-border-subtle bg-surface shadow-xl"
       >
-        <div className="flex items-center justify-between border-b border-[#E4E4E7] pb-3">
-          <div className="flex items-center gap-2">
-            <UserCheck className="h-5 w-5 text-[#A84805]" aria-hidden="true" />
-            <h2 id="qr-checkin-modal-title" className="text-base font-bold text-[#121512]">
+        <header className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
+          <div>
+            <h2 id="qr-checkin-modal-title" className="text-base font-bold text-abyssal">
               {t(lang, 'recordVisitModalTitle')}
             </h2>
+            <p className="text-xs text-ink-muted mt-0.5">{t(lang, 'recordVisitModalHint')}</p>
           </div>
           <button
             type="button"
-            onClick={handleClose}
+            onClick={() => {
+              stopCamera()
+              onClose()
+            }}
             aria-label={t(lang, 'close')}
-            className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg text-[#52525B] hover:bg-[#F4F4F5]"
+            className="min-h-[36px] min-w-[36px] rounded border border-border-subtle text-sm font-bold text-ink-muted hover:text-abyssal hover:bg-surface-muted"
           >
-            <X className="h-5 w-5" aria-hidden="true" />
+            ×
           </button>
-        </div>
+        </header>
 
-        <p className="mt-3 text-xs text-[#52525B]">{t(lang, 'recordVisitModalHint')}</p>
-
-        <form onSubmit={handleSubmit} className="mt-3 space-y-3">
-          <div>
-            <label htmlFor="qr-code-input" className="mb-1 block text-xs font-medium text-[#52525B]">
+        <div className="p-5 space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-2">
+            <label htmlFor={inputId} className="block text-xs font-semibold text-abyssal">
               {t(lang, 'memberNameCodeOrQr')}
             </label>
             <div className="flex gap-2">
-              <div className="relative flex-1">
-                <Search
-                  className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[#71717A]"
-                  aria-hidden="true"
-                />
-                <input
-                  ref={inputRef}
-                  id="qr-code-input"
-                  type="text"
-                  value={inputCode}
-                  onChange={(e) => setInputCode(e.target.value)}
-                  placeholder="Budi / ERS-001"
-                  className="min-h-[44px] w-full rounded-lg border border-[#E4E4E7] bg-[#FBFBFA] pr-3 pl-9 text-sm text-[#121512] focus:border-[#A84805] focus:bg-white focus:outline-none"
-                />
-              </div>
+              <input
+                id={inputId}
+                type="text"
+                autoFocus
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder={t(lang, 'scanQrHint')}
+                className="flex-1 min-h-[44px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+              />
               <button
                 type="submit"
-                className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03]"
+                disabled={submitting || !query.trim()}
+                className="min-h-[44px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
               >
-                {t(lang, 'recordCheckIn')}
+                {submitting ? t(lang, 'saving') : t(lang, 'recordCheckIn')}
               </button>
             </div>
+          </form>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={cameraActive ? stopCamera : handleStartCamera}
+              className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+            >
+              {cameraActive ? t(lang, 'stopCameraScan') : t(lang, 'startCameraScan')}
+            </button>
+            <span className="text-[11px] text-ink-muted">
+              Atau gunakan Scanner COM / HID USB secara langsung
+            </span>
           </div>
 
-          {matchingMembers.length > 0 && (
-            <ul className="max-h-64 divide-y divide-[#E4E4E7] overflow-y-auto rounded-lg border border-[#E4E4E7] bg-[#FBFBFA]">
-              {matchingMembers.map((m) => (
-                <li key={m.id}>
+          {cameraError ? (
+            <p className="rounded border border-amber-300 bg-[#FEF3C7] px-3 py-2 text-xs text-[#92400E]">
+              {cameraError}
+            </p>
+          ) : null}
+
+          {cameraActive ? (
+            <div className="overflow-hidden rounded-md border border-border-subtle bg-abyssal">
+              <video ref={videoRef} muted playsInline className="w-full h-56 object-cover" />
+            </div>
+          ) : null}
+
+          {error ? (
+            <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-semibold text-signal-danger">
+              {error}
+            </div>
+          ) : null}
+
+          {result ? (
+            <div className="rounded-md border border-border-subtle bg-canvas p-4 space-y-2.5">
+              {result.status === 'not_found' ? (
+                <p className="text-sm font-bold text-signal-danger">{t(lang, 'memberNotFound')}</p>
+              ) : (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="font-mono text-xs font-semibold text-brand-primary-hover">
+                        {result.member?.memberCode}
+                      </p>
+                      <p className="text-sm font-bold text-abyssal">{result.member?.name}</p>
+                    </div>
+                    <span className="font-mono text-xs font-bold text-abyssal tabular-nums">
+                      Total: {result.totalVisits}x
+                    </span>
+                  </div>
+                  {result.status === 'recorded' ? (
+                    <div className="space-y-1">
+                      <p className="text-xs font-semibold text-signal-success">
+                        {t(lang, 'checkInRecorded')}
+                      </p>
+                      {result.memberStatus === 'expired' ? (
+                        <p className="text-xs font-semibold text-[#92400E]">
+                          {t(lang, 'membershipExpiredWarning')}
+                        </p>
+                      ) : null}
+                    </div>
+                  ) : result.status === 'already_checked_in' ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <p className="text-xs font-semibold text-[#92400E]">
+                        {t(lang, 'alreadyCheckedInRecently')}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                      <p className="text-xs font-semibold text-[#92400E]">
+                        {t(lang, 'membershipExpiredWarning')}
+                      </p>
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() =>
+                          handleCheckIn(
+                            result.member?.cardToken || result.member?.memberCode,
+                            'manual',
+                            true
+                          )
+                        }
+                        className="min-h-[36px] rounded bg-brand-primary px-3 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                      >
+                        {t(lang, 'recordVisitAnyway')}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          ) : null}
+
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+              Pilih Member ({matches.length})
+            </p>
+            {matches.length === 0 ? (
+              <p className="rounded border border-border-subtle bg-canvas px-3 py-3 text-xs text-ink-muted">
+                {t(lang, 'memberNotFound')}
+              </p>
+            ) : (
+              <div className="max-h-56 overflow-y-auto divide-y divide-border-subtle rounded-md border border-border-subtle">
+                {matches.map((m) => (
                   <button
+                    key={m.id}
                     type="button"
-                    onClick={() => handleSelectMember(m)}
-                    className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs hover:bg-white"
+                    disabled={submitting}
+                    onClick={() => handleCheckIn(m.cardToken || m.memberCode, 'manual', false)}
+                    className="w-full px-3.5 py-2.5 text-left hover:bg-brand-tint transition-colors flex items-center justify-between gap-3 disabled:opacity-60"
                   >
                     <div className="min-w-0">
-                      <p className="truncate font-semibold text-[#121512]">{m.name}</p>
-                      <p className="font-mono text-[11px] text-[#52525B]">{m.memberCode}</p>
+                      <p className="text-sm font-semibold text-abyssal truncate">{m.name}</p>
+                      <p className="font-mono text-xs text-ink-muted">
+                        {m.memberCode} · {t(lang, 'endsOn')} {formatDate(m.endDate)}
+                      </p>
                     </div>
                     <span
-                      className={`shrink-0 rounded border px-2 py-0.5 text-[11px] font-medium ${
+                      className={`shrink-0 rounded px-2 py-0.5 text-[11px] font-bold ${
                         m.status === 'expired'
-                          ? 'border-red-200 bg-red-50 text-red-800'
+                          ? 'bg-red-50 text-[#B91C1C]'
                           : m.status === 'hampir_habis'
-                            ? 'border-[#F3D9C4] bg-[#FFF7ED] text-[#A84805]'
-                            : 'border-[#E4E4E7] bg-white text-[#15803D]'
+                            ? 'bg-[#FEF3C7] text-[#92400E]'
+                            : 'bg-[#F0FDF4] text-[#15803D]'
                       }`}
                     >
                       {m.status === 'expired'
@@ -286,147 +318,12 @@ export default function QrCheckInModal({
                           : t(lang, 'active')}
                     </span>
                   </button>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              setCameraError('')
-              setCameraActive((prev) => !prev)
-            }}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-[#E4E4E7] bg-white px-4 text-xs font-semibold text-[#121512] hover:bg-[#F4F4F5]"
-          >
-            <Camera className="h-4 w-4 text-[#A84805]" aria-hidden="true" />
-            <span>{cameraActive ? t(lang, 'stopCameraScan') : t(lang, 'startCameraScan')}</span>
-          </button>
-        </form>
-
-        {cameraError && (
-          <p className="mt-3 rounded-lg border border-[#F3D9C4] bg-[#FFF7ED] p-3 text-xs text-[#A84805]">
-            {cameraError}
-          </p>
-        )}
-
-        {cameraActive && (
-          <div className="mt-3 overflow-hidden rounded-xl border border-[#E4E4E7] bg-[#121512]">
-            <video ref={videoRef} className="aspect-video w-full object-cover" muted playsInline />
-          </div>
-        )}
-
-        {result && (
-          <div className="mt-4">
-            {(result.status === 'checked_in' || result.status === 'already_checked_in') && (
-              <div className="rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] p-3.5">
-                <div className="flex items-start gap-2.5">
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#15803D]" aria-hidden="true" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-[#15803D]">
-                      {result.status === 'already_checked_in'
-                        ? t(lang, 'alreadyCheckedInRecently')
-                        : t(lang, 'checkInRecorded')}
-                    </p>
-                    <p className="mt-0.5 text-xs font-semibold text-[#121512]">
-                      {result.member.name} ({result.member.memberCode})
-                    </p>
-                    <p className="mt-1 flex items-center gap-1 text-xs text-[#166534] tabular-nums">
-                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>{formatDateTime(result.visit?.visitedAt)}</span>
-                    </p>
-                  </div>
-                </div>
+                ))}
               </div>
             )}
-
-            {result.status === 'expired' && (
-              <div className="space-y-3 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3.5">
-                <div className="flex items-start gap-2.5">
-                  <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#B91C1C]" aria-hidden="true" />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-sm font-bold text-[#B91C1C]">
-                      {t(lang, 'membershipExpiredWarning')}
-                    </p>
-                    <p className="mt-0.5 text-xs font-semibold text-[#121512]">
-                      {result.member.name} ({result.member.memberCode})
-                    </p>
-                    <p className="mt-0.5 text-xs text-[#991B1B]">
-                      {t(lang, 'activePeriod')}: {formatDate(result.member.endDate)}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={handleForceCheckIn}
-                  className="inline-flex min-h-[44px] w-full items-center justify-center rounded-lg border border-[#FECACA] bg-white px-3 text-xs font-semibold text-[#B91C1C] hover:bg-red-50"
-                >
-                  {t(lang, 'recordVisitAnyway')}
-                </button>
-              </div>
-            )}
-
-            {result.status === 'not_found' && (
-              <div className="flex items-center gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-3.5 text-xs font-semibold text-[#B91C1C]">
-                <XCircle className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <span>{t(lang, 'memberNotFound')}</span>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* Pop-up Konfirmasi Catat Kunjungan */}
-      {pendingCheckIn && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="confirm-checkin-title"
-          onClick={() => setPendingCheckIn(null)}
-        >
-          <div
-            className="w-full max-w-sm rounded-xl border border-[#E4E4E7] bg-white p-5 shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 id="confirm-checkin-title" className="text-base font-bold text-[#121512]">
-              {t(lang, 'confirmCheckInTitle')}
-            </h3>
-            <div className="mt-3 rounded-xl border border-[#E4E4E7] bg-[#FBFBFA] p-3.5">
-              <p className="font-mono text-xs font-semibold text-[#A84805]">
-                {pendingCheckIn.member.memberCode}
-              </p>
-              <p className="mt-0.5 text-sm font-bold text-[#121512]">
-                {pendingCheckIn.member.name}
-              </p>
-              <p className="mt-1 text-xs text-[#52525B] tabular-nums">
-                {t(lang, 'activePeriod')}: {formatDate(pendingCheckIn.member.endDate)}
-              </p>
-              {pendingCheckIn.member.status === 'expired' && (
-                <p className="mt-2 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-1.5 text-xs font-semibold text-[#B91C1C]">
-                  {t(lang, 'membershipExpiredWarning')}
-                </p>
-              )}
-            </div>
-            <div className="mt-4 flex gap-2.5">
-              <button
-                type="button"
-                onClick={() => setPendingCheckIn(null)}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg border border-[#E4E4E7] bg-white px-4 text-sm font-semibold text-[#121512] hover:bg-[#F4F4F5]"
-              >
-                {t(lang, 'cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={handleConfirmPending}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-lg bg-[#A84805] px-4 text-sm font-semibold text-white hover:bg-[#8C3B03]"
-              >
-                {t(lang, 'confirmCheckInBtn')}
-              </button>
-            </div>
           </div>
         </div>
-      )}
+      </div>
     </div>
   )
 }
