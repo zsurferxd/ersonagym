@@ -20,6 +20,7 @@ import { trashRepo } from './repositories/trashRepo'
 import { visitRepo } from './repositories/visitRepo'
 import { getPublicMemberCardUrl, resolveAppRoute } from './utils/domainRouter'
 import { t } from './utils/i18n'
+import { useHistoryBack } from './utils/useHistoryBack'
 import {
   connectSerialScanner,
   extractMemberToken,
@@ -27,6 +28,14 @@ import {
   requestDesktopNotificationPermission,
   showScanDesktopNotification,
 } from './utils/scannerService'
+
+const VALID_TABS = ['dashboard', 'visitors', 'members', 'pos', 'shift', 'data']
+
+function getInitialTabFromUrl() {
+  if (typeof window === 'undefined') return 'dashboard'
+  const param = new URLSearchParams(window.location.search).get('tab')
+  return param && VALID_TABS.includes(param) ? param : 'dashboard'
+}
 
 export default function OperationalApp() {
   const [routeInfo, setRouteInfo] = useState(() => resolveAppRoute())
@@ -56,8 +65,10 @@ export default function OperationalApp() {
   const [deletionRequests, setDeletionRequests] = useState([])
   const [trashItems, setTrashItems] = useState({ visits: [], transactions: [], items: [] })
 
-  const [activeTab, setActiveTab] = useState('dashboard')
+  const [activeTab, setActiveTab] = useState(() => getInitialTabFromUrl())
   const [receiptState, setReceiptState] = useState(null)
+
+  useHistoryBack(Boolean(receiptState), () => setReceiptState(null), 'receipt')
 
   const [scannerConnected, setScannerConnected] = useState(false)
   const [scannerBusy, setScannerBusy] = useState(false)
@@ -97,8 +108,43 @@ export default function OperationalApp() {
     [deletionRequests]
   )
 
+  const navigateToTab = useCallback((nextTab) => {
+    if (!VALID_TABS.includes(nextTab)) return
+    setActiveTab((prev) => {
+      if (prev === nextTab) return prev
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href)
+        url.searchParams.set('tab', nextTab)
+        window.history.pushState({ tab: nextTab }, '', url)
+      }
+      return nextTab
+    })
+  }, [])
+
   useEffect(() => {
-    const onPopState = () => setRouteInfo(resolveAppRoute())
+    if (typeof window !== 'undefined' && routeInfo.type === 'operational') {
+      const url = new URL(window.location.href)
+      if (!url.searchParams.get('tab')) {
+        url.searchParams.set('tab', effectiveTab)
+        window.history.replaceState({ tab: effectiveTab }, '', url)
+      } else if (!window.history.state?.tab) {
+        window.history.replaceState({ tab: effectiveTab }, '', window.location.href)
+      }
+    }
+  }, [routeInfo.type, effectiveTab])
+
+  useEffect(() => {
+    const onPopState = (e) => {
+      setRouteInfo(resolveAppRoute())
+      if (e.state?.tab && VALID_TABS.includes(e.state.tab)) {
+        setActiveTab(e.state.tab)
+        return
+      }
+      const param = new URLSearchParams(window.location.search).get('tab')
+      if (param && VALID_TABS.includes(param)) {
+        setActiveTab(param)
+      }
+    }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
@@ -455,7 +501,7 @@ export default function OperationalApp() {
     <>
       <AppShell
         activeTab={effectiveTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={navigateToTab}
         profile={profile}
         onSignOut={handleSignOut}
         activeShift={activeShift}
@@ -495,7 +541,7 @@ export default function OperationalApp() {
             transactions={transactions}
             ledgerEntries={ledgerEntries}
             activeShift={activeShift}
-            onNavigate={setActiveTab}
+            onNavigate={navigateToTab}
             onRefresh={refreshAll}
           />
         ) : effectiveTab === 'data' && isOwner ? (

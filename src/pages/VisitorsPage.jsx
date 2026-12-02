@@ -5,6 +5,7 @@ import { QrisProofUpload } from '../components/QrisProofUpload'
 import { visitRepo } from '../repositories/visitRepo'
 import { formatDateTime, formatRupiah, getLocalDateKey, isWithinOneHour } from '../utils/formatters'
 import { t } from '../utils/i18n'
+import { useHistoryBack } from '../utils/useHistoryBack'
 
 function getRangeKeys(preset, customStart, customEnd) {
   const now = new Date()
@@ -48,6 +49,13 @@ export function VisitorsPage({
   const [pendingProofWebp, setPendingProofWebp] = useState(null)
   const [savingProof, setSavingProof] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
+
+  useHistoryBack(
+    Boolean(activeVisitProofModal),
+    () => setActiveVisitProofModal(null),
+    'visitor-qris'
+  )
+  useHistoryBack(Boolean(deleteTarget), () => setDeleteTarget(null), 'visitor-delete')
 
   const isOwner = profile?.role === 'owner'
 

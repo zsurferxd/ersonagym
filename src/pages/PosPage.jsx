@@ -5,6 +5,7 @@ import { QrisProofUpload } from '../components/QrisProofUpload'
 import { posRepo } from '../repositories/posRepo'
 import { formatDateTime, formatRupiah, isWithinOneHour } from '../utils/formatters'
 import { t, translateCategory } from '../utils/i18n'
+import { useHistoryBack } from '../utils/useHistoryBack'
 
 export function PosPage({
   lang = 'id',
@@ -30,6 +31,10 @@ export function PosPage({
   const [pendingProofWebp, setPendingProofWebp] = useState(null)
   const [savingProof, setSavingProof] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
+
+  useHistoryBack(showAddMenu, () => setShowAddMenu(false), 'pos-add-menu')
+  useHistoryBack(Boolean(activeTxProofModal), () => setActiveTxProofModal(null), 'pos-qris')
+  useHistoryBack(Boolean(deleteTarget), () => setDeleteTarget(null), 'pos-delete')
   const [statusMessage, setStatusMessage] = useState('')
   const [error, setError] = useState('')
 

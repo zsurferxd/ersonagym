@@ -16,6 +16,7 @@ import {
   isWithinOneHour,
 } from '../utils/formatters'
 import { t } from '../utils/i18n'
+import { useHistoryBack } from '../utils/useHistoryBack'
 
 function computeEndDate(startDateStr, months) {
   if (!startDateStr) return ''
@@ -88,6 +89,13 @@ export function MembersPage({
   const isOwner = profile?.role === 'owner'
   const [deleteVisitTarget, setDeleteVisitTarget] = useState(null)
   const [statusMessage, setStatusMessage] = useState('')
+
+  useHistoryBack(showNewForm, () => setShowNewForm(false), 'new-member')
+  useHistoryBack(Boolean(renewMember), () => setRenewMember(null), 'renew-member')
+  useHistoryBack(Boolean(selectedMemberId), () => setSelectedMemberId(null), 'member-detail')
+  useHistoryBack(showQrModal, () => setShowQrModal(false), 'member-checkin')
+  useHistoryBack(subTab === 'activity', () => setSubTab('list'), 'member-activity')
+  useHistoryBack(Boolean(deleteVisitTarget), () => setDeleteVisitTarget(null), 'member-visit-delete')
 
   const selectedMember = useMemo(
     () => members.find((m) => m.id === selectedMemberId) || null,
