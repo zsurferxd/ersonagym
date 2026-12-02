@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react'
+import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { MemberDetailModal } from '../components/MemberDetailModal'
 import { QrCheckInModal } from '../components/QrCheckInModal'
 import { QrisProofUpload } from '../components/QrisProofUpload'
@@ -12,6 +13,7 @@ import {
   formatDateTime,
   formatRupiah,
   getLocalDateKey,
+  isWithinOneHour,
 } from '../utils/formatters'
 import { t } from '../utils/i18n'
 
@@ -83,6 +85,10 @@ export function MembersPage({
   const canEditMembers = hasStaffPermission(profile, 'edit_members')
   const monthlyPrice = settings?.memberMonthlyPrice || 175000
 
+  const isOwner = profile?.role === 'owner'
+  const [deleteVisitTarget, setDeleteVisitTarget] = useState(null)
+  const [statusMessage, setStatusMessage] = useState('')
+
   const selectedMember = useMemo(
     () => members.find((m) => m.id === selectedMemberId) || null,
     [members, selectedMemberId]
@@ -123,21 +129,27 @@ export function MembersPage({
     const { todayKey, monthStartKey } = dateKeys
     const mVisits = memberRepo.getVisitsInRangeFromList(members, monthStartKey, todayKey).map((v) => ({
       id: `m-${v.id}`,
+      rawId: v.id,
+      targetType: 'member_visit',
       visitedAt: v.visitedAt,
       kind: 'member',
       code: v.memberCode,
       name: v.memberName,
       detail: v.method.toUpperCase(),
       recordedByName: v.recordedByName || '',
+      amount: 0,
     }))
     const wVisits = visitRepo.getVisitsInRangeFromList(visits, monthStartKey, todayKey).map((v) => ({
       id: `w-${v.id}`,
+      rawId: v.id,
+      targetType: 'visit',
       visitedAt: v.visitedAt,
       kind: 'walkin',
       code: 'HARIAN',
       name: v.visitorName,
       detail: `${v.qty} org`,
       recordedByName: v.recordedByName || '',
+      amount: v.totalAmount || 0,
     }))
     return [...mVisits, ...wVisits].sort((a, b) => new Date(b.visitedAt) - new Date(a.visitedAt))
   }, [members, visits, dateKeys])
@@ -487,6 +499,15 @@ export function MembersPage({
         </section>
       ) : null}
 
+      {statusMessage ? (
+        <div
+          role="status"
+          className="rounded-md border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-semibold text-signal-success"
+        >
+          {statusMessage}
+        </div>
+      ) : null}
+
       {subTab === 'activity' ? (
         <section className="rounded-lg border border-border-subtle bg-surface overflow-hidden">
           <div className="border-b border-border-subtle px-5 py-4">
@@ -505,35 +526,64 @@ export function MembersPage({
                     <th className="py-3 px-4">{t(lang, 'name')}</th>
                     <th className="py-3 px-4">Dicatat Oleh</th>
                     <th className="py-3 px-4 text-right">Detail</th>
+                    <th className="py-3 px-4 text-right">{t(lang, 'actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle text-xs">
-                  {todayVisitsCombined.slice(0, 80).map((item) => (
-                    <tr key={item.id} className="hover:bg-canvas/60">
-                      <td className="py-3 px-4 font-mono text-ink-muted tabular-nums whitespace-nowrap">
-                        {formatDateTime(item.visitedAt)}
-                      </td>
-                      <td className="py-3 px-4">
-                        <span
-                          className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
-                            item.kind === 'member'
-                              ? 'bg-brand-tint text-brand-primary-hover border border-brand-border'
-                              : 'bg-canvas text-abyssal border border-border-subtle'
-                          }`}
-                        >
-                          {item.kind === 'member'
-                            ? t(lang, 'memberCheckInsLabel')
-                            : t(lang, 'walkInVisitorsLabel')}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 font-mono font-semibold text-abyssal">{item.code}</td>
-                      <td className="py-3 px-4 font-semibold text-abyssal">{item.name}</td>
-                      <td className="py-3 px-4 text-ink-muted">
-                        {item.recordedByName || 'Staf Costa Gym'}
-                      </td>
-                      <td className="py-3 px-4 text-right font-mono text-ink-muted">{item.detail}</td>
-                    </tr>
-                  ))}
+                  {todayVisitsCombined.slice(0, 80).map((item) => {
+                    const directDelete = isOwner || isWithinOneHour(item.visitedAt)
+                    return (
+                      <tr key={item.id} className="hover:bg-canvas/60">
+                        <td className="py-3 px-4 font-mono text-ink-muted tabular-nums whitespace-nowrap">
+                          {formatDateTime(item.visitedAt)}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
+                              item.kind === 'member'
+                                ? 'bg-brand-tint text-brand-primary-hover border border-brand-border'
+                                : 'bg-canvas text-abyssal border border-border-subtle'
+                            }`}
+                          >
+                            {item.kind === 'member'
+                              ? t(lang, 'memberCheckInsLabel')
+                              : t(lang, 'walkInVisitorsLabel')}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 font-mono font-semibold text-abyssal">{item.code}</td>
+                        <td className="py-3 px-4 font-semibold text-abyssal">{item.name}</td>
+                        <td className="py-3 px-4 text-ink-muted">
+                          {item.recordedByName || 'Staf Costa Gym'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono text-ink-muted">{item.detail}</td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setDeleteVisitTarget({
+                                targetType: item.targetType,
+                                targetId: item.rawId,
+                                summary:
+                                  item.kind === 'member'
+                                    ? `Kunjungan Member: ${item.name} (${item.code} · ${formatDateTime(item.visitedAt)})`
+                                    : `Pengunjung Harian: ${item.name} (${item.detail} · ${formatDateTime(item.visitedAt)})`,
+                                amount: item.amount,
+                                recordedByName: item.recordedByName,
+                                occurredAt: item.visitedAt,
+                              })
+                            }
+                            className={`min-h-[30px] rounded border px-2.5 text-[11px] font-semibold ${
+                              directDelete
+                                ? 'border-red-200 bg-surface text-signal-danger hover:bg-red-50'
+                                : 'border-amber-300 bg-[#FEF3C7] text-[#92400E] hover:bg-amber-200'
+                            }`}
+                          >
+                            {directDelete ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -960,6 +1010,16 @@ export function MembersPage({
           onRecordVisit={handleRecordVisit}
         />
       ) : null}
+
+      <DeleteOrRequestModal
+        item={deleteVisitTarget}
+        isOwner={isOwner}
+        onClose={() => setDeleteVisitTarget(null)}
+        onSuccess={async (msg) => {
+          setStatusMessage(msg)
+          await onRefresh()
+        }}
+      />
     </div>
   )
 }

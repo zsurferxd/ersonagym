@@ -3,7 +3,7 @@ import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { MediaImage } from '../components/MediaImage'
 import { QrisProofUpload } from '../components/QrisProofUpload'
 import { posRepo } from '../repositories/posRepo'
-import { formatDateTime, formatRupiah } from '../utils/formatters'
+import { formatDateTime, formatRupiah, isWithinOneHour } from '../utils/formatters'
 import { t, translateCategory } from '../utils/i18n'
 
 export function PosPage({
@@ -469,15 +469,16 @@ export function PosPage({
                               summary: `${tx.receiptNo} · ${tx.customerName} (${tx.category})`,
                               amount: tx.totalAmount,
                               recordedByName: tx.recordedByName,
+                              occurredAt: tx.createdAt,
                             })
                           }
                           className={`min-h-[30px] rounded border px-2.5 text-[11px] font-semibold ${
-                            isOwner
+                            isOwner || isWithinOneHour(tx.createdAt)
                               ? 'border-red-200 bg-surface text-signal-danger hover:bg-red-50'
                               : 'border-amber-300 bg-[#FEF3C7] text-[#92400E] hover:bg-amber-200'
                           }`}
                         >
-                          {isOwner ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
+                          {isOwner || isWithinOneHour(tx.createdAt) ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
                         </button>
                       </div>
                     </td>

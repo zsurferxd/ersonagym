@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabase'
-import { getLocalDateKey } from '../utils/formatters'
+import { formatStaffName, getLocalDateKey } from '../utils/formatters'
 
 function mapLedger(row) {
   return {
@@ -11,7 +11,7 @@ function mapLedger(row) {
     paymentMethod: row.payment_method || 'Tunai',
     notes: row.notes || '',
     recordedBy: row.recorded_by || null,
-    recordedByName: row.recorded_by_name || '',
+    recordedByName: formatStaffName(row.recorded_by_name),
     createdAt: row.created_at,
   }
 }

@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase'
+import { formatStaffName } from '../utils/formatters'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const CLEANUP_THROTTLE_MS = 6 * 60 * 60 * 1000
@@ -13,9 +14,9 @@ function mapDeletionRequest(row) {
     reason: row.reason || '',
     status: row.status || 'pending',
     requestedBy: row.requested_by || null,
-    requestedByName: row.requested_by_name || '',
+    requestedByName: formatStaffName(row.requested_by_name),
     reviewedBy: row.reviewed_by || null,
-    reviewedByName: row.reviewed_by_name || '',
+    reviewedByName: formatStaffName(row.reviewed_by_name),
     reviewNotes: row.review_notes || '',
     reviewedAt: row.reviewed_at || null,
     createdAt: row.created_at,
@@ -32,9 +33,9 @@ function mapTrashVisit(row) {
     totalAmount: Number(row.total_amount) || 0,
     paymentMethod: row.payment_method,
     occurredAt: row.visited_at,
-    recordedByName: row.recorded_by_name || '',
+    recordedByName: formatStaffName(row.recorded_by_name),
     deletedAt: row.deleted_at,
-    deletedByName: row.deleted_by_name || '',
+    deletedByName: formatStaffName(row.deleted_by_name),
     deleteReason: row.delete_reason || '',
     title: `Pengunjung Harian: ${row.visitor_name || 'Pengunjung'} (${row.qty || 1}x)`,
     category: 'Tiket Harian',
@@ -53,11 +54,29 @@ function mapTrashTransaction(row) {
     paymentMethod: row.payment_method,
     items: Array.isArray(row.items) ? row.items : [],
     occurredAt: row.created_at,
-    recordedByName: row.recorded_by_name || '',
+    recordedByName: formatStaffName(row.recorded_by_name),
     deletedAt: row.deleted_at,
-    deletedByName: row.deleted_by_name || '',
+    deletedByName: formatStaffName(row.deleted_by_name),
     deleteReason: row.delete_reason || '',
     title: `${row.receipt_no} · ${row.customer_name} (${row.category})`,
+  }
+}
+
+function mapTrashMemberVisit(row) {
+  const memberName = row.members?.name || 'Member'
+  const memberCode = row.members?.member_code || ''
+  return {
+    id: row.id,
+    targetType: 'member_visit',
+    memberId: row.member_id,
+    totalAmount: 0,
+    occurredAt: row.visited_at,
+    recordedByName: formatStaffName(row.recorded_by_name),
+    deletedAt: row.deleted_at,
+    deletedByName: formatStaffName(row.deleted_by_name),
+    deleteReason: row.delete_reason || '',
+    title: `Kunjungan Member: ${memberName}${memberCode ? ` (${memberCode})` : ''}`,
+    category: 'Member',
   }
 }
 
@@ -138,6 +157,17 @@ export const trashRepo = {
     return true
   },
 
+  async staffSoftDeleteRecent({ targetType, targetId, reason = '' }) {
+    const { error } = await supabase.rpc('staff_soft_delete_recent_item', {
+      p_target_type: targetType,
+      p_target_id: targetId,
+      p_reason: String(reason || '').trim(),
+    })
+
+    if (error) throw new Error(error.message || 'Gagal menghapus riwayat.')
+    return true
+  },
+
   async reviewRequest({ requestId, decision, reviewNotes = '' }) {
     const { error } = await supabase.rpc('owner_review_deletion_request', {
       p_request_id: requestId,
@@ -160,7 +190,7 @@ export const trashRepo = {
   },
 
   async getTrashItems() {
-    const [visitsRes, txRes] = await Promise.all([
+    const [visitsRes, txRes, memberVisitsRes] = await Promise.all([
       supabase
         .from('visits')
         .select(
@@ -175,6 +205,13 @@ export const trashRepo = {
         )
         .not('deleted_at', 'is', null)
         .order('deleted_at', { ascending: false }),
+      supabase
+        .from('member_visits')
+        .select(
+          'id, member_id, visited_at, method, recorded_by_name, deleted_at, deleted_by_name, delete_reason, members(name, member_code)'
+        )
+        .not('deleted_at', 'is', null)
+        .order('deleted_at', { ascending: false }),
     ])
 
     if (visitsRes.error) {
@@ -183,17 +220,24 @@ export const trashRepo = {
     if (txRes.error) {
       throw new Error(txRes.error.message || 'Gagal memuat transaksi di tong sampah.')
     }
+    if (memberVisitsRes.error) {
+      throw new Error(
+        memberVisitsRes.error.message || 'Gagal memuat kunjungan member di tong sampah.'
+      )
+    }
 
     const visits = (visitsRes.data || []).map(mapTrashVisit)
     const transactions = (txRes.data || []).map(mapTrashTransaction)
+    const memberVisits = (memberVisitsRes.data || []).map(mapTrashMemberVisit)
 
-    const items = [...visits, ...transactions].sort(
+    const items = [...visits, ...transactions, ...memberVisits].sort(
       (a, b) => new Date(b.deletedAt) - new Date(a.deletedAt)
     )
 
     return {
       visits,
       transactions,
+      memberVisits,
       items,
     }
   },

@@ -3,7 +3,7 @@ import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { MediaImage } from '../components/MediaImage'
 import { QrisProofUpload } from '../components/QrisProofUpload'
 import { visitRepo } from '../repositories/visitRepo'
-import { formatDateTime, formatRupiah, getLocalDateKey } from '../utils/formatters'
+import { formatDateTime, formatRupiah, getLocalDateKey, isWithinOneHour } from '../utils/formatters'
 import { t } from '../utils/i18n'
 
 function getRangeKeys(preset, customStart, customEnd) {
@@ -339,15 +339,16 @@ export function VisitorsPage({
                               summary: `Pengunjung Harian: ${v.visitorName} (${v.qty}x · ${formatDateTime(v.visitedAt)})`,
                               amount: v.totalAmount,
                               recordedByName: v.recordedByName,
+                              occurredAt: v.visitedAt,
                             })
                           }
                           className={`min-h-[30px] rounded border px-2.5 text-[11px] font-semibold ${
-                            isOwner
+                            isOwner || isWithinOneHour(v.visitedAt)
                               ? 'border-red-200 bg-surface text-signal-danger hover:bg-red-50'
                               : 'border-amber-300 bg-[#FEF3C7] text-[#92400E] hover:bg-amber-200'
                           }`}
                         >
-                          {isOwner ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
+                          {isOwner || isWithinOneHour(v.visitedAt) ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
                         </button>
                       </div>
                     </td>

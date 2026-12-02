@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { trashRepo } from '../repositories/trashRepo'
-import { formatRupiah } from '../utils/formatters'
+import { formatRupiah, isWithinOneHour } from '../utils/formatters'
 
 /**
  * Unified dialog for soft-deleting history (Owner -> Tong Sampah)
@@ -28,6 +28,8 @@ export function DeleteOrRequestModal({
 
   if (!item) return null
 
+  const canDirectDelete = isOwner || isWithinOneHour(item?.occurredAt)
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
@@ -40,6 +42,13 @@ export function DeleteOrRequestModal({
           reason: reason.trim() || 'Dihapus langsung oleh Owner',
         })
         onSuccess('Data dipindahkan ke Tong Sampah (otomatis bersih dalam 3 bulan).')
+      } else if (canDirectDelete) {
+        await trashRepo.staffSoftDeleteRecent({
+          targetType: item.targetType,
+          targetId: item.targetId,
+          reason: reason.trim() || 'Dihapus Staff (< 1 jam)',
+        })
+        onSuccess('Data berhasil dihapus dan dipindahkan ke Tong Sampah.')
       } else {
         await trashRepo.createDeleteRequest({
           targetType: item.targetType,
@@ -75,12 +84,14 @@ export function DeleteOrRequestModal({
         <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
           <div>
             <h3 id={`${inputId}-title`} className="text-base font-bold text-abyssal">
-              {isOwner ? 'Pindahkan ke Tong Sampah' : 'Ajukan Hapus Riwayat'}
+              {canDirectDelete ? 'Pindahkan ke Tong Sampah' : 'Ajukan Hapus Riwayat'}
             </h3>
             <p className="text-xs text-ink-muted mt-0.5">
               {isOwner
                 ? 'Laporan keuangan otomatis menyesuaikan dan data dapat dipulihkan dari Tong Sampah.'
-                : 'Penghapusan harus disetujui Owner agar catatan keuangan tetap aman.'}
+                : canDirectDelete
+                  ? 'Data baru dibuat kurang dari 1 jam sehingga dapat langsung dihapus.'
+                  : 'Data sudah lebih dari 1 jam. Penghapusan harus disetujui Owner.'}
             </p>
           </div>
           <button
@@ -113,12 +124,12 @@ export function DeleteOrRequestModal({
         <form onSubmit={handleSubmit} className="space-y-3">
           <div>
             <label htmlFor={inputId} className="block text-xs font-semibold text-abyssal mb-1">
-              {isOwner ? 'Catatan Penghapusan (Opsional)' : 'Alasan / Catatan Penghapusan (Wajib)'}
+              {canDirectDelete ? 'Catatan Penghapusan (Opsional)' : 'Alasan / Catatan Penghapusan (Wajib)'}
             </label>
             <input
               id={inputId}
               type="text"
-              required={!isOwner}
+              required={!canDirectDelete}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Contoh: salah catat jumlah atau input ganda"
@@ -139,14 +150,14 @@ export function DeleteOrRequestModal({
               type="submit"
               disabled={submitting}
               className={`min-h-[40px] rounded-md px-4 text-xs font-semibold text-white disabled:opacity-60 ${
-                isOwner
+                canDirectDelete
                   ? 'bg-signal-danger hover:opacity-90'
                   : 'bg-brand-primary hover:bg-brand-primary-hover'
               }`}
             >
               {submitting
                 ? 'Memproses...'
-                : isOwner
+                : canDirectDelete
                   ? 'Hapus ke Tong Sampah'
                   : 'Kirim Permintaan'}
             </button>

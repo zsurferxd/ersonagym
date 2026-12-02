@@ -1,6 +1,6 @@
 import { uploadWebpToR2 } from '../lib/mediaClient'
 import { supabase } from '../lib/supabase'
-import { getLocalDateKey } from '../utils/formatters'
+import { formatStaffName, getLocalDateKey } from '../utils/formatters'
 import { posRepo } from './posRepo'
 import { settingsRepo } from './settingsRepo'
 import { shiftRepo } from './shiftRepo'
@@ -17,9 +17,9 @@ function mapVisit(row) {
     visitedAt: row.visited_at,
     shiftId: row.shift_id || null,
     recordedBy: row.recorded_by || null,
-    recordedByName: row.recorded_by_name || '',
+    recordedByName: formatStaffName(row.recorded_by_name),
     deletedAt: row.deleted_at || null,
-    deletedByName: row.deleted_by_name || '',
+    deletedByName: formatStaffName(row.deleted_by_name),
     deleteReason: row.delete_reason || '',
   }
 }

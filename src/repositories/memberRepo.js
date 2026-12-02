@@ -1,6 +1,6 @@
 import { uploadWebpToR2 } from '../lib/mediaClient'
 import { supabase } from '../lib/supabase'
-import { daysRemaining, getLocalDateKey, getMemberStatus } from '../utils/formatters'
+import { daysRemaining, formatStaffName, getLocalDateKey, getMemberStatus } from '../utils/formatters'
 import { posRepo } from './posRepo'
 import { settingsRepo } from './settingsRepo'
 
@@ -28,7 +28,7 @@ function mapPeriodRow(row) {
     totalAmount: Number(row.total_amount) || 0,
     paymentMethod: row.payment_method || 'Tunai',
     transactionId: row.transaction_id || null,
-    recordedByName: row.recorded_by_name || '',
+    recordedByName: formatStaffName(row.recorded_by_name),
     notes: row.notes || '',
     createdAt: row.created_at,
   }
@@ -42,7 +42,7 @@ function mapMemberRow(row) {
           id: v.id,
           visitedAt: v.visited_at,
           method: v.method || 'qr',
-          recordedByName: v.recorded_by_name || '',
+          recordedByName: formatStaffName(v.recorded_by_name),
         }))
         .sort((a, b) => new Date(b.visitedAt) - new Date(a.visitedAt))
     : []

@@ -1,6 +1,6 @@
 import { uploadWebpToR2 } from '../lib/mediaClient'
 import { supabase } from '../lib/supabase'
-import { getLocalDateKey } from '../utils/formatters'
+import { formatStaffName, getLocalDateKey } from '../utils/formatters'
 import { shiftRepo } from './shiftRepo'
 
 function createReceiptNumber() {
@@ -36,9 +36,9 @@ function mapTransaction(row) {
     items: Array.isArray(row.items) ? row.items : [],
     totalAmount: Number(row.total_amount) || 0,
     recordedBy: row.recorded_by || null,
-    recordedByName: row.recorded_by_name || '',
+    recordedByName: formatStaffName(row.recorded_by_name),
     deletedAt: row.deleted_at || null,
-    deletedByName: row.deleted_by_name || '',
+    deletedByName: formatStaffName(row.deleted_by_name),
     deleteReason: row.delete_reason || '',
     createdAt: row.created_at,
   }

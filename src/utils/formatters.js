@@ -65,6 +65,16 @@ export function getLocalDateKey(iso) {
   return `${year}-${month}-${day}`
 }
 
+export function formatStaffName(name) {
+  return String(name || '').replace(/\s*\(@[^)]+\)\s*$/, '').trim()
+}
+
+export function isWithinOneHour(iso) {
+  if (!iso) return false
+  const diff = Date.now() - new Date(iso).getTime()
+  return diff >= 0 && diff < 60 * 60 * 1000
+}
+
 export function buildWhatsAppUrl(phone, message) {
   const digits = String(phone || '').replace(/\D/g, '')
   const normalized = digits.startsWith('0')
