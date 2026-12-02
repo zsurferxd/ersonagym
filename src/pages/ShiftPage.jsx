@@ -1,14 +1,8 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { hasStaffPermission } from '../repositories/authRepo'
-import { shiftRepo } from '../repositories/shiftRepo'
-import { formatDateTime, formatRupiah } from '../utils/formatters'
+import { isEarlyShiftCloseTime, shiftRepo } from '../repositories/shiftRepo'
+import { formatDateTime, formatRupiah, formatTime } from '../utils/formatters'
 import { t } from '../utils/i18n'
-
-const SHIFT_PRESETS = [
-  { label: 'Pagi', timeRange: '07:00 - 15:00' },
-  { label: 'Sore', timeRange: '14:00 - 22:00' },
-  { label: 'Shift Manual', timeRange: '08:00 - 20:00' },
-]
 
 export function ShiftPage({
   lang = 'id',
@@ -19,18 +13,20 @@ export function ShiftPage({
   onRefresh,
 }) {
   const formId = useId()
-  const [cashierName, setCashierName] = useState(profile?.fullName || '')
-  const [shiftLabel, setShiftLabel] = useState('Pagi')
-  const [timeRange, setTimeRange] = useState('07:00 - 15:00')
-  const [openingCash, setOpeningCash] = useState('200000')
-  const [openingNotes, setOpeningNotes] = useState('')
-  const [openingBusy, setOpeningBusy] = useState(false)
-
   const [actualCash, setActualCash] = useState('')
   const [closingNotes, setClosingNotes] = useState('')
   const [showConfirmClose, setShowConfirmClose] = useState(false)
   const [closingBusy, setClosingBusy] = useState(false)
+  const [closedSuccessMsg, setClosedSuccessMsg] = useState('')
   const [error, setError] = useState('')
+  const [nowTick, setNowTick] = useState(() => new Date())
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNowTick(new Date())
+    }, 30000)
+    return () => clearInterval(timer)
+  }, [])
 
   useEffect(() => {
     if (!showConfirmClose) return undefined
@@ -47,36 +43,15 @@ export function ShiftPage({
   )
 
   const parsedActual = actualCash === '' ? null : Math.max(0, Math.round(Number(actualCash) || 0))
-  const variance =
-    summary && parsedActual !== null ? parsedActual - summary.expectedCash : null
-
+  const variance = summary && parsedActual !== null ? parsedActual - summary.expectedCash : null
+  const isEarlyClose = isEarlyShiftCloseTime(nowTick)
   const canViewHistory = hasStaffPermission(profile, 'view_shift_history')
-
-  const handleOpenShift = async (e) => {
-    e.preventDefault()
-    setOpeningBusy(true)
-    setError('')
-    try {
-      await shiftRepo.openShift({
-        cashierName: cashierName.trim() || profile?.fullName || 'Karyawan',
-        shiftLabel,
-        timeRange,
-        openingCash: Number(openingCash) || 0,
-        notes: openingNotes,
-      })
-      setOpeningNotes('')
-      await onRefresh()
-    } catch (err) {
-      setError(err.message || 'Gagal membuka shift.')
-    } finally {
-      setOpeningBusy(false)
-    }
-  }
 
   const handleConfirmCloseShift = async () => {
     if (!activeShift || !summary) return
     setClosingBusy(true)
     setError('')
+    setClosedSuccessMsg('')
     try {
       const actualVal = parsedActual !== null ? parsedActual : summary.expectedCash
       await shiftRepo.closeActiveShift({
@@ -84,12 +59,15 @@ export function ShiftPage({
         actualCash: actualVal,
         notes: closingNotes,
       })
+      await onRefresh()
       setShowConfirmClose(false)
       setActualCash('')
       setClosingNotes('')
-      await onRefresh()
+      setClosedSuccessMsg(
+        'Laporan penutupan shift tersimpan. Perhitungan shift berikutnya otomatis dimulai dari sekarang.'
+      )
     } catch (err) {
-      setError(err.message || 'Gagal menutup shift kasir.')
+      setError(err.message || 'Gagal menutup shift.')
     } finally {
       setClosingBusy(false)
     }
@@ -106,112 +84,36 @@ export function ShiftPage({
         </div>
       ) : null}
 
+      {closedSuccessMsg ? (
+        <div
+          role="status"
+          className="rounded-md border border-emerald-200 bg-[#F0FDF4] px-4 py-3 text-xs font-semibold text-signal-success"
+        >
+          {closedSuccessMsg}
+        </div>
+      ) : null}
+
       {!activeShift ? (
-        <section className="max-w-xl rounded-lg border border-border-subtle bg-surface p-6 space-y-4">
-          <h2 className="text-base font-bold text-abyssal">{t(lang, 'openShift')}</h2>
-          <form onSubmit={handleOpenShift} className="space-y-4">
-            <div>
-              <label htmlFor={`${formId}-cashier`} className="block text-xs font-semibold text-abyssal mb-1">
-                {t(lang, 'cashierName')}
-              </label>
-              <input
-                id={`${formId}-cashier`}
-                type="text"
-                required
-                value={cashierName}
-                onChange={(e) => setCashierName(e.target.value)}
-                className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor={`${formId}-sched`} className="block text-xs font-semibold text-abyssal mb-1">
-                  {t(lang, 'shiftSchedule')}
-                </label>
-                <select
-                  id={`${formId}-sched`}
-                  value={shiftLabel}
-                  onChange={(e) => {
-                    const preset = SHIFT_PRESETS.find((s) => s.label === e.target.value)
-                    setShiftLabel(e.target.value)
-                    if (preset) setTimeRange(preset.timeRange)
-                  }}
-                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
-                >
-                  {SHIFT_PRESETS.map((s) => (
-                    <option key={s.label} value={s.label}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor={`${formId}-range`} className="block text-xs font-semibold text-abyssal mb-1">
-                  {t(lang, 'timeRange')}
-                </label>
-                <input
-                  id={`${formId}-range`}
-                  type="text"
-                  required
-                  value={timeRange}
-                  onChange={(e) => setTimeRange(e.target.value)}
-                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor={`${formId}-open-cash`} className="block text-xs font-semibold text-abyssal mb-1">
-                {t(lang, 'openingCash')}
-              </label>
-              <input
-                id={`${formId}-open-cash`}
-                type="number"
-                min={0}
-                required
-                value={openingCash}
-                onChange={(e) => setOpeningCash(e.target.value)}
-                className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
-              />
-            </div>
-
-            <div>
-              <label htmlFor={`${formId}-open-notes`} className="block text-xs font-semibold text-abyssal mb-1">
-                {t(lang, 'notesOptional')}
-              </label>
-              <input
-                id={`${formId}-open-notes`}
-                type="text"
-                value={openingNotes}
-                onChange={(e) => setOpeningNotes(e.target.value)}
-                className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={openingBusy}
-              className="w-full min-h-[44px] rounded-md bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
-            >
-              {openingBusy ? t(lang, 'saving') : t(lang, 'openShiftBtn')}
-            </button>
-          </form>
-        </section>
+        <div className="rounded-lg border border-border-subtle bg-surface p-8 text-center text-sm text-ink-muted">
+          {t(lang, 'loadingData')}
+        </div>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-          {/* Drawer Recap */}
+          {/* Active Continuous Shift Summary */}
           <section className="xl:col-span-7 rounded-lg border border-border-subtle bg-surface p-5 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle pb-3">
               <div>
-                <span className="inline-flex rounded bg-[#F0FDF4] px-2 py-0.5 text-[11px] font-bold text-[#15803D] border border-emerald-200">
-                  {t(lang, 'activeShiftBadge')}
-                </span>
-                <h2 className="text-lg font-bold text-abyssal mt-1">
-                  {activeShift.cashierName} - {activeShift.shiftLabel} ({activeShift.timeRange})
-                </h2>
-                <p className="font-mono text-xs text-ink-muted">
-                  Dibuka: {formatDateTime(activeShift.openedAt)}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex rounded bg-[#F0FDF4] px-2 py-0.5 text-[11px] font-bold text-[#15803D] border border-emerald-200">
+                    {t(lang, 'activeShiftBadge')}
+                  </span>
+                  <span className="rounded bg-canvas px-2 py-0.5 font-mono text-[11px] font-semibold text-abyssal border border-border-subtle">
+                    {t(lang, 'shiftHoursBanner')}
+                  </span>
+                </div>
+                <h2 className="text-lg font-bold text-abyssal mt-2">{t(lang, 'drawerRecap')}</h2>
+                <p className="font-mono text-xs text-ink-muted mt-0.5">
+                  Dihitung sejak penutupan terakhir: {formatDateTime(activeShift.openedAt)}
                 </p>
               </div>
               <span className="font-mono text-xs font-semibold text-abyssal tabular-nums">
@@ -220,18 +122,6 @@ export function ShiftPage({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="rounded-md border border-border-subtle bg-canvas p-3.5">
-                <p className="text-xs text-ink-muted">{t(lang, 'initialDrawer')}</p>
-                <p className="mt-1 font-mono text-base font-bold text-abyssal tabular-nums">
-                  {formatRupiah(activeShift.openingCash)}
-                </p>
-              </div>
-              <div className="rounded-md border border-border-subtle bg-canvas p-3.5">
-                <p className="text-xs text-ink-muted">{t(lang, 'cashIn')}</p>
-                <p className="mt-1 font-mono text-base font-bold text-abyssal tabular-nums">
-                  {formatRupiah(summary?.cashTotal || 0)}
-                </p>
-              </div>
               <div className="rounded-md border border-brand-border bg-brand-tint p-3.5">
                 <p className="text-xs font-semibold text-brand-primary-hover">
                   {t(lang, 'targetDrawer')}
@@ -240,19 +130,25 @@ export function ShiftPage({
                   {formatRupiah(summary?.expectedCash || 0)}
                 </p>
               </div>
+              <div className="rounded-md border border-border-subtle bg-canvas p-3.5">
+                <p className="text-xs text-ink-muted">QRIS</p>
+                <p className="mt-1 font-mono text-base font-bold text-abyssal tabular-nums">
+                  {formatRupiah(summary?.qrisTotal || 0)}
+                </p>
+              </div>
+              <div className="rounded-md border border-border-subtle bg-canvas p-3.5">
+                <p className="text-xs text-ink-muted">Transfer</p>
+                <p className="mt-1 font-mono text-base font-bold text-abyssal tabular-nums">
+                  {formatRupiah(summary?.transferTotal || 0)}
+                </p>
+              </div>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
               <div className="rounded border border-border-subtle p-3">
-                <p className="text-ink-muted">QRIS</p>
+                <p className="text-ink-muted">Total Omzet Shift</p>
                 <p className="mt-1 font-mono font-bold text-abyssal tabular-nums">
-                  {formatRupiah(summary?.qrisTotal || 0)}
-                </p>
-              </div>
-              <div className="rounded border border-border-subtle p-3">
-                <p className="text-ink-muted">Transfer</p>
-                <p className="mt-1 font-mono font-bold text-abyssal tabular-nums">
-                  {formatRupiah(summary?.transferTotal || 0)}
+                  {formatRupiah(summary?.totalRevenue || 0)}
                 </p>
               </div>
               <div className="rounded border border-border-subtle p-3">
@@ -262,23 +158,47 @@ export function ShiftPage({
                 </p>
               </div>
               <div className="rounded border border-border-subtle p-3">
-                <p className="text-ink-muted">{t(lang, 'membership')} + POS</p>
+                <p className="text-ink-muted">{t(lang, 'membership')}</p>
                 <p className="mt-1 font-mono font-bold text-abyssal tabular-nums">
-                  {formatRupiah(
-                    (summary?.byCategory?.membership?.total || 0) +
-                      (summary?.byCategory?.belanja?.total || 0)
-                  )}
+                  {formatRupiah(summary?.byCategory?.membership?.total || 0)}
+                </p>
+              </div>
+              <div className="rounded border border-border-subtle p-3">
+                <p className="text-ink-muted">{t(lang, 'shop')}</p>
+                <p className="mt-1 font-mono font-bold text-abyssal tabular-nums">
+                  {formatRupiah(summary?.byCategory?.belanja?.total || 0)}
                 </p>
               </div>
             </div>
           </section>
 
-          {/* Close Shift Panel */}
+          {/* Close Shift Panel (Always Available, Warning if < 17:30) */}
           <section className="xl:col-span-5 rounded-lg border border-border-subtle bg-surface p-5 space-y-4">
-            <h2 className="text-base font-bold text-abyssal">{t(lang, 'closeCashier')}</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-abyssal">{t(lang, 'closeCashier')}</h2>
+              <span className="font-mono text-xs text-ink-muted tabular-nums">
+                Sekarang: {formatTime(nowTick.toISOString())}
+              </span>
+            </div>
+
+            {isEarlyClose ? (
+              <div
+                role="alert"
+                className="rounded-md border border-amber-300 bg-[#FEF3C7] px-3.5 py-3 space-y-1"
+              >
+                <p className="text-xs font-bold text-[#92400E]">
+                  {t(lang, 'earlyCloseWarningTitle')}
+                </p>
+                <p className="text-xs text-[#92400E]">{t(lang, 'earlyCloseWarningDesc')}</p>
+              </div>
+            ) : null}
+
             <div className="space-y-4">
               <div>
-                <label htmlFor={`${formId}-actual`} className="block text-xs font-semibold text-abyssal mb-1">
+                <label
+                  htmlFor={`${formId}-actual`}
+                  className="block text-xs font-semibold text-abyssal mb-1"
+                >
                   {t(lang, 'actualCash')}
                 </label>
                 <input
@@ -312,7 +232,10 @@ export function ShiftPage({
               ) : null}
 
               <div>
-                <label htmlFor={`${formId}-close-notes`} className="block text-xs font-semibold text-abyssal mb-1">
+                <label
+                  htmlFor={`${formId}-close-notes`}
+                  className="block text-xs font-semibold text-abyssal mb-1"
+                >
                   {t(lang, 'handoverNotes')}
                 </label>
                 <textarea
@@ -320,6 +243,7 @@ export function ShiftPage({
                   rows={3}
                   value={closingNotes}
                   onChange={(e) => setClosingNotes(e.target.value)}
+                  placeholder="Catatan uang laci atau serah terima (opsional)"
                   className="w-full rounded-md border border-border-subtle bg-surface p-3 text-sm text-abyssal"
                 />
               </div>
@@ -351,8 +275,8 @@ export function ShiftPage({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                  <th className="py-3 px-4">{t(lang, 'cashierName')}</th>
-                  <th className="py-3 px-4">{t(lang, 'shiftSchedule')}</th>
+                  <th className="py-3 px-4">Ditutup Oleh</th>
+                  <th className="py-3 px-4">Periode Perhitungan</th>
                   <th className="py-3 px-4">Waktu Tutup</th>
                   <th className="py-3 px-4 text-right">{t(lang, 'targetDrawer')}</th>
                   <th className="py-3 px-4 text-right">{t(lang, 'actualCash')}</th>
@@ -364,8 +288,8 @@ export function ShiftPage({
                 {closedShifts.map((s) => (
                   <tr key={s.id} className="hover:bg-canvas/60">
                     <td className="py-3 px-4 font-bold text-abyssal">{s.cashierName}</td>
-                    <td className="py-3 px-4">
-                      {s.shiftLabel} ({s.timeRange})
+                    <td className="py-3 px-4 font-mono text-ink-muted whitespace-nowrap">
+                      {formatDateTime(s.openedAt)}
                     </td>
                     <td className="py-3 px-4 font-mono text-ink-muted tabular-nums whitespace-nowrap">
                       {s.closedAt ? formatDateTime(s.closedAt) : '-'}
@@ -408,14 +332,25 @@ export function ShiftPage({
             role="dialog"
             aria-modal="true"
             aria-labelledby="confirm-close-shift-title"
-            className="relative z-10 w-full max-w-sm rounded-lg border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
+            className="relative z-10 w-full max-w-md rounded-lg border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
           >
             <h3 id="confirm-close-shift-title" className="text-base font-bold text-abyssal">
               {t(lang, 'confirmCloseTitle')}
             </h3>
+
+            {isEarlyClose ? (
+              <div className="rounded-md border border-amber-300 bg-[#FEF3C7] px-3.5 py-2.5 text-xs text-[#92400E] space-y-1">
+                <p className="font-bold">
+                  Peringatan: Belum saatnya tutup shift (sekarang pukul{' '}
+                  {formatTime(nowTick.toISOString())}, minimal tutup normal 17:30).
+                </p>
+                <p>Anda tetap diperbolehkan melanjutkan penutupan jika diperlukan.</p>
+              </div>
+            ) : null}
+
             <p className="text-sm text-ink-muted">
-              Tutup shift <strong className="text-abyssal">{activeShift?.cashierName}</strong> dengan
-              uang fisik aktual{' '}
+              Tutup shift atas nama <strong className="text-abyssal">{profile?.fullName}</strong>{' '}
+              dengan uang tunai fisik aktual{' '}
               <span className="font-mono font-bold text-abyssal">
                 {formatRupiah(parsedActual !== null ? parsedActual : summary?.expectedCash || 0)}
               </span>
@@ -434,9 +369,17 @@ export function ShiftPage({
                 type="button"
                 disabled={closingBusy}
                 onClick={handleConfirmCloseShift}
-                className="min-h-[40px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                className={`min-h-[40px] rounded-md px-4 text-xs font-semibold text-white disabled:opacity-60 ${
+                  isEarlyClose
+                    ? 'bg-signal-amber hover:opacity-90'
+                    : 'bg-brand-primary hover:bg-brand-primary-hover'
+                }`}
               >
-                {closingBusy ? t(lang, 'saving') : t(lang, 'confirmCloseBtn')}
+                {closingBusy
+                  ? t(lang, 'saving')
+                  : isEarlyClose
+                    ? t(lang, 'earlyCloseConfirmBtn')
+                    : t(lang, 'confirmCloseBtn')}
               </button>
             </div>
           </div>

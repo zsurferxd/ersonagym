@@ -29,11 +29,11 @@ export function MemberCard({ member, lang = 'id' }) {
       }
     : isExpiring
       ? {
-          label: lang === 'en' ? 'EXPIRING SOON' : 'HAMPIR HABIS',
+          label: 'HAMPIR HABIS',
           cls: 'bg-[#FEF3C7] text-[#92400E] border border-amber-300',
         }
       : {
-          label: lang === 'en' ? 'ACTIVE' : 'AKTIF',
+          label: 'AKTIF',
           cls: 'bg-[#F0FDF4] text-[#15803D] border border-emerald-200',
         }
 

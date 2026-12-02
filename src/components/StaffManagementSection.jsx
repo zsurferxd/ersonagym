@@ -24,6 +24,7 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
   const [actionError, setActionError] = useState('')
+  const [actionSuccess, setActionSuccess] = useState('')
   const [showCreateForm, setShowCreateForm] = useState(false)
   const [createForm, setCreateForm] = useState(EMPTY_CREATE_FORM)
   const [creating, setCreating] = useState(false)
@@ -40,7 +41,7 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
       const list = await authRepo.listStaff()
       setStaffList(list)
     } catch (err) {
-      setLoadError(err.message || 'Gagal memuat akun staf.')
+      setLoadError(err.message || 'Gagal memuat akun karyawan.')
     } finally {
       setLoading(false)
     }
@@ -57,7 +58,7 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
       })
       .catch((err) => {
         if (!active) return
-        setLoadError(err.message || 'Gagal memuat akun staf.')
+        setLoadError(err.message || 'Gagal memuat akun karyawan.')
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -82,6 +83,7 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
   const handleCreate = async (e) => {
     e.preventDefault()
     setActionError('')
+    setActionSuccess('')
     setCreating(true)
     try {
       await authRepo.createStaff({
@@ -93,9 +95,10 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
       })
       setCreateForm(EMPTY_CREATE_FORM)
       setShowCreateForm(false)
+      setActionSuccess('Akun karyawan baru berhasil dibuat.')
       await loadStaff()
     } catch (err) {
-      setActionError(err.message || 'Gagal menambah akun staf.')
+      setActionError(err.message || 'Gagal menambah akun karyawan.')
     } finally {
       setCreating(false)
     }
@@ -105,10 +108,12 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
     e.preventDefault()
     if (!editingStaff) return
     setActionError('')
+    setActionSuccess('')
     setSavingEdit(true)
     try {
       await authRepo.updateStaff({
         userId: editingStaff.id,
+        username: editingStaff.username.trim().toLowerCase(),
         fullName: editingStaff.fullName,
         role: editingStaff.role,
         isActive: editingStaff.isActive,
@@ -117,9 +122,10 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
       })
       setEditingStaff(null)
       setEditPassword('')
+      setActionSuccess('Perubahan akun karyawan berhasil disimpan.')
       await loadStaff()
     } catch (err) {
-      setActionError(err.message || 'Gagal menyimpan perubahan staf.')
+      setActionError(err.message || 'Gagal menyimpan perubahan karyawan.')
     } finally {
       setSavingEdit(false)
     }
@@ -128,13 +134,15 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
   const handleDeleteConfirm = async () => {
     if (!confirmDeleteUser) return
     setActionError('')
+    setActionSuccess('')
     setDeleting(true)
     try {
       await authRepo.deleteStaff(confirmDeleteUser.id)
       setConfirmDeleteUser(null)
+      setActionSuccess('Akun karyawan berhasil dihapus.')
       await loadStaff()
     } catch (err) {
-      setActionError(err.message || 'Gagal menghapus akun staf.')
+      setActionError(err.message || 'Gagal menghapus akun karyawan.')
     } finally {
       setDeleting(false)
     }
@@ -144,15 +152,16 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
     <section className="rounded-lg border border-border-subtle bg-surface">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
         <div>
-          <h3 className="text-base font-bold text-abyssal">{t(lang, 'staffManagement')}</h3>
+          <h2 className="text-base font-bold text-abyssal">{t(lang, 'staffManagement')}</h2>
           <p className="text-xs text-ink-muted mt-0.5">
-            Kelola username login staf, peran Owner/Kasir, dan izin khusus tiap kasir.
+            Kelola username, password, tipe akun Owner/Staff, serta izin akses khusus tiap karyawan.
           </p>
         </div>
         <button
           type="button"
           onClick={() => {
             setActionError('')
+            setActionSuccess('')
             setShowCreateForm((prev) => !prev)
           }}
           className="min-h-[40px] rounded-md bg-brand-primary px-3.5 text-xs font-semibold text-white hover:bg-brand-primary-hover transition-colors"
@@ -167,6 +176,15 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
           className="mx-5 mt-4 rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-signal-danger"
         >
           {actionError}
+        </div>
+      ) : null}
+
+      {actionSuccess ? (
+        <div
+          role="status"
+          className="mx-5 mt-4 rounded-md border border-emerald-200 bg-[#F0FDF4] px-3.5 py-2.5 text-xs font-semibold text-signal-success"
+        >
+          {actionSuccess}
         </div>
       ) : null}
 
@@ -195,7 +213,7 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
                     username: e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''),
                   }))
                 }
-                placeholder="kasir.pagi"
+                placeholder="staff.pagi"
                 className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-mono text-abyssal"
               />
             </div>
@@ -213,7 +231,7 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
                 required
                 value={createForm.fullName}
                 onChange={(e) => setCreateForm((prev) => ({ ...prev, fullName: e.target.value }))}
-                placeholder="Nama staf"
+                placeholder="Nama karyawan"
                 className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
               />
             </div>
@@ -331,7 +349,7 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
                 <th className="py-3 px-5">Username</th>
                 <th className="py-3 px-4">{t(lang, 'fullName')}</th>
                 <th className="py-3 px-4">{t(lang, 'role')}</th>
-                <th className="py-3 px-4">Privilege</th>
+                <th className="py-3 px-4">Hak Akses</th>
                 <th className="py-3 px-4">{t(lang, 'status')}</th>
                 <th className="py-3 px-5 text-right">{t(lang, 'actions')}</th>
               </tr>
@@ -367,7 +385,7 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
                       {staff.role === 'owner' ? (
                         <span className="font-medium text-abyssal">Semua Akses</span>
                       ) : activePerms.length === 0 ? (
-                        <span>Operasional Dasar Kasir</span>
+                        <span>Operasional Dasar Staff</span>
                       ) : (
                         <div className="flex flex-wrap gap-1">
                           {activePerms.map((p) => (
@@ -398,6 +416,7 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
                           type="button"
                           onClick={() => {
                             setActionError('')
+                            setActionSuccess('')
                             setEditPassword('')
                             setEditingStaff({
                               ...staff,
@@ -429,12 +448,18 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
 
       {editingStaff ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-abyssal/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="edit-staff-title"
         >
-          <div className="w-full max-w-lg rounded-lg border border-border-subtle bg-surface shadow-lg overflow-hidden">
+          <button
+            type="button"
+            aria-label={t(lang, 'close')}
+            onClick={savingEdit ? undefined : () => setEditingStaff(null)}
+            className="fixed inset-0 bg-abyssal/50 cursor-default"
+          />
+          <div className="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg border border-border-subtle bg-surface shadow-lg">
             <div className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
               <div>
                 <h4 id="edit-staff-title" className="text-base font-bold text-abyssal">
@@ -454,6 +479,29 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
 
             <form onSubmit={handleSaveEdit} className="p-5 space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor={`${formPrefix}-edit-username`}
+                    className="block text-xs font-semibold text-abyssal mb-1"
+                  >
+                    {t(lang, 'username')}
+                  </label>
+                  <input
+                    id={`${formPrefix}-edit-username`}
+                    type="text"
+                    required
+                    minLength={3}
+                    value={editingStaff.username}
+                    onChange={(e) =>
+                      setEditingStaff((prev) => ({
+                        ...prev,
+                        username: e.target.value.toLowerCase().replace(/[^a-z0-9._-]/g, ''),
+                      }))
+                    }
+                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                  />
+                </div>
+
                 <div>
                   <label
                     htmlFor={`${formPrefix}-edit-name`}
@@ -497,24 +545,24 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
                     <option value="owner">{t(lang, 'owner')}</option>
                   </select>
                 </div>
-              </div>
 
-              <div>
-                <label
-                  htmlFor={`${formPrefix}-edit-pass`}
-                  className="block text-xs font-semibold text-abyssal mb-1"
-                >
-                  {t(lang, 'newPasswordOptional')}
-                </label>
-                <input
-                  id={`${formPrefix}-edit-pass`}
-                  type="password"
-                  minLength={6}
-                  value={editPassword}
-                  onChange={(e) => setEditPassword(e.target.value)}
-                  placeholder="Kosongkan jika tidak diubah"
-                  className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
-                />
+                <div>
+                  <label
+                    htmlFor={`${formPrefix}-edit-pass`}
+                    className="block text-xs font-semibold text-abyssal mb-1"
+                  >
+                    {t(lang, 'newPasswordOptional')}
+                  </label>
+                  <input
+                    id={`${formPrefix}-edit-pass`}
+                    type="password"
+                    minLength={6}
+                    value={editPassword}
+                    onChange={(e) => setEditPassword(e.target.value)}
+                    placeholder="Kosongkan jika tetap"
+                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+                  />
+                </div>
               </div>
 
               {editingStaff.id !== currentProfile?.id ? (
@@ -586,18 +634,24 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
 
       {confirmDeleteUser ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-abyssal/50 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="delete-staff-title"
         >
-          <div className="w-full max-w-sm rounded-lg border border-border-subtle bg-surface p-5 shadow-lg space-y-4">
+          <button
+            type="button"
+            aria-label={t(lang, 'close')}
+            onClick={deleting ? undefined : () => setConfirmDeleteUser(null)}
+            className="fixed inset-0 bg-abyssal/50 cursor-default"
+          />
+          <div className="relative z-10 w-full max-w-sm rounded-lg border border-border-subtle bg-surface p-5 shadow-lg space-y-4">
             <h4 id="delete-staff-title" className="text-base font-bold text-abyssal">
               {t(lang, 'deleteStaff')}?
             </h4>
             <p className="text-sm text-ink-muted">
               Hapus akun <strong className="text-abyssal">@{confirmDeleteUser.username}</strong> (
-              {confirmDeleteUser.fullName})? Staf ini tidak akan bisa masuk lagi.
+              {confirmDeleteUser.fullName})? Karyawan ini tidak akan bisa masuk lagi.
             </p>
             <div className="flex justify-end gap-2">
               <button

@@ -1,7 +1,5 @@
 import { supabase } from '../lib/supabase'
 
-const LANG_KEY = 'costagym_ui_lang'
-
 export const DEFAULT_PRICING = {
   WALKIN_PRICE: 30000,
   MEMBER_MONTHLY_PRICE: 175000,
@@ -9,22 +7,7 @@ export const DEFAULT_PRICING = {
 
 export const settingsRepo = {
   getLanguage() {
-    try {
-      const saved = window.localStorage.getItem(LANG_KEY)
-      return saved === 'en' ? 'en' : 'id'
-    } catch {
-      return 'id'
-    }
-  },
-
-  setLanguage(lang) {
-    const next = lang === 'en' ? 'en' : 'id'
-    try {
-      window.localStorage.setItem(LANG_KEY, next)
-    } catch {
-      // Ignore storage failures
-    }
-    return next
+    return 'id'
   },
 
   async getSettings() {
@@ -39,7 +22,7 @@ export const settingsRepo = {
     }
 
     return {
-      language: this.getLanguage(),
+      language: 'id',
       businessName: data?.business_name || 'Costa Gym',
       walkinPrice:
         typeof data?.walkin_price === 'number'
@@ -72,7 +55,7 @@ export const settingsRepo = {
     }
 
     return {
-      language: this.getLanguage(),
+      language: 'id',
       businessName: data.business_name,
       walkinPrice: data.walkin_price,
       memberMonthlyPrice: data.member_monthly_price,

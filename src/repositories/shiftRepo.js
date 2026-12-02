@@ -18,8 +18,8 @@ function mapShift(row) {
     id: row.id,
     cashierUserId: row.cashier_user_id || null,
     cashierName: row.cashier_name,
-    shiftLabel: row.shift_label,
-    timeRange: row.time_range,
+    shiftLabel: row.shift_label || 'Shift Harian',
+    timeRange: row.time_range || '07:00 - 18:00',
     openedAt: row.opened_at,
     closedAt: row.closed_at || null,
     openingCash: Number(row.opening_cash) || 0,
@@ -27,14 +27,31 @@ function mapShift(row) {
     qrisTotal: Number(row.qris_total) || 0,
     transferTotal: Number(row.transfer_total) || 0,
     expectedCash: Number(row.expected_cash) || 0,
-    actualCash: row.actual_cash !== null && row.actual_cash !== undefined ? Number(row.actual_cash) : null,
+    actualCash:
+      row.actual_cash !== null && row.actual_cash !== undefined ? Number(row.actual_cash) : null,
     variance: row.variance !== null && row.variance !== undefined ? Number(row.variance) : null,
     notes: row.notes || '',
     status: row.status,
   }
 }
 
+export function isEarlyShiftCloseTime(now = new Date()) {
+  const hours = now.getHours()
+  const minutes = now.getMinutes()
+  return hours < 17 || (hours === 17 && minutes < 30)
+}
+
 export const shiftRepo = {
+  async ensureActiveShift(cashierName = 'Staff Costa Gym') {
+    const { data, error } = await supabase.rpc('ensure_active_shift', {
+      p_cashier_name: cashierName,
+    })
+    if (error || !data) {
+      throw new Error(error?.message || 'Gagal menyiapkan shift aktif.')
+    }
+    return mapShift(data)
+  },
+
   async getActiveShift() {
     const { data, error } = await supabase
       .from('shifts')
@@ -45,7 +62,8 @@ export const shiftRepo = {
       .maybeSingle()
 
     if (error) throw new Error(error.message || 'Gagal memeriksa shift aktif.')
-    return mapShift(data)
+    if (data) return mapShift(data)
+    return this.ensureActiveShift()
   },
 
   async getClosedShifts() {
@@ -53,7 +71,7 @@ export const shiftRepo = {
       .from('shifts')
       .select('*')
       .eq('status', 'closed')
-      .order('opened_at', { ascending: false })
+      .order('closed_at', { ascending: false })
 
     if (error) {
       if (error.code === '42501') return []
@@ -117,39 +135,6 @@ export const shiftRepo = {
     }
   },
 
-  async openShift({ cashierName, shiftLabel, timeRange, openingCash, notes = '' }) {
-    const existing = await this.getActiveShift()
-    if (existing) {
-      throw new Error(`Shift ${existing.cashierName} masih aktif.`)
-    }
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-
-    const initialCash = Math.max(0, Math.round(Number(openingCash) || 0))
-
-    const { data, error } = await supabase
-      .from('shifts')
-      .insert({
-        cashier_user_id: user?.id || null,
-        cashier_name: cashierName.trim() || 'Karyawan',
-        shift_label: shiftLabel?.trim() || 'Shift Manual',
-        time_range: timeRange?.trim() || '08:00 - 17:00',
-        opening_cash: initialCash,
-        expected_cash: initialCash,
-        notes: notes.trim(),
-        status: 'open',
-      })
-      .select('*')
-      .single()
-
-    if (error || !data) {
-      throw new Error(error?.message || 'Gagal membuka shift kasir.')
-    }
-    return mapShift(data)
-  },
-
   async closeActiveShift({ shiftId, actualCash, notes = '' }) {
     const actual = Math.max(0, Math.round(Number(actualCash) || 0))
     const { data, error } = await supabase.rpc('close_active_shift', {
@@ -159,7 +144,7 @@ export const shiftRepo = {
     })
 
     if (error || !data) {
-      throw new Error(error?.message || 'Gagal menutup shift kasir.')
+      throw new Error(error?.message || 'Gagal menutup shift.')
     }
     return mapShift(data)
   },

@@ -57,8 +57,7 @@ export function AppShell({
   profile,
   onSignOut,
   activeShift,
-  lang,
-  onToggleLang,
+  lang = 'id',
   scannerConnected,
   scannerBusy,
   onConnectScanner,
@@ -86,6 +85,7 @@ export function AppShell({
     (activeTab === 'dashboard' ? t(lang, 'navDashboard') : 'Costa Gym')
 
   const serialSupported = isWebSerialSupported()
+  const roleLabel = profile?.role === 'owner' ? t(lang, 'owner') : t(lang, 'kasir')
 
   const handleSelectNav = (tabId) => {
     onSelectTab(tabId)
@@ -106,7 +106,7 @@ export function AppShell({
             </span>
           </div>
           <p className="mt-1.5 text-xs text-slate-300 truncate">
-            {profile?.fullName} ({profile?.role === 'owner' ? t(lang, 'owner') : t(lang, 'kasir')})
+            {profile?.fullName} ({roleLabel})
           </p>
         </div>
 
@@ -138,27 +138,18 @@ export function AppShell({
             </p>
             <p className="mt-0.5 text-xs font-semibold text-white truncate">
               {activeShift
-                ? `${activeShift.cashierName} (${activeShift.shiftLabel})`
+                ? `${activeShift.shiftLabel} (${activeShift.timeRange})`
                 : t(lang, 'shiftNotOpen')}
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onToggleLang}
-              className="flex-1 min-h-[38px] rounded border border-white/15 bg-abyssal-soft px-2.5 text-xs font-semibold text-slate-200 hover:text-white"
-            >
-              {lang === 'id' ? 'ID' : 'EN'}
-            </button>
-            <button
-              type="button"
-              onClick={onSignOut}
-              className="flex-1 min-h-[38px] rounded border border-white/15 bg-abyssal-soft px-2.5 text-xs font-semibold text-slate-200 hover:bg-red-950/60 hover:text-white"
-            >
-              {t(lang, 'signOut')}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="w-full min-h-[38px] rounded border border-white/15 bg-abyssal-soft px-3 text-xs font-semibold text-slate-200 hover:bg-red-950/60 hover:text-white"
+          >
+            {t(lang, 'signOut')} (@{profile?.username})
+          </button>
         </div>
       </aside>
 
@@ -168,26 +159,19 @@ export function AppShell({
         <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between bg-abyssal px-4 py-3 text-white border-b border-abyssal-soft">
           <div>
             <p className="text-sm font-extrabold tracking-[0.16em] uppercase">COSTA GYM</p>
-            <p className="text-[11px] text-slate-300">@{profile?.username}</p>
+            <p className="text-[11px] text-slate-300">
+              @{profile?.username} ({roleLabel})
+            </p>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onToggleLang}
-              className="min-h-[38px] rounded border border-white/15 bg-abyssal-soft px-2.5 text-xs font-semibold text-slate-200"
-            >
-              {lang === 'id' ? 'ID' : 'EN'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-              aria-expanded={mobileMenuOpen}
-              aria-label={t(lang, 'menu')}
-              className="min-h-[38px] rounded border border-white/15 bg-abyssal-soft px-3 text-xs font-semibold text-white"
-            >
-              {mobileMenuOpen ? t(lang, 'close') : t(lang, 'menu')}
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            aria-expanded={mobileMenuOpen}
+            aria-label={t(lang, 'menu')}
+            className="min-h-[38px] rounded border border-white/15 bg-abyssal-soft px-3 text-xs font-semibold text-white"
+          >
+            {mobileMenuOpen ? t(lang, 'close') : t(lang, 'menu')}
+          </button>
         </header>
 
         {mobileMenuOpen ? (

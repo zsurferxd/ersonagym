@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { t } from '../utils/i18n'
 
-export function LoginPage({ onSignIn, lang, onToggleLang }) {
+export function LoginPage({ onSignIn, lang = 'id' }) {
   const usernameId = useId()
   const passwordId = useId()
   const [username, setUsername] = useState('')
@@ -28,15 +28,7 @@ export function LoginPage({ onSignIn, lang, onToggleLang }) {
 
   return (
     <div className="min-h-screen bg-canvas flex flex-col justify-between px-4 py-8">
-      <div className="flex justify-end max-w-md w-full mx-auto">
-        <button
-          type="button"
-          onClick={onToggleLang}
-          className="min-h-[36px] rounded border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink-muted hover:text-abyssal hover:bg-surface-muted transition-colors"
-        >
-          {lang === 'id' ? 'Bahasa: ID' : 'Language: EN'}
-        </button>
-      </div>
+      <div className="max-w-md w-full mx-auto" />
 
       <main className="w-full max-w-md mx-auto">
         <div className="rounded-lg border border-border-subtle bg-surface overflow-hidden shadow-xs">
@@ -81,7 +73,7 @@ export function LoginPage({ onSignIn, lang, onToggleLang }) {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="owner / kasir"
+                placeholder="owner / staff"
                 className="w-full min-h-[44px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal focus:border-brand-primary focus:outline-none"
               />
             </div>
@@ -115,7 +107,7 @@ export function LoginPage({ onSignIn, lang, onToggleLang }) {
       </main>
 
       <footer className="max-w-md w-full mx-auto text-center text-xs text-ink-muted">
-        Costa Gym Operations System
+        Sistem Operasional Costa Gym
       </footer>
     </div>
   )

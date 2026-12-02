@@ -139,7 +139,29 @@ export const authRepo = {
     if (error || data?.error) {
       throw new Error(await extractFunctionError(error, data, 'Gagal memperbarui akun staf.'))
     }
-    return mapProfile(data?.staff)
+
+    let updatedRow = data?.staff
+    if (
+      typeof payload?.username === 'string' &&
+      payload.username.trim() &&
+      payload.username.trim().toLowerCase() !== updatedRow?.username
+    ) {
+      const { data: nextUsername, error: rpcErr } = await supabase.rpc(
+        'owner_update_staff_username',
+        {
+          p_user_id: payload.userId,
+          p_username: payload.username.trim(),
+        }
+      )
+      if (rpcErr) {
+        throw new Error(rpcErr.message || 'Gagal memperbarui username karyawan.')
+      }
+      if (updatedRow && nextUsername) {
+        updatedRow = { ...updatedRow, username: nextUsername }
+      }
+    }
+
+    return mapProfile(updatedRow)
   },
 
   async deleteStaff(userId) {

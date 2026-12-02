@@ -28,12 +28,13 @@ import {
 
 export default function OperationalApp() {
   const [routeInfo, setRouteInfo] = useState(() => resolveAppRoute())
-  const [lang, setLang] = useState(() => settingsRepo.getLanguage())
+  const lang = 'id'
 
   const [authReady, setAuthReady] = useState(false)
   const [sessionState, setSessionState] = useState(null)
 
   const [dataLoading, setDataLoading] = useState(false)
+  const [initialLoaded, setInitialLoaded] = useState(false)
   const [dataError, setDataError] = useState('')
   const [settings, setSettings] = useState({
     businessName: 'Costa Gym',
@@ -118,6 +119,7 @@ export default function OperationalApp() {
       setLedgerEntries(nextLedger)
       setActiveShift(nextActiveShift)
       setClosedShifts(nextClosedShifts)
+      setInitialLoaded(true)
     } catch (err) {
       setDataError(err.message || 'Gagal memuat data server Costa Gym.')
     } finally {
@@ -147,6 +149,7 @@ export default function OperationalApp() {
     } = supabase.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT') {
         setSessionState(null)
+        setInitialLoaded(false)
         setMembers([])
         setVisits([])
         setTransactions([])
@@ -167,11 +170,6 @@ export default function OperationalApp() {
     await loadOperationalData(profile)
   }, [profile, loadOperationalData])
 
-  const handleToggleLang = () => {
-    const next = settingsRepo.setLanguage(lang === 'id' ? 'en' : 'id')
-    setLang(next)
-  }
-
   const handleSignIn = async (username, password) => {
     const res = await authRepo.signInWithUsername(username, password)
     setSessionState(res)
@@ -187,6 +185,7 @@ export default function OperationalApp() {
     }
     await authRepo.signOut()
     setSessionState(null)
+    setInitialLoaded(false)
   }
 
   const handleDeskQrScan = useCallback(
@@ -347,7 +346,7 @@ export default function OperationalApp() {
   }
 
   if (!profile) {
-    return <LoginPage onSignIn={handleSignIn} lang={lang} onToggleLang={handleToggleLang} />
+    return <LoginPage onSignIn={handleSignIn} lang={lang} />
   }
 
   if (routeInfo.route === 'staff_checkin' && routeInfo.checkInToken) {
@@ -404,7 +403,6 @@ export default function OperationalApp() {
         onSignOut={handleSignOut}
         activeShift={activeShift}
         lang={lang}
-        onToggleLang={handleToggleLang}
         scannerConnected={scannerConnected}
         scannerBusy={scannerBusy}
         onConnectScanner={handleConnectScanner}
@@ -415,7 +413,7 @@ export default function OperationalApp() {
         onDismissScanBanner={() => setScanBanner(null)}
         scannerError={scannerError}
       >
-        {dataLoading && members.length === 0 && visits.length === 0 && transactions.length === 0 ? (
+        {dataLoading && !initialLoaded ? (
           <div className="rounded-lg border border-border-subtle bg-surface p-10 text-center text-sm font-medium text-ink-muted">
             {t(lang, 'loadingData')}
           </div>
