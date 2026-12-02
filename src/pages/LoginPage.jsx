@@ -73,7 +73,7 @@ export function LoginPage({ onSignIn, lang = 'id' }) {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="owner / staff"
+                placeholder="Username"
                 className="w-full min-h-[44px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal focus:border-brand-primary focus:outline-none"
               />
             </div>
@@ -90,7 +90,7 @@ export function LoginPage({ onSignIn, lang = 'id' }) {
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Masukkan password"
+                placeholder="Password"
                 className="w-full min-h-[44px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal focus:border-brand-primary focus:outline-none"
               />
             </div>
