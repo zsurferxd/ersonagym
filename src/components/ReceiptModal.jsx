@@ -46,7 +46,7 @@ export function ReceiptModal({
 
   const handleSendWa = () => {
     const itemLines = (transaction.items || [])
-      .map((i) => `- ${i.name} x${i.qty}: ${formatRupiah(i.price * i.qty)}`)
+      .map((i) => `-${i.name} x${i.qty}: ${formatRupiah(i.price * i.qty)}`)
       .join('\n')
 
     const msg = formatWaReceiptMessage({

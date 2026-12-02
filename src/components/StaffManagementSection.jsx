@@ -26,6 +26,7 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
   const [actionError, setActionError] = useState('')
   const [actionSuccess, setActionSuccess] = useState('')
   const [showCreateForm, setShowCreateForm] = useState(false)
+  const [showCreatePermissions, setShowCreatePermissions] = useState(false)
   const [createForm, setCreateForm] = useState(EMPTY_CREATE_FORM)
   const [creating, setCreating] = useState(false)
   const [editingStaff, setEditingStaff] = useState(null)
@@ -94,6 +95,7 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
         permissions: createForm.permissions,
       })
       setCreateForm(EMPTY_CREATE_FORM)
+      setShowCreatePermissions(false)
       setShowCreateForm(false)
       setActionSuccess('Akun karyawan baru berhasil dibuat.')
       await loadStaff()
@@ -265,13 +267,18 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
               <select
                 id={`${formPrefix}-role`}
                 value={createForm.role}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const nextRole = e.target.value
                   setCreateForm((prev) => ({
                     ...prev,
-                    role: e.target.value,
-                    permissions: normalizePermissions(e.target.value, prev.permissions),
+                    role: nextRole,
+                    permissions: normalizePermissions(
+                      nextRole,
+                      nextRole === 'kasir' ? {} : prev.permissions
+                    ),
                   }))
-                }
+                  if (nextRole !== 'kasir') setShowCreatePermissions(false)
+                }}
                 className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-medium text-abyssal"
               >
                 <option value="kasir">{t(lang, 'kasir')}</option>
@@ -281,31 +288,45 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
           </div>
 
           {createForm.role === 'kasir' ? (
-            <div>
-              <p className="text-xs font-semibold text-abyssal mb-2">
-                {t(lang, 'permissionsLabel')}
-              </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {PERMISSION_KEYS.map((perm) => (
-                  <label
-                    key={perm.key}
-                    className="flex items-center gap-2.5 rounded-md border border-border-subtle bg-surface px-3 py-2 text-xs font-medium text-abyssal cursor-pointer hover:bg-brand-tint"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={Boolean(createForm.permissions[perm.key])}
-                      onChange={(e) =>
-                        setCreateForm((prev) => ({
-                          ...prev,
-                          permissions: { ...prev.permissions, [perm.key]: e.target.checked },
-                        }))
-                      }
-                      className="h-4 w-4 accent-[#0F766E]"
-                    />
-                    <span>{t(lang, perm.labelKey)}</span>
-                  </label>
-                ))}
-              </div>
+            <div className="rounded-md border border-border-subtle bg-surface overflow-hidden">
+              <button
+                type="button"
+                aria-expanded={showCreatePermissions}
+                onClick={() => setShowCreatePermissions((prev) => !prev)}
+                className="w-full min-h-[40px] px-3.5 py-2 flex items-center justify-between gap-2 text-left text-xs font-semibold text-abyssal hover:bg-surface-muted transition-colors"
+              >
+                <span>
+                  {t(lang, 'permissionsLabel')} (
+                  {Object.values(createForm.permissions).filter(Boolean).length} dipilih)
+                </span>
+                <span className="font-mono text-[11px] text-ink-muted">
+                  {showCreatePermissions ? '▲ Tutup' : '▼ Pilih'}
+                </span>
+              </button>
+
+              {showCreatePermissions ? (
+                <div className="border-t border-border-subtle p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 bg-canvas/50">
+                  {PERMISSION_KEYS.map((perm) => (
+                    <label
+                      key={perm.key}
+                      className="flex items-center gap-2.5 rounded-md border border-border-subtle bg-surface px-3 py-2 text-xs font-medium text-abyssal cursor-pointer hover:bg-brand-tint"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(createForm.permissions[perm.key])}
+                        onChange={(e) =>
+                          setCreateForm((prev) => ({
+                            ...prev,
+                            permissions: { ...prev.permissions, [perm.key]: e.target.checked },
+                          }))
+                        }
+                        className="h-4 w-4 accent-[#0F766E]"
+                      />
+                      <span>{t(lang, perm.labelKey)}</span>
+                    </label>
+                  ))}
+                </div>
+              ) : null}
             </div>
           ) : null}
 

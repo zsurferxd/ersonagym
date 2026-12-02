@@ -298,7 +298,7 @@ export function OwnerDashboard({
         dateText: '02 Des 2026, 14.30',
         customerName: 'Budi Santoso',
         category: 'Membership',
-        itemLines: '- Membership Baru (1 Bulan) x1: Rp175.000',
+        itemLines: '-Membership Baru (1 Bulan) x1: Rp175.000',
         totalText: 'Rp175.000',
         paymentMethod: 'QRIS',
         memberCardUrl: 'https://costagym.ersona.site/member/contoh-kartu',
