@@ -10,6 +10,8 @@ function mapLedger(row) {
     amount: Number(row.amount) || 0,
     paymentMethod: row.payment_method || 'Tunai',
     notes: row.notes || '',
+    recordedBy: row.recorded_by || null,
+    recordedByName: row.recorded_by_name || '',
     createdAt: row.created_at,
   }
 }
@@ -18,11 +20,13 @@ export const ledgerRepo = {
   async getAll() {
     const { data, error } = await supabase
       .from('ledger_entries')
-      .select('id, type, title, category, amount, payment_method, notes, created_at')
+      .select(
+        'id, type, title, category, amount, payment_method, notes, recorded_by, recorded_by_name, created_at'
+      )
+      .is('deleted_at', null)
       .order('created_at', { ascending: false })
 
     if (error) {
-      // RLS returns permission error if user lacks 'dashboard' permission
       if (error.code === '42501') return []
       throw new Error(error.message || 'Gagal memuat catatan keuangan.')
     }
@@ -69,7 +73,9 @@ export const ledgerRepo = {
         recorded_by: user?.id || null,
         created_at: createdAt,
       })
-      .select('id, type, title, category, amount, payment_method, notes, created_at')
+      .select(
+        'id, type, title, category, amount, payment_method, notes, recorded_by, recorded_by_name, created_at'
+      )
       .single()
 
     if (error) throw new Error(error.message || 'Gagal menyimpan catatan keuangan.')
@@ -77,8 +83,21 @@ export const ledgerRepo = {
   },
 
   async deleteEntry(entryId) {
-    const { error } = await supabase.from('ledger_entries').delete().eq('id', entryId)
-    if (error) throw new Error(error.message || 'Gagal menghapus catatan keuangan.')
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+
+    const { error } = await supabase
+      .from('ledger_entries')
+      .update({
+        deleted_at: new Date().toISOString(),
+        deleted_by: user?.id || null,
+        delete_reason: 'Dihapus Owner dari Buku Kas',
+      })
+      .eq('id', entryId)
+      .is('deleted_at', null)
+
+    if (error) throw new Error(error.message || 'Gagal memindahkan catatan keuangan ke tong sampah.')
     return true
   },
 }

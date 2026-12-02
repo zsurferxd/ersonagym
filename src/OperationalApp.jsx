@@ -3,6 +3,7 @@ import { AppShell } from './components/AppShell'
 import { MemberCheckInPage } from './components/MemberCheckInPage'
 import { ReceiptModal } from './components/ReceiptModal'
 import { supabase } from './lib/supabase'
+import { DataPage } from './pages/DataPage'
 import { LoginPage } from './pages/LoginPage'
 import { MembersPage } from './pages/MembersPage'
 import { OwnerDashboard } from './pages/OwnerDashboard'
@@ -13,10 +14,11 @@ import { authRepo, hasStaffPermission } from './repositories/authRepo'
 import { ledgerRepo } from './repositories/ledgerRepo'
 import { memberRepo } from './repositories/memberRepo'
 import { posRepo } from './repositories/posRepo'
-import { settingsRepo } from './repositories/settingsRepo'
+import { DEFAULT_WA_RECEIPT_TEMPLATE, settingsRepo } from './repositories/settingsRepo'
 import { shiftRepo } from './repositories/shiftRepo'
+import { trashRepo } from './repositories/trashRepo'
 import { visitRepo } from './repositories/visitRepo'
-import { resolveAppRoute } from './utils/domainRouter'
+import { getPublicMemberCardUrl, resolveAppRoute } from './utils/domainRouter'
 import { t } from './utils/i18n'
 import {
   connectSerialScanner,
@@ -40,6 +42,8 @@ export default function OperationalApp() {
     businessName: 'Costa Gym',
     walkinPrice: 30000,
     memberMonthlyPrice: 175000,
+    waReceiptTemplate: DEFAULT_WA_RECEIPT_TEMPLATE,
+    lastRetentionCleanupAt: null,
     language: lang,
   })
   const [members, setMembers] = useState([])
@@ -49,6 +53,8 @@ export default function OperationalApp() {
   const [ledgerEntries, setLedgerEntries] = useState([])
   const [activeShift, setActiveShift] = useState(null)
   const [closedShifts, setClosedShifts] = useState([])
+  const [deletionRequests, setDeletionRequests] = useState([])
+  const [trashItems, setTrashItems] = useState({ visits: [], transactions: [], items: [] })
 
   const [activeTab, setActiveTab] = useState('dashboard')
   const [receiptState, setReceiptState] = useState(null)
@@ -74,8 +80,22 @@ export default function OperationalApp() {
     () => hasStaffPermission(profile, 'view_shift_history'),
     [profile]
   )
-  const effectiveTab =
-    profile && !canDashboard && activeTab === 'dashboard' ? 'visitors' : activeTab
+  const isOwner = profile?.role === 'owner'
+  const effectiveTab = useMemo(() => {
+    if (!profile) return activeTab
+    if (!isOwner && activeTab === 'data') {
+      return canDashboard ? 'dashboard' : 'visitors'
+    }
+    if (!canDashboard && activeTab === 'dashboard') {
+      return 'visitors'
+    }
+    return activeTab
+  }, [profile, isOwner, canDashboard, activeTab])
+
+  const pendingDeleteCount = useMemo(
+    () => deletionRequests.filter((r) => r.status === 'pending').length,
+    [deletionRequests]
+  )
 
   useEffect(() => {
     const onPopState = () => setRouteInfo(resolveAppRoute())
@@ -90,9 +110,12 @@ export default function OperationalApp() {
     try {
       const allowDashboard = hasStaffPermission(staffProfile, 'dashboard')
       const allowShiftArchive = hasStaffPermission(staffProfile, 'view_shift_history')
+      const allowOwner = staffProfile.role === 'owner'
+
+      const nextSettings = await settingsRepo.getSettings()
+      await trashRepo.runClientRetentionCleanup(nextSettings.lastRetentionCleanupAt)
 
       const [
-        nextSettings,
         nextMembers,
         nextVisits,
         nextTransactions,
@@ -100,8 +123,9 @@ export default function OperationalApp() {
         nextLedger,
         nextActiveShift,
         nextClosedShifts,
+        nextRequests,
+        nextTrash,
       ] = await Promise.all([
-        settingsRepo.getSettings(),
         memberRepo.getAll(),
         visitRepo.getAll(),
         posRepo.getTransactions(),
@@ -109,6 +133,10 @@ export default function OperationalApp() {
         allowDashboard ? ledgerRepo.getAll() : Promise.resolve([]),
         shiftRepo.getActiveShift(),
         allowShiftArchive ? shiftRepo.getClosedShifts() : Promise.resolve([]),
+        allowOwner ? trashRepo.getDeletionRequests() : Promise.resolve([]),
+        allowOwner
+          ? trashRepo.getTrashItems()
+          : Promise.resolve({ visits: [], transactions: [], items: [] }),
       ])
 
       setSettings(nextSettings)
@@ -119,6 +147,8 @@ export default function OperationalApp() {
       setLedgerEntries(nextLedger)
       setActiveShift(nextActiveShift)
       setClosedShifts(nextClosedShifts)
+      setDeletionRequests(nextRequests)
+      setTrashItems(nextTrash)
       setInitialLoaded(true)
     } catch (err) {
       setDataError(err.message || 'Gagal memuat data server Costa Gym.')
@@ -156,6 +186,8 @@ export default function OperationalApp() {
         setLedgerEntries([])
         setActiveShift(null)
         setClosedShifts([])
+        setDeletionRequests([])
+        setTrashItems({ visits: [], transactions: [], items: [] })
       }
     })
 
@@ -337,6 +369,15 @@ export default function OperationalApp() {
     }
   }, [])
 
+  const resolvedReceiptCardUrl = useMemo(() => {
+    if (!receiptState?.transaction) return ''
+    if (receiptState.memberCardUrl) return receiptState.memberCardUrl
+    const memberId = receiptState.transaction.memberId
+    if (!memberId) return ''
+    const foundMember = members.find((m) => m.id === memberId)
+    return foundMember?.cardToken ? getPublicMemberCardUrl(foundMember.cardToken) : ''
+  }, [receiptState, members])
+
   if (!authReady) {
     return (
       <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
@@ -368,18 +409,30 @@ export default function OperationalApp() {
     )
   }
 
-  const handlePreviewReceipt = ({ draftTransaction, onConfirm, defaultWhatsappPhone = '' }) => {
+  const handlePreviewReceipt = ({
+    draftTransaction,
+    onConfirm,
+    defaultWhatsappPhone = '',
+    member = null,
+  }) => {
     const previewTx = draftTransaction.createdAt
       ? draftTransaction
       : { ...draftTransaction, createdAt: new Date().toISOString() }
+    const initialCardUrl = member?.cardToken ? getPublicMemberCardUrl(member.cardToken) : ''
+
     setReceiptState({
       transaction: previewTx,
       defaultWhatsappPhone,
+      memberCardUrl: initialCardUrl,
       onConfirm: async () => {
         const res = await onConfirm()
+        const savedCardUrl = res.member?.cardToken
+          ? getPublicMemberCardUrl(res.member.cardToken)
+          : initialCardUrl
         setReceiptState({
           transaction: res.transaction,
           defaultWhatsappPhone: res.whatsappPhone || defaultWhatsappPhone,
+          memberCardUrl: savedCardUrl,
           onConfirm: null,
         })
       },
@@ -387,9 +440,13 @@ export default function OperationalApp() {
   }
 
   const handleOpenSavedReceipt = (tx) => {
+    const linkedMember = tx.memberId ? members.find((m) => m.id === tx.memberId) : null
     setReceiptState({
       transaction: tx,
-      defaultWhatsappPhone: '',
+      defaultWhatsappPhone: linkedMember?.phone || '',
+      memberCardUrl: linkedMember?.cardToken
+        ? getPublicMemberCardUrl(linkedMember.cardToken)
+        : '',
       onConfirm: null,
     })
   }
@@ -402,6 +459,7 @@ export default function OperationalApp() {
         profile={profile}
         onSignOut={handleSignOut}
         activeShift={activeShift}
+        pendingDeleteCount={isOwner ? pendingDeleteCount : 0}
         lang={lang}
         scannerConnected={scannerConnected}
         scannerBusy={scannerBusy}
@@ -433,7 +491,6 @@ export default function OperationalApp() {
             lang={lang}
             profile={profile}
             settings={settings}
-            members={members}
             visits={visits}
             transactions={transactions}
             ledgerEntries={ledgerEntries}
@@ -441,9 +498,24 @@ export default function OperationalApp() {
             onNavigate={setActiveTab}
             onRefresh={refreshAll}
           />
+        ) : effectiveTab === 'data' && isOwner ? (
+          <DataPage
+            lang={lang}
+            profile={profile}
+            members={members}
+            visits={visits}
+            transactions={transactions}
+            ledgerEntries={ledgerEntries}
+            closedShifts={closedShifts}
+            deletionRequests={deletionRequests}
+            trashItems={trashItems}
+            onRefresh={refreshAll}
+            onOpenSavedReceipt={handleOpenSavedReceipt}
+          />
         ) : effectiveTab === 'visitors' ? (
           <VisitorsPage
             lang={lang}
+            profile={profile}
             settings={settings}
             visits={visits}
             onRefresh={refreshAll}
@@ -487,6 +559,8 @@ export default function OperationalApp() {
           transaction={receiptState.transaction}
           lang={lang}
           defaultWhatsappPhone={receiptState.defaultWhatsappPhone || ''}
+          waTemplate={settings?.waReceiptTemplate || ''}
+          memberCardUrl={resolvedReceiptCardUrl}
           onConfirm={receiptState.onConfirm || undefined}
           onClose={() => setReceiptState(null)}
         />

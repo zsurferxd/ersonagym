@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { formatWaReceiptMessage } from '../repositories/settingsRepo'
 import { buildWhatsAppUrl, formatDateTime, formatRupiah } from '../utils/formatters'
 import { t, translateCategory } from '../utils/i18n'
 
@@ -9,6 +10,8 @@ export function ReceiptModal({
   onClose,
   onConfirm,
   defaultWhatsappPhone = '',
+  waTemplate = '',
+  memberCardUrl = '',
 }) {
   const waInputId = useId()
   const [waPhone, setWaPhone] = useState(() => defaultWhatsappPhone || '')
@@ -46,20 +49,17 @@ export function ReceiptModal({
       .map((i) => `- ${i.name} x${i.qty}: ${formatRupiah(i.price * i.qty)}`)
       .join('\n')
 
-    const msg = [
-      '*COSTA GYM - Struk Digital*',
-      `No: ${receiptCode}`,
-      `Tanggal: ${timestamp}`,
-      `Pelanggan: ${transaction.customerName || 'Tamu'}`,
-      `Kategori: ${transaction.category}`,
-      '',
+    const msg = formatWaReceiptMessage({
+      template: waTemplate,
+      receiptNo: receiptCode,
+      dateText: timestamp,
+      customerName: transaction.customerName || 'Tamu',
+      category: transaction.category,
       itemLines,
-      '',
-      `*Total: ${formatRupiah(transaction.totalAmount)}*`,
-      `Metode: ${transaction.paymentMethod}`,
-      '',
-      t(lang, 'receiptFooter'),
-    ].join('\n')
+      totalText: formatRupiah(transaction.totalAmount),
+      paymentMethod: transaction.paymentMethod,
+      memberCardUrl,
+    })
 
     const url = buildWhatsAppUrl(waPhone, msg)
     if (url) {
@@ -95,6 +95,9 @@ export function ReceiptModal({
         <span>Total</span>
         <span className="font-mono tabular-nums">{formatRupiah(transaction.totalAmount)}</span>
       </div>
+      {memberCardUrl ? (
+        <p className="text-[10px] mt-2 break-all">Kartu Digital: {memberCardUrl}</p>
+      ) : null}
       <p className="text-center text-[10px] mt-4">{t(lang, 'receiptFooter')}</p>
     </div>,
     document.body
@@ -186,6 +189,13 @@ export function ReceiptModal({
                   {formatRupiah(transaction.totalAmount)}
                 </span>
               </div>
+
+              {memberCardUrl ? (
+                <div className="rounded border border-brand-border bg-brand-tint px-3 py-2 text-[11px] text-brand-primary-hover">
+                  <p className="font-semibold">Link Kartu Member Otomatis Tersertakan:</p>
+                  <p className="font-mono truncate mt-0.5">{memberCardUrl}</p>
+                </div>
+              ) : null}
             </div>
 
             {onConfirm ? (

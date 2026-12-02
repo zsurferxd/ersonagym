@@ -29,11 +29,17 @@ function mapTransaction(row) {
     category: row.category,
     customerName: row.customer_name,
     memberId: row.member_id || null,
+    visitId: row.visit_id || null,
     shiftId: row.shift_id || null,
     paymentMethod: row.payment_method,
     qrisProofUrl: row.qris_proof_url || null,
     items: Array.isArray(row.items) ? row.items : [],
     totalAmount: Number(row.total_amount) || 0,
+    recordedBy: row.recorded_by || null,
+    recordedByName: row.recorded_by_name || '',
+    deletedAt: row.deleted_at || null,
+    deletedByName: row.deleted_by_name || '',
+    deleteReason: row.delete_reason || '',
     createdAt: row.created_at,
   }
 }
@@ -70,11 +76,25 @@ export const posRepo = {
     const { data, error } = await supabase
       .from('transactions')
       .select(
-        'id, receipt_no, category, customer_name, member_id, shift_id, payment_method, qris_proof_url, items, total_amount, created_at'
+        'id, receipt_no, category, customer_name, member_id, visit_id, shift_id, payment_method, qris_proof_url, items, total_amount, recorded_by, recorded_by_name, created_at'
       )
+      .is('deleted_at', null)
       .order('created_at', { ascending: false })
 
     if (error) throw new Error(error.message || 'Gagal memuat transaksi.')
+    return (data || []).map(mapTransaction)
+  },
+
+  async getDeletedTransactions() {
+    const { data, error } = await supabase
+      .from('transactions')
+      .select(
+        'id, receipt_no, category, customer_name, member_id, visit_id, shift_id, payment_method, qris_proof_url, items, total_amount, recorded_by, recorded_by_name, deleted_at, deleted_by_name, delete_reason, created_at'
+      )
+      .not('deleted_at', 'is', null)
+      .order('deleted_at', { ascending: false })
+
+    if (error) throw new Error(error.message || 'Gagal memuat transaksi di tong sampah.')
     return (data || []).map(mapTransaction)
   },
 
@@ -82,6 +102,7 @@ export const posRepo = {
     category,
     customerName,
     memberId = null,
+    visitId = null,
     paymentMethod,
     qrisProofWebp = null,
     qrisProofUrl = null,
@@ -106,6 +127,7 @@ export const posRepo = {
         category: category || 'Belanja',
         customer_name: customerName || 'Pelanggan Costa Gym',
         member_id: memberId,
+        visit_id: visitId,
         shift_id: activeShift?.id || null,
         payment_method: paymentMethod,
         qris_proof_url: paymentMethod === 'QRIS' ? uploadedProofUrl : null,
@@ -114,7 +136,7 @@ export const posRepo = {
         recorded_by: authData?.data?.user?.id || null,
       })
       .select(
-        'id, receipt_no, category, customer_name, member_id, shift_id, payment_method, qris_proof_url, items, total_amount, created_at'
+        'id, receipt_no, category, customer_name, member_id, visit_id, shift_id, payment_method, qris_proof_url, items, total_amount, recorded_by, recorded_by_name, created_at'
       )
       .single()
 
@@ -131,7 +153,7 @@ export const posRepo = {
       .update({ qris_proof_url: qrisProofUrl })
       .eq('id', txId)
       .select(
-        'id, receipt_no, category, customer_name, member_id, shift_id, payment_method, qris_proof_url, items, total_amount, created_at'
+        'id, receipt_no, category, customer_name, member_id, visit_id, shift_id, payment_method, qris_proof_url, items, total_amount, recorded_by, recorded_by_name, created_at'
       )
       .single()
 
@@ -139,9 +161,13 @@ export const posRepo = {
     return mapTransaction(data)
   },
 
-  async deleteTransaction(txId) {
-    const { error } = await supabase.from('transactions').delete().eq('id', txId)
-    if (error) throw new Error(error.message || 'Gagal menghapus transaksi.')
+  async deleteTransaction(txId, reason = '') {
+    const { error } = await supabase.rpc('owner_soft_delete_item', {
+      p_target_type: 'transaction',
+      p_target_id: txId,
+      p_reason: String(reason || '').trim(),
+    })
+    if (error) throw new Error(error.message || 'Gagal memindahkan transaksi ke tong sampah.')
     return true
   },
 

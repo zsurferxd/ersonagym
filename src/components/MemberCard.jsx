@@ -3,16 +3,9 @@ import { getPublicMemberCardUrl } from '../utils/domainRouter'
 import { daysRemaining, formatDate } from '../utils/formatters'
 import { t } from '../utils/i18n'
 
-function getInitials(name = '') {
-  const parts = String(name).trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return 'CG'
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
-}
-
 /**
  * Digital membership pass for Costa Gym.
- * Privacy guarantee: never displays phone numbers or internal staff notes.
+ * Privacy guarantee: never displays member photos, phone numbers, or internal staff notes.
  */
 export function MemberCard({ member, lang = 'id' }) {
   if (!member) return null
@@ -58,29 +51,18 @@ export function MemberCard({ member, lang = 'id' }) {
       </header>
 
       <div className="p-5 space-y-5">
-        <div className="flex items-center gap-3.5">
-          {member.photoUrl ? (
-            <img
-              src={member.photoUrl}
-              alt={member.name}
-              width={64}
-              height={64}
-              className="h-16 w-16 shrink-0 rounded-md object-cover border border-border-subtle bg-canvas"
-            />
-          ) : (
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md border border-border-subtle bg-surface-muted font-mono text-lg font-bold text-abyssal">
-              {getInitials(member.name)}
-            </div>
-          )}
-
+        <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+              Nama Member
+            </p>
             <h2 className="truncate text-lg font-bold text-abyssal leading-snug">{member.name}</h2>
-            <span
-              className={`inline-flex items-center rounded px-2 py-0.5 text-[11px] font-bold tracking-wide ${statusBadge.cls}`}
-            >
-              {statusBadge.label}
-            </span>
           </div>
+          <span
+            className={`shrink-0 inline-flex items-center rounded px-2.5 py-1 text-[11px] font-bold tracking-wide ${statusBadge.cls}`}
+          >
+            {statusBadge.label}
+          </span>
         </div>
 
         <dl className="grid grid-cols-2 gap-3 rounded-md border border-border-subtle bg-canvas p-3 text-xs">
@@ -102,17 +84,17 @@ export function MemberCard({ member, lang = 'id' }) {
           </div>
         </dl>
 
-        <div className="flex flex-col items-center justify-center rounded-md border border-border-subtle bg-white p-4">
+        <div className="flex flex-col items-center justify-center rounded-md border border-abyssal/15 bg-white p-4">
           <QRCodeSVG
             value={qrPayload}
-            size={180}
+            size={228}
             bgColor="#FFFFFF"
-            fgColor="#0B2B33"
+            fgColor="#000000"
             level="M"
             marginSize={2}
             title={`QR ${member.memberCode}`}
           />
-          <p className="mt-2.5 text-center text-xs font-medium text-ink-muted">
+          <p className="mt-3 text-center text-xs font-medium text-ink-muted">
             {t(lang, 'showCardHint')}
           </p>
         </div>

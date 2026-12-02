@@ -16,6 +16,11 @@ function mapVisit(row) {
     qrisProofUrl: row.qris_proof_url || null,
     visitedAt: row.visited_at,
     shiftId: row.shift_id || null,
+    recordedBy: row.recorded_by || null,
+    recordedByName: row.recorded_by_name || '',
+    deletedAt: row.deleted_at || null,
+    deletedByName: row.deleted_by_name || '',
+    deleteReason: row.delete_reason || '',
   }
 }
 
@@ -24,8 +29,9 @@ export const visitRepo = {
     const { data, error } = await supabase
       .from('visits')
       .select(
-        'id, visitor_name, qty, unit_price, total_amount, payment_method, qris_proof_url, visited_at, shift_id'
+        'id, visitor_name, qty, unit_price, total_amount, payment_method, qris_proof_url, visited_at, shift_id, recorded_by, recorded_by_name'
       )
+      .is('deleted_at', null)
       .order('visited_at', { ascending: false })
 
     if (error) throw new Error(error.message || 'Gagal memuat riwayat pengunjung.')
@@ -75,7 +81,7 @@ export const visitRepo = {
         recorded_by: authData?.data?.user?.id || null,
       })
       .select(
-        'id, visitor_name, qty, unit_price, total_amount, payment_method, qris_proof_url, visited_at, shift_id'
+        'id, visitor_name, qty, unit_price, total_amount, payment_method, qris_proof_url, visited_at, shift_id, recorded_by, recorded_by_name'
       )
       .single()
 
@@ -87,6 +93,7 @@ export const visitRepo = {
       category: 'Tiket Harian',
       customerName: labelName,
       memberId: null,
+      visitId: inserted.id,
       paymentMethod,
       qrisProofUrl,
       items: [
@@ -108,7 +115,7 @@ export const visitRepo = {
       .update({ qris_proof_url: qrisProofUrl })
       .eq('id', visitId)
       .select(
-        'id, visitor_name, qty, unit_price, total_amount, payment_method, qris_proof_url, visited_at, shift_id'
+        'id, visitor_name, qty, unit_price, total_amount, payment_method, qris_proof_url, visited_at, shift_id, recorded_by, recorded_by_name'
       )
       .single()
 

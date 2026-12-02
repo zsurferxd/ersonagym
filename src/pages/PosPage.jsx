@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
+import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { MediaImage } from '../components/MediaImage'
 import { QrisProofUpload } from '../components/QrisProofUpload'
-import { hasStaffPermission } from '../repositories/authRepo'
 import { posRepo } from '../repositories/posRepo'
 import { formatDateTime, formatRupiah } from '../utils/formatters'
 import { t, translateCategory } from '../utils/i18n'
@@ -29,23 +29,20 @@ export function PosPage({
   const [activeTxProofModal, setActiveTxProofModal] = useState(null)
   const [pendingProofWebp, setPendingProofWebp] = useState(null)
   const [savingProof, setSavingProof] = useState(false)
-  const [confirmDeleteTx, setConfirmDeleteTx] = useState(null)
-  const [deletingTx, setDeletingTx] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [statusMessage, setStatusMessage] = useState('')
   const [error, setError] = useState('')
 
-  const canEditTransactions = hasStaffPermission(profile, 'edit_transactions')
+  const isOwner = profile?.role === 'owner'
 
   useEffect(() => {
-    if (!activeTxProofModal && !confirmDeleteTx) return undefined
+    if (!activeTxProofModal) return undefined
     const onKey = (e) => {
-      if (e.key === 'Escape') {
-        if (!savingProof && activeTxProofModal) setActiveTxProofModal(null)
-        if (!deletingTx && confirmDeleteTx) setConfirmDeleteTx(null)
-      }
+      if (e.key === 'Escape' && !savingProof) setActiveTxProofModal(null)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [activeTxProofModal, confirmDeleteTx, savingProof, deletingTx])
+  }, [activeTxProofModal, savingProof])
 
   const categories = useMemo(() => {
     const unique = Array.from(new Set(catalog.map((i) => i.category).filter(Boolean)))
@@ -104,6 +101,7 @@ export function PosPage({
   const handleCheckout = (e) => {
     e.preventDefault()
     if (cart.length === 0) return
+    setStatusMessage('')
     const itemsSnapshot = cart.map((c) => ({ name: c.name, qty: c.qty, price: c.price }))
     const customerSnapshot = customerName.trim() || 'Pelanggan Kasir'
 
@@ -151,26 +149,20 @@ export function PosPage({
     }
   }
 
-  const handleDeleteTx = async () => {
-    if (!confirmDeleteTx) return
-    setDeletingTx(true)
-    setError('')
-    try {
-      await posRepo.deleteTransaction(confirmDeleteTx.id)
-      setConfirmDeleteTx(null)
-      await onRefresh()
-    } catch (err) {
-      setError(err.message || 'Gagal menghapus transaksi.')
-    } finally {
-      setDeletingTx(false)
-    }
-  }
-
   return (
     <div className="space-y-6">
       {error ? (
         <div className="rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-signal-danger">
           {error}
+        </div>
+      ) : null}
+
+      {statusMessage ? (
+        <div
+          role="status"
+          className="rounded border border-emerald-200 bg-[#F0FDF4] px-4 py-2.5 text-xs font-semibold text-signal-success"
+        >
+          {statusMessage}
         </div>
       ) : null}
 
@@ -392,7 +384,7 @@ export function PosPage({
               disabled={cart.length === 0}
               className="w-full min-h-[44px] rounded-md bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-50"
             >
-              {t(lang, 'receipt')} & {t(lang, 'save')}
+              {t(lang, 'receipt')} &amp; {t(lang, 'save')}
             </button>
           </form>
         </section>
@@ -416,6 +408,7 @@ export function PosPage({
                   <th className="py-3 px-4">{t(lang, 'customer')}</th>
                   <th className="py-3 px-4">{t(lang, 'category')}</th>
                   <th className="py-3 px-4">{t(lang, 'pay')}</th>
+                  <th className="py-3 px-4">Dicatat Oleh</th>
                   <th className="py-3 px-4 text-right">{t(lang, 'total')}</th>
                   <th className="py-3 px-4 text-right">{t(lang, 'actions')}</th>
                 </tr>
@@ -435,6 +428,9 @@ export function PosPage({
                       <span className="rounded border border-border-subtle bg-canvas px-2 py-0.5 font-semibold text-abyssal">
                         {tx.paymentMethod}
                       </span>
+                    </td>
+                    <td className="py-3 px-4 text-ink-muted">
+                      {tx.recordedByName || 'Staf Costa Gym'}
                     </td>
                     <td className="py-3 px-4 text-right font-mono font-bold text-abyssal tabular-nums whitespace-nowrap">
                       {formatRupiah(tx.totalAmount)}
@@ -464,15 +460,25 @@ export function PosPage({
                         >
                           {t(lang, 'receipt')}
                         </button>
-                        {canEditTransactions ? (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteTx(tx)}
-                            className="min-h-[30px] rounded border border-red-200 bg-surface px-2.5 text-[11px] font-semibold text-signal-danger hover:bg-red-50"
-                          >
-                            {t(lang, 'deleteBtn')}
-                          </button>
-                        ) : null}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDeleteTarget({
+                              targetType: 'transaction',
+                              targetId: tx.id,
+                              summary: `${tx.receiptNo} · ${tx.customerName} (${tx.category})`,
+                              amount: tx.totalAmount,
+                              recordedByName: tx.recordedByName,
+                            })
+                          }
+                          className={`min-h-[30px] rounded border px-2.5 text-[11px] font-semibold ${
+                            isOwner
+                              ? 'border-red-200 bg-surface text-signal-danger hover:bg-red-50'
+                              : 'border-amber-300 bg-[#FEF3C7] text-[#92400E] hover:bg-amber-200'
+                          }`}
+                        >
+                          {isOwner ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -558,48 +564,15 @@ export function PosPage({
         </div>
       ) : null}
 
-      {confirmDeleteTx ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            aria-label={t(lang, 'close')}
-            onClick={deletingTx ? undefined : () => setConfirmDeleteTx(null)}
-            className="fixed inset-0 bg-abyssal/50 cursor-default"
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-tx-title"
-            className="relative z-10 w-full max-w-sm rounded-lg border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
-          >
-            <h3 id="delete-tx-title" className="text-base font-bold text-abyssal">
-              Hapus Transaksi {confirmDeleteTx.receiptNo}?
-            </h3>
-            <p className="text-sm text-ink-muted">
-              Hapus transaksi <strong className="text-abyssal">{confirmDeleteTx.customerName}</strong>{' '}
-              ({formatRupiah(confirmDeleteTx.totalAmount)})?
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                disabled={deletingTx}
-                onClick={() => setConfirmDeleteTx(null)}
-                className="min-h-[40px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal"
-              >
-                {t(lang, 'cancel')}
-              </button>
-              <button
-                type="button"
-                disabled={deletingTx}
-                onClick={handleDeleteTx}
-                className="min-h-[40px] rounded-md bg-signal-danger px-4 text-xs font-semibold text-white disabled:opacity-60"
-              >
-                {deletingTx ? t(lang, 'saving') : t(lang, 'deleteBtn')}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      <DeleteOrRequestModal
+        item={deleteTarget}
+        isOwner={isOwner}
+        onClose={() => setDeleteTarget(null)}
+        onSuccess={async (msg) => {
+          setStatusMessage(msg)
+          await onRefresh()
+        }}
+      />
     </div>
   )
 }

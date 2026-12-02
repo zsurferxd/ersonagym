@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react'
+import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { MediaImage } from '../components/MediaImage'
 import { QrisProofUpload } from '../components/QrisProofUpload'
 import { visitRepo } from '../repositories/visitRepo'
@@ -25,6 +26,7 @@ function getRangeKeys(preset, customStart, customEnd) {
 
 export function VisitorsPage({
   lang = 'id',
+  profile,
   settings,
   visits = [],
   onRefresh,
@@ -36,6 +38,7 @@ export function VisitorsPage({
   const [paymentMethod, setPaymentMethod] = useState('Tunai')
   const [qrisProofWebp, setQrisProofWebp] = useState(null)
   const [error, setError] = useState('')
+  const [statusMessage, setStatusMessage] = useState('')
 
   const [preset, setPreset] = useState('today')
   const [customStart, setCustomStart] = useState(() => getLocalDateKey(new Date().toISOString()))
@@ -44,6 +47,9 @@ export function VisitorsPage({
   const [activeVisitProofModal, setActiveVisitProofModal] = useState(null)
   const [pendingProofWebp, setPendingProofWebp] = useState(null)
   const [savingProof, setSavingProof] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState(null)
+
+  const isOwner = profile?.role === 'owner'
 
   useEffect(() => {
     if (!activeVisitProofModal) return undefined
@@ -75,6 +81,7 @@ export function VisitorsPage({
   const handleSubmit = (e) => {
     e.preventDefault()
     setError('')
+    setStatusMessage('')
     const count = Math.max(1, Number(qty) || 1)
     const labelName = visitorName.trim() || 'Pengunjung Harian'
 
@@ -210,7 +217,7 @@ export function VisitorsPage({
             type="submit"
             className="w-full min-h-[44px] rounded-md bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover transition-colors"
           >
-            {t(lang, 'record')} & {t(lang, 'receipt')}
+            {t(lang, 'record')} &amp; {t(lang, 'receipt')}
           </button>
         </form>
       </section>
@@ -240,6 +247,15 @@ export function VisitorsPage({
             ))}
           </div>
         </div>
+
+        {statusMessage ? (
+          <div
+            role="status"
+            className="mx-5 mt-4 rounded border border-emerald-200 bg-[#F0FDF4] px-3.5 py-2.5 text-xs font-semibold text-signal-success"
+          >
+            {statusMessage}
+          </div>
+        ) : null}
 
         {preset === 'customRange' ? (
           <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle bg-canvas px-5 py-2.5 text-xs">
@@ -273,7 +289,8 @@ export function VisitorsPage({
                   <th className="py-3 px-4">{t(lang, 'qty')}</th>
                   <th className="py-3 px-4">{t(lang, 'total')}</th>
                   <th className="py-3 px-4">{t(lang, 'pay')}</th>
-                  <th className="py-3 px-4 text-right">{t(lang, 'qrisProof')}</th>
+                  <th className="py-3 px-4">Dicatat Oleh</th>
+                  <th className="py-3 px-4 text-right">{t(lang, 'actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-subtle text-xs">
@@ -292,25 +309,47 @@ export function VisitorsPage({
                         {v.paymentMethod}
                       </span>
                     </td>
-                    <td className="py-3 px-4 text-right">
-                      {v.paymentMethod === 'QRIS' ? (
+                    <td className="py-3 px-4 text-ink-muted">
+                      {v.recordedByName || 'Staf Costa Gym'}
+                    </td>
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        {v.paymentMethod === 'QRIS' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPendingProofWebp(null)
+                              setActiveVisitProofModal(v)
+                            }}
+                            className={`min-h-[30px] rounded px-2.5 text-[11px] font-semibold ${
+                              v.qrisProofUrl
+                                ? 'border border-brand-border bg-brand-tint text-brand-primary-hover'
+                                : 'border border-border-subtle bg-surface text-abyssal hover:bg-surface-muted'
+                            }`}
+                          >
+                            {v.qrisProofUrl ? 'QRIS' : t(lang, 'uploadProof')}
+                          </button>
+                        ) : null}
                         <button
                           type="button"
-                          onClick={() => {
-                            setPendingProofWebp(null)
-                            setActiveVisitProofModal(v)
-                          }}
-                          className={`min-h-[32px] rounded px-2.5 text-xs font-semibold ${
-                            v.qrisProofUrl
-                              ? 'border border-brand-border bg-brand-tint text-brand-primary-hover'
-                              : 'border border-border-subtle bg-surface text-abyssal hover:bg-surface-muted'
+                          onClick={() =>
+                            setDeleteTarget({
+                              targetType: 'visit',
+                              targetId: v.id,
+                              summary: `Pengunjung Harian: ${v.visitorName} (${v.qty}x · ${formatDateTime(v.visitedAt)})`,
+                              amount: v.totalAmount,
+                              recordedByName: v.recordedByName,
+                            })
+                          }
+                          className={`min-h-[30px] rounded border px-2.5 text-[11px] font-semibold ${
+                            isOwner
+                              ? 'border-red-200 bg-surface text-signal-danger hover:bg-red-50'
+                              : 'border-amber-300 bg-[#FEF3C7] text-[#92400E] hover:bg-amber-200'
                           }`}
                         >
-                          {v.qrisProofUrl ? t(lang, 'view') : t(lang, 'uploadProof')}
+                          {isOwner ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
                         </button>
-                      ) : (
-                        <span className="text-ink-muted">-</span>
-                      )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -395,6 +434,16 @@ export function VisitorsPage({
           </div>
         </div>
       ) : null}
+
+      <DeleteOrRequestModal
+        item={deleteTarget}
+        isOwner={isOwner}
+        onClose={() => setDeleteTarget(null)}
+        onSuccess={async (msg) => {
+          setStatusMessage(msg)
+          await onRefresh()
+        }}
+      />
     </div>
   )
 }

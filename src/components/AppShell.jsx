@@ -16,6 +16,15 @@ function NavIcon({ tab }) {
       </svg>
     )
   }
+  if (tab === 'data') {
+    return (
+      <svg className={cls} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75">
+        <ellipse cx="10" cy="5" rx="6.5" ry="2.2" />
+        <path d="M3.5 5v5c0 1.2 2.9 2.2 6.5 2.2s6.5-1 6.5-2.2V5" />
+        <path d="M3.5 10v5c0 1.2 2.9 2.2 6.5 2.2s6.5-1 6.5-2.2v-5" />
+      </svg>
+    )
+  }
   if (tab === 'visitors') {
     return (
       <svg className={cls} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75">
@@ -57,6 +66,7 @@ export function AppShell({
   profile,
   onSignOut,
   activeShift,
+  pendingDeleteCount = 0,
   lang = 'id',
   scannerConnected,
   scannerBusy,
@@ -72,12 +82,22 @@ export function AppShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
 
   const canDashboard = hasStaffPermission(profile, 'dashboard')
+  const isOwner = profile?.role === 'owner'
   const navItems = [
     ...(canDashboard ? [{ id: 'dashboard', label: t(lang, 'navDashboard') }] : []),
     { id: 'visitors', label: t(lang, 'navVisitors') },
     { id: 'members', label: t(lang, 'navMembers') },
     { id: 'pos', label: t(lang, 'navPos') },
     { id: 'shift', label: t(lang, 'navShift') },
+    ...(isOwner
+      ? [
+          {
+            id: 'data',
+            label: 'Data',
+            badge: pendingDeleteCount > 0 ? pendingDeleteCount : 0,
+          },
+        ]
+      : []),
   ]
 
   const currentTabTitle =
@@ -85,7 +105,7 @@ export function AppShell({
     (activeTab === 'dashboard' ? t(lang, 'navDashboard') : 'Costa Gym')
 
   const serialSupported = isWebSerialSupported()
-  const roleLabel = profile?.role === 'owner' ? t(lang, 'owner') : t(lang, 'kasir')
+  const roleLabel = isOwner ? t(lang, 'owner') : t(lang, 'kasir')
 
   const handleSelectNav = (tabId) => {
     onSelectTab(tabId)
@@ -118,14 +138,21 @@ export function AppShell({
                 key={item.id}
                 type="button"
                 onClick={() => handleSelectNav(item.id)}
-                className={`w-full min-h-[42px] rounded-md px-3.5 text-left text-sm font-semibold transition-colors flex items-center gap-3 ${
+                className={`w-full min-h-[42px] rounded-md px-3.5 text-left text-sm font-semibold transition-colors flex items-center justify-between gap-2 ${
                   isActive
                     ? 'bg-brand-primary text-white'
                     : 'text-slate-200 hover:bg-abyssal-soft hover:text-white'
                 }`}
               >
-                <NavIcon tab={item.id} />
-                <span>{item.label}</span>
+                <span className="flex items-center gap-3">
+                  <NavIcon tab={item.id} />
+                  <span>{item.label}</span>
+                </span>
+                {item.badge > 0 ? (
+                  <span className="rounded-full bg-amber-400 px-2 py-0.5 font-mono text-[10px] font-bold text-abyssal">
+                    {item.badge}
+                  </span>
+                ) : null}
               </button>
             )
           })}
@@ -183,12 +210,19 @@ export function AppShell({
                   key={item.id}
                   type="button"
                   onClick={() => handleSelectNav(item.id)}
-                  className={`w-full min-h-[44px] rounded-md px-3.5 text-left text-sm font-semibold flex items-center gap-3 ${
+                  className={`w-full min-h-[44px] rounded-md px-3.5 text-left text-sm font-semibold flex items-center justify-between gap-2 ${
                     isActive ? 'bg-brand-primary text-white' : 'text-slate-200 hover:bg-abyssal-soft'
                   }`}
                 >
-                  <NavIcon tab={item.id} />
-                  <span>{item.label}</span>
+                  <span className="flex items-center gap-3">
+                    <NavIcon tab={item.id} />
+                    <span>{item.label}</span>
+                  </span>
+                  {item.badge > 0 ? (
+                    <span className="rounded-full bg-amber-400 px-2 py-0.5 font-mono text-[10px] font-bold text-abyssal">
+                      {item.badge}
+                    </span>
+                  ) : null}
                 </button>
               )
             })}

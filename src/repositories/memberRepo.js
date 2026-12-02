@@ -4,15 +4,53 @@ import { daysRemaining, getLocalDateKey, getMemberStatus } from '../utils/format
 import { posRepo } from './posRepo'
 import { settingsRepo } from './settingsRepo'
 
+const DAY_MS = 24 * 60 * 60 * 1000
+
+const MEMBER_SELECT =
+  'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_by, created_by_name, created_at, member_visits(id, visited_at, method, recorded_by_name, deleted_at), membership_periods(id, member_id, action_type, months, start_date, end_date, price_per_month, total_amount, payment_method, transaction_id, recorded_by_name, notes, created_at)'
+
+export function canModifyNewMember(member) {
+  if (!member?.createdAt) return false
+  const createdMs = new Date(member.createdAt).getTime()
+  if (Number.isNaN(createdMs)) return false
+  return Date.now() - createdMs < DAY_MS
+}
+
+function mapPeriodRow(row) {
+  return {
+    id: row.id,
+    memberId: row.member_id,
+    actionType: row.action_type || 'new',
+    months: Number(row.months) || 1,
+    startDate: row.start_date,
+    endDate: row.end_date,
+    pricePerMonth: Number(row.price_per_month) || 0,
+    totalAmount: Number(row.total_amount) || 0,
+    paymentMethod: row.payment_method || 'Tunai',
+    transactionId: row.transaction_id || null,
+    recordedByName: row.recorded_by_name || '',
+    notes: row.notes || '',
+    createdAt: row.created_at,
+  }
+}
+
 function mapMemberRow(row) {
   const visitHistory = Array.isArray(row.member_visits)
     ? [...row.member_visits]
+        .filter((v) => !v.deleted_at)
         .map((v) => ({
           id: v.id,
           visitedAt: v.visited_at,
           method: v.method || 'qr',
+          recordedByName: v.recorded_by_name || '',
         }))
         .sort((a, b) => new Date(b.visitedAt) - new Date(a.visitedAt))
+    : []
+
+  const membershipPeriods = Array.isArray(row.membership_periods)
+    ? [...row.membership_periods]
+        .map(mapPeriodRow)
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
     : []
 
   return {
@@ -26,21 +64,24 @@ function mapMemberRow(row) {
     startDate: row.start_date,
     endDate: row.end_date,
     membershipHistory: Array.isArray(row.membership_history) ? row.membership_history : [],
+    membershipPeriods,
     visitHistory,
     visitCount: visitHistory.length,
     lastVisitAt: visitHistory[0]?.visitedAt || null,
     status: getMemberStatus(row.end_date),
+    createdBy: row.created_by || null,
+    createdByName: row.created_by_name || '',
     createdAt: row.created_at,
   }
 }
 
 export const memberRepo = {
+  canModifyNewMember,
+
   async getAll() {
     const { data, error } = await supabase
       .from('members')
-      .select(
-        'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_at, member_visits(id, visited_at, method)'
-      )
+      .select(MEMBER_SELECT)
       .order('member_code', { ascending: true })
 
     if (error) throw new Error(error.message || 'Gagal memuat data member.')
@@ -50,9 +91,7 @@ export const memberRepo = {
   async getById(id) {
     const { data, error } = await supabase
       .from('members')
-      .select(
-        'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_at, member_visits(id, visited_at, method)'
-      )
+      .select(MEMBER_SELECT)
       .eq('id', id)
       .maybeSingle()
 
@@ -75,7 +114,6 @@ export const memberRepo = {
       memberCode: data.member_code,
       cardToken: data.card_token,
       name: data.name,
-      photoUrl: data.photo_url || null,
       startDate: data.start_date,
       endDate: data.end_date,
       status: getMemberStatus(data.end_date),
@@ -139,7 +177,9 @@ export const memberRepo = {
           },
         ],
       })
-      .select('id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_at')
+      .select(
+        'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_by, created_by_name, created_at'
+      )
       .single()
 
     if (error || !inserted) {
@@ -161,8 +201,31 @@ export const memberRepo = {
       ],
     })
 
+    const { data: periodRow } = await supabase
+      .from('membership_periods')
+      .insert({
+        member_id: inserted.id,
+        action_type: 'new',
+        months: durationMonths,
+        start_date: startIso,
+        end_date: endIso,
+        price_per_month: settings.memberMonthlyPrice,
+        total_amount: transaction.totalAmount,
+        payment_method: paymentMethod,
+        transaction_id: transaction.id,
+        notes: 'Pendaftaran member baru',
+      })
+      .select(
+        'id, member_id, action_type, months, start_date, end_date, price_per_month, total_amount, payment_method, transaction_id, recorded_by_name, notes, created_at'
+      )
+      .single()
+
     return {
-      member: mapMemberRow({ ...inserted, member_visits: [] }),
+      member: mapMemberRow({
+        ...inserted,
+        member_visits: [],
+        membership_periods: periodRow ? [periodRow] : [],
+      }),
       transaction,
     }
   },
@@ -174,6 +237,7 @@ export const memberRepo = {
     months = 1,
     paymentMethod,
     qrisProofWebp = null,
+    notes = '',
   }) {
     const existing = await this.getById(memberId)
     if (!existing) throw new Error('Data member tidak ditemukan.')
@@ -213,9 +277,7 @@ export const memberRepo = {
         membership_history: nextHistory,
       })
       .eq('id', memberId)
-      .select(
-        'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_at, member_visits(id, visited_at, method)'
-      )
+      .select('id, name')
       .single()
 
     if (error || !updated) {
@@ -237,7 +299,39 @@ export const memberRepo = {
       ],
     })
 
-    return { member: mapMemberRow(updated), transaction }
+    const { error: periodError } = await supabase.from('membership_periods').insert({
+      member_id: updated.id,
+      action_type: 'renew',
+      months: durationMonths,
+      start_date: startIso,
+      end_date: endIso,
+      price_per_month: settings.memberMonthlyPrice,
+      total_amount: transaction.totalAmount,
+      payment_method: paymentMethod,
+      transaction_id: transaction.id,
+      notes: String(notes || '').trim() || 'Perpanjang membership',
+    })
+
+    if (periodError) {
+      throw new Error(periodError.message || 'Gagal menyimpan riwayat periode perpanjangan.')
+    }
+
+    const fullMember = await this.getById(updated.id)
+    return { member: fullMember, transaction }
+  },
+
+  async correctPeriodWithin24h({ memberId, months, startDate, endDate }) {
+    const startIso = new Date(startDate).toISOString()
+    const endIso = new Date(endDate).toISOString()
+    const { error } = await supabase.rpc('correct_new_member_period', {
+      p_member_id: memberId,
+      p_months: Math.max(1, Number(months) || 1),
+      p_start_date: startIso,
+      p_end_date: endIso,
+    })
+
+    if (error) throw new Error(error.message || 'Gagal mengubah masa aktif member.')
+    return await this.getById(memberId)
   },
 
   async updateDetails(memberId, { name, phone, notes }) {
@@ -249,9 +343,7 @@ export const memberRepo = {
         notes: String(notes || '').trim(),
       })
       .eq('id', memberId)
-      .select(
-        'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_at, member_visits(id, visited_at, method)'
-      )
+      .select(MEMBER_SELECT)
       .single()
 
     if (error) throw new Error(error.message || 'Gagal memperbarui profil member.')
@@ -259,6 +351,13 @@ export const memberRepo = {
   },
 
   async deleteMember(memberId) {
+    // Clean up initial Membership transaction first while <24h member row still exists for policy verification
+    const { error: txErr } = await supabase
+      .from('transactions')
+      .delete()
+      .eq('member_id', memberId)
+    if (txErr) throw new Error(txErr.message || 'Gagal menghapus transaksi member baru.')
+
     const { error } = await supabase.from('members').delete().eq('id', memberId)
     if (error) throw new Error(error.message || 'Gagal menghapus member.')
     return true
@@ -270,9 +369,7 @@ export const memberRepo = {
       .from('members')
       .update({ photo_url: photoUrl })
       .eq('id', memberId)
-      .select(
-        'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_at, member_visits(id, visited_at, method)'
-      )
+      .select(MEMBER_SELECT)
       .single()
 
     if (error) throw new Error(error.message || 'Gagal menyimpan foto member.')
@@ -316,6 +413,7 @@ export const memberRepo = {
             id: data.visit.id,
             visitedAt: data.visit.visited_at,
             method: data.visit.method,
+            recordedByName: data.visit.recorded_by_name || '',
           }
         : null,
     }

@@ -1,9 +1,18 @@
 import { useEffect, useId, useState } from 'react'
+import { canModifyNewMember } from '../repositories/memberRepo'
 import { getPublicMemberCardUrl } from '../utils/domainRouter'
-import { formatDate, formatDateTime } from '../utils/formatters'
+import { formatDate, formatDateTime, formatRupiah, getLocalDateKey } from '../utils/formatters'
 import { t } from '../utils/i18n'
 import { MemberCard } from './MemberCard'
 import { QrisProofUpload } from './QrisProofUpload'
+
+function computeEndDate(startDateStr, months) {
+  if (!startDateStr) return ''
+  const [y, m, d] = startDateStr.split('-').map(Number)
+  const dt = new Date(y, m - 1, d)
+  dt.setMonth(dt.getMonth() + Math.max(1, Number(months) || 1))
+  return getLocalDateKey(dt.toISOString())
+}
 
 export function MemberDetailModal({
   member,
@@ -13,6 +22,7 @@ export function MemberDetailModal({
   onRenew,
   onUpdatePhoto,
   onUpdateMember,
+  onCorrectPeriod,
   onDeleteMember,
   onRecordVisit,
 }) {
@@ -26,6 +36,16 @@ export function MemberDetailModal({
     notes: member?.notes || '',
   })
   const [savingProfile, setSavingProfile] = useState(false)
+
+  const [editingPeriod, setEditingPeriod] = useState(false)
+  const [periodForm, setPeriodForm] = useState(() => ({
+    months: member?.membershipPeriods?.[0]?.months || 1,
+    startDate: member?.startDate
+      ? getLocalDateKey(member.startDate)
+      : getLocalDateKey(new Date().toISOString()),
+  }))
+  const [savingPeriod, setSavingPeriod] = useState(false)
+
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [checkingIn, setCheckingIn] = useState(false)
@@ -42,6 +62,8 @@ export function MemberDetailModal({
   if (!member) return null
 
   const publicCardUrl = getPublicMemberCardUrl(member.cardToken)
+  const within24h = canModifyNewMember(member)
+  const correctedEndKey = computeEndDate(periodForm.startDate, periodForm.months)
 
   const handleCopy = async () => {
     try {
@@ -85,6 +107,29 @@ export function MemberDetailModal({
     }
   }
 
+  const handleSavePeriodCorrection = async (e) => {
+    e.preventDefault()
+    if (!onCorrectPeriod) return
+    setSavingPeriod(true)
+    setFeedback({ type: '', text: '' })
+    try {
+      await onCorrectPeriod(member.id, {
+        months: periodForm.months,
+        startDate: `${periodForm.startDate}T00:00:00`,
+        endDate: `${correctedEndKey}T23:59:59`,
+      })
+      setEditingPeriod(false)
+      setFeedback({
+        type: 'success',
+        text: 'Masa aktif member baru berhasil dikoreksi (<24 jam).',
+      })
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message || 'Gagal mengoreksi masa aktif member.' })
+    } finally {
+      setSavingPeriod(false)
+    }
+  }
+
   const handleRecordManualVisit = async () => {
     setCheckingIn(true)
     setFeedback({ type: '', text: '' })
@@ -123,6 +168,22 @@ export function MemberDetailModal({
     }
   }
 
+  const periodsToShow =
+    Array.isArray(member.membershipPeriods) && member.membershipPeriods.length > 0
+      ? member.membershipPeriods
+      : (member.membershipHistory || []).map((hist, idx) => ({
+          id: `${hist.startDate}-${idx}`,
+          actionType: hist.note?.toLowerCase().includes('perpanjang') ? 'renew' : 'new',
+          months: hist.months || 1,
+          startDate: hist.startDate,
+          endDate: hist.endDate,
+          totalAmount: 0,
+          paymentMethod: '-',
+          recordedByName: member.createdByName || '',
+          notes: hist.note || 'Membership',
+          createdAt: hist.startDate,
+        }))
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <button
@@ -143,7 +204,9 @@ export function MemberDetailModal({
             <h2 id="member-detail-title" className="text-lg font-bold text-abyssal">
               {t(lang, 'memberDetail')}
             </h2>
-            <p className="font-mono text-xs text-ink-muted">{member.memberCode}</p>
+            <p className="font-mono text-xs text-ink-muted">
+              {member.memberCode} · Terdaftar {formatDateTime(member.createdAt)}
+            </p>
           </div>
           <button
             type="button"
@@ -157,6 +220,24 @@ export function MemberDetailModal({
 
         <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-5 space-y-4">
+            {member.photoUrl ? (
+              <div className="rounded-md border border-border-subtle bg-canvas p-3 flex items-center gap-3">
+                <img
+                  src={member.photoUrl}
+                  alt={`Foto ${member.name}`}
+                  width={64}
+                  height={64}
+                  className="h-16 w-16 shrink-0 rounded-md object-cover border border-border-subtle bg-white"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-bold text-abyssal">Foto Verifikasi Staf</p>
+                  <p className="text-[11px] text-ink-muted">
+                    Hanya terlihat oleh Staf &amp; Owner (tidak tampil di kartu member).
+                  </p>
+                </div>
+              </div>
+            ) : null}
+
             <MemberCard member={member} lang={lang} />
 
             <div className="rounded-md border border-border-subtle bg-canvas p-3 space-y-2">
@@ -229,6 +310,15 @@ export function MemberDetailModal({
                   {editingProfile ? t(lang, 'cancel') : t(lang, 'editBtn')}
                 </button>
               ) : null}
+              {canEditMembers && within24h ? (
+                <button
+                  type="button"
+                  onClick={() => setEditingPeriod((prev) => !prev)}
+                  className="min-h-[42px] rounded-md border border-amber-300 bg-[#FEF3C7] px-4 text-xs font-semibold text-[#92400E] hover:bg-amber-200"
+                >
+                  {editingPeriod ? t(lang, 'cancel') : 'Koreksi Masa Aktif (<24 Jam)'}
+                </button>
+              ) : null}
             </div>
 
             {editingProfile && canEditMembers ? (
@@ -296,7 +386,7 @@ export function MemberDetailModal({
                 </div>
               </form>
             ) : (
-              <div className="rounded-md border border-border-subtle bg-canvas p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+              <div className="rounded-md border border-border-subtle bg-canvas p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <div>
                   <p className="text-ink-muted font-medium">{t(lang, 'phone')}</p>
                   <p className="mt-0.5 font-mono font-semibold text-abyssal">{member.phone}</p>
@@ -305,20 +395,103 @@ export function MemberDetailModal({
                   <p className="text-ink-muted font-medium">{t(lang, 'notes')}</p>
                   <p className="mt-0.5 text-abyssal">{member.notes || '-'}</p>
                 </div>
+                <div>
+                  <p className="text-ink-muted font-medium">Didaftarkan Oleh</p>
+                  <p className="mt-0.5 font-semibold text-abyssal">
+                    {member.createdByName || 'Sistem Costa Gym'}
+                  </p>
+                </div>
               </div>
             )}
+
+            {editingPeriod && canEditMembers && within24h ? (
+              <form
+                onSubmit={handleSavePeriodCorrection}
+                className="rounded-md border border-amber-300 bg-[#FEF3C7]/60 p-4 space-y-3"
+              >
+                <div>
+                  <p className="text-xs font-bold text-[#92400E]">
+                    Koreksi Salah Pilih Masa Aktif (Khusus Member Baru &lt; 24 Jam)
+                  </p>
+                  <p className="text-[11px] text-[#92400E] mt-0.5">
+                    Perubahan ini langsung memperbaiki masa aktif dan nominal transaksi pendaftaran awal.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label
+                      htmlFor={`${formId}-corr-months`}
+                      className="block text-xs font-semibold text-abyssal mb-1"
+                    >
+                      Durasi (Bulan)
+                    </label>
+                    <select
+                      id={`${formId}-corr-months`}
+                      value={periodForm.months}
+                      onChange={(e) =>
+                        setPeriodForm((p) => ({ ...p, months: Number(e.target.value) }))
+                      }
+                      className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-2.5 text-xs font-semibold text-abyssal"
+                    >
+                      {[1, 2, 3, 6, 12].map((m) => (
+                        <option key={m} value={m}>
+                          {m} Bulan
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor={`${formId}-corr-start`}
+                      className="block text-xs font-semibold text-abyssal mb-1"
+                    >
+                      Tanggal Mulai
+                    </label>
+                    <input
+                      id={`${formId}-corr-start`}
+                      type="date"
+                      required
+                      value={periodForm.startDate}
+                      onChange={(e) => setPeriodForm((p) => ({ ...p, startDate: e.target.value }))}
+                      className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-2.5 text-xs text-abyssal"
+                    />
+                  </div>
+                  <div>
+                    <p className="text-xs font-semibold text-abyssal mb-1">Berakhir Baru</p>
+                    <p className="min-h-[38px] flex items-center rounded border border-border-subtle bg-white px-2.5 font-mono text-xs font-semibold text-abyssal">
+                      {formatDate(`${correctedEndKey}T00:00:00`)}
+                    </p>
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingPeriod(false)}
+                    className="min-h-[36px] rounded border border-border-subtle bg-white px-3 text-xs font-semibold text-abyssal"
+                  >
+                    {t(lang, 'cancel')}
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingPeriod}
+                    className="min-h-[36px] rounded bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                  >
+                    {savingPeriod ? t(lang, 'saving') : 'Simpan Koreksi'}
+                  </button>
+                </div>
+              </form>
+            ) : null}
 
             {canEditMembers ? (
               <div className="space-y-1.5">
                 <QrisProofUpload
-                  label={
-                    photoUploading ? t(lang, 'processingPhoto') : t(lang, 'memberPhoto')
-                  }
+                  label={photoUploading ? t(lang, 'processingPhoto') : t(lang, 'memberPhoto')}
                   value={member.photoUrl}
                   onChange={handlePhotoChange}
                   lang={lang}
                   maxWidth={600}
                   compact
+                  enableCamera
                   idPrefix="member-photo"
                 />
               </div>
@@ -335,14 +508,19 @@ export function MemberDetailModal({
               </div>
               {member.visitHistory && member.visitHistory.length > 0 ? (
                 <ul className="max-h-36 overflow-y-auto divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface">
-                  {member.visitHistory.slice(0, 12).map((v) => (
+                  {member.visitHistory.slice(0, 15).map((v) => (
                     <li
                       key={v.id}
-                      className="flex items-center justify-between px-3 py-2 text-xs"
+                      className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
                     >
-                      <span className="font-mono text-abyssal tabular-nums">
-                        {formatDateTime(v.visitedAt)}
-                      </span>
+                      <div>
+                        <span className="font-mono text-abyssal tabular-nums">
+                          {formatDateTime(v.visitedAt)}
+                        </span>
+                        {v.recordedByName ? (
+                          <p className="text-[11px] text-ink-muted">Oleh: {v.recordedByName}</p>
+                        ) : null}
+                      </div>
                       <span className="rounded bg-canvas px-2 py-0.5 font-mono text-[11px] font-semibold text-ink-muted uppercase border border-border-subtle">
                         {v.method}
                       </span>
@@ -358,58 +536,79 @@ export function MemberDetailModal({
 
             <div className="space-y-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                {t(lang, 'activeHistory')}
+                {t(lang, 'activeHistory')} ({periodsToShow.length} Catatan)
               </h3>
-              <ul className="max-h-32 overflow-y-auto divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface">
-                {(member.membershipHistory || []).map((hist, idx) => (
-                  <li
-                    key={`${hist.startDate}-${idx}`}
-                    className="flex items-center justify-between px-3 py-2 text-xs gap-2"
-                  >
-                    <span className="font-medium text-abyssal">
-                      {hist.note || 'Membership'} ({hist.months || 1} {t(lang, 'months')})
-                    </span>
-                    <span className="font-mono text-ink-muted tabular-nums whitespace-nowrap">
-                      {formatDate(hist.startDate)} - {formatDate(hist.endDate)}
-                    </span>
+              <ul className="max-h-44 overflow-y-auto divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface">
+                {periodsToShow.map((period) => (
+                  <li key={period.id} className="px-3 py-2.5 text-xs space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-abyssal">
+                        {period.actionType === 'renew'
+                          ? 'Perpanjangan'
+                          : period.actionType === 'correction'
+                            ? 'Koreksi Masa Aktif'
+                            : 'Pendaftaran Baru'}{' '}
+                        ({period.months} {t(lang, 'months')})
+                      </span>
+                      <span className="font-mono text-ink-muted tabular-nums whitespace-nowrap">
+                        {formatDate(period.startDate)} - {formatDate(period.endDate)}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted">
+                      <span>
+                        {period.totalAmount > 0 ? `${formatRupiah(period.totalAmount)} (${period.paymentMethod})` : period.notes || 'Tercatat'}
+                      </span>
+                      <span>Dicatat: {period.recordedByName || 'Staf Costa Gym'}</span>
+                    </div>
                   </li>
                 ))}
               </ul>
             </div>
 
             {canEditMembers ? (
-              <div className="pt-3 border-t border-border-subtle flex items-center justify-between gap-2">
-                {confirmDelete ? (
-                  <div className="flex flex-wrap items-center gap-2 w-full justify-between rounded-md border border-red-200 bg-red-50 px-3 py-2">
-                    <span className="text-xs font-semibold text-signal-danger">
-                      Hapus permanen member {member.name}?
-                    </span>
-                    <div className="flex gap-2">
+              <div className="pt-3 border-t border-border-subtle">
+                {within24h ? (
+                  confirmDelete ? (
+                    <div className="flex flex-wrap items-center gap-2 w-full justify-between rounded-md border border-red-200 bg-red-50 px-3 py-2">
+                      <span className="text-xs font-semibold text-signal-danger">
+                        Hapus member baru (&lt;24 jam) {member.name}?
+                      </span>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDelete(false)}
+                          className="min-h-[34px] rounded border border-border-subtle bg-white px-3 text-xs font-semibold text-abyssal"
+                        >
+                          {t(lang, 'cancel')}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deleting}
+                          onClick={handleDelete}
+                          className="min-h-[34px] rounded bg-signal-danger px-3 text-xs font-semibold text-white disabled:opacity-60"
+                        >
+                          {deleting ? t(lang, 'saving') : t(lang, 'deleteBtn')}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[11px] text-ink-muted">
+                        Dapat dihapus atau dikoreksi masa aktifnya dalam 24 jam sejak pendaftaran.
+                      </p>
                       <button
                         type="button"
-                        onClick={() => setConfirmDelete(false)}
-                        className="min-h-[34px] rounded border border-border-subtle bg-white px-3 text-xs font-semibold text-abyssal"
+                        onClick={() => setConfirmDelete(true)}
+                        className="min-h-[36px] rounded border border-red-200 bg-white px-3 text-xs font-semibold text-signal-danger hover:bg-red-50"
                       >
-                        {t(lang, 'cancel')}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={deleting}
-                        onClick={handleDelete}
-                        className="min-h-[34px] rounded bg-signal-danger px-3 text-xs font-semibold text-white disabled:opacity-60"
-                      >
-                        {deleting ? t(lang, 'saving') : t(lang, 'deleteBtn')}
+                        {t(lang, 'deleteBtn')} Member (&lt;24 Jam)
                       </button>
                     </div>
-                  </div>
+                  )
                 ) : (
-                  <button
-                    type="button"
-                    onClick={() => setConfirmDelete(true)}
-                    className="min-h-[36px] rounded border border-red-200 bg-white px-3 text-xs font-semibold text-signal-danger hover:bg-red-50"
-                  >
-                    {t(lang, 'deleteBtn')} Member
-                  </button>
+                  <p className="rounded-md border border-border-subtle bg-canvas px-3 py-2 text-[11px] text-ink-muted">
+                    Member melewati 1x24 jam: opsi hapus dan pengurangan masa aktif terkunci (otomatis terhapus bila tidak aktif 1 tahun). Nama, nomor HP, foto, dan perpanjangan tetap dapat diubah.
+                  </p>
                 )}
               </div>
             ) : null}

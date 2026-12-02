@@ -73,6 +73,7 @@ export function MembersPage({
     startDate: dateKeys.todayKey,
     paymentMethod: 'Tunai',
     qrisProofWebp: null,
+    notes: '',
   }))
 
   const [selectedMemberId, setSelectedMemberId] = useState(null)
@@ -107,7 +108,8 @@ export function MembersPage({
         m.name.toLowerCase().includes(q) ||
         m.memberCode.toLowerCase().includes(q) ||
         m.phone.toLowerCase().includes(q) ||
-        (m.notes || '').toLowerCase().includes(q)
+        (m.notes || '').toLowerCase().includes(q) ||
+        (m.createdByName || '').toLowerCase().includes(q)
       )
     })
 
@@ -126,6 +128,7 @@ export function MembersPage({
       code: v.memberCode,
       name: v.memberName,
       detail: v.method.toUpperCase(),
+      recordedByName: v.recordedByName || '',
     }))
     const wVisits = visitRepo.getVisitsInRangeFromList(visits, monthStartKey, todayKey).map((v) => ({
       id: `w-${v.id}`,
@@ -134,6 +137,7 @@ export function MembersPage({
       code: 'HARIAN',
       name: v.visitorName,
       detail: `${v.qty} org`,
+      recordedByName: v.recordedByName || '',
     }))
     return [...mVisits, ...wVisits].sort((a, b) => new Date(b.visitedAt) - new Date(a.visitedAt))
   }, [members, visits, dateKeys])
@@ -147,6 +151,7 @@ export function MembersPage({
       startDate: defaultStart,
       paymentMethod: 'Tunai',
       qrisProofWebp: null,
+      notes: '',
     })
     setRenewMember(m)
   }
@@ -197,7 +202,11 @@ export function MembersPage({
         })
         setShowNewForm(false)
         await onRefresh()
-        return { transaction: res.transaction, whatsappPhone: res.member.phone }
+        return {
+          transaction: res.transaction,
+          member: res.member,
+          whatsappPhone: res.member.phone,
+        }
       },
     })
   }
@@ -211,10 +220,12 @@ export function MembersPage({
 
     onPreviewReceipt({
       defaultWhatsappPhone: target.phone,
+      member: target,
       draftTransaction: {
         receiptNo: '',
         category: 'Membership',
         customerName: target.name,
+        memberId: target.id,
         paymentMethod: renewForm.paymentMethod,
         totalAmount: monthsCount * monthlyPrice,
         items: [
@@ -233,10 +244,15 @@ export function MembersPage({
           months: monthsCount,
           paymentMethod: renewForm.paymentMethod,
           qrisProofWebp: renewForm.paymentMethod === 'QRIS' ? renewForm.qrisProofWebp : null,
+          notes: renewForm.notes,
         })
         setRenewMember(null)
         await onRefresh()
-        return { transaction: res.transaction, whatsappPhone: res.member.phone }
+        return {
+          transaction: res.transaction,
+          member: res.member,
+          whatsappPhone: res.member.phone,
+        }
       },
     })
   }
@@ -258,6 +274,21 @@ export function MembersPage({
       // Ignore clipboard restriction
     }
   }
+
+  const renewPeriods = renewMember
+    ? Array.isArray(renewMember.membershipPeriods) && renewMember.membershipPeriods.length > 0
+      ? renewMember.membershipPeriods
+      : (renewMember.membershipHistory || []).map((hist, idx) => ({
+          id: `${hist.startDate}-${idx}`,
+          actionType: hist.note?.toLowerCase().includes('perpanjang') ? 'renew' : 'new',
+          months: hist.months || 1,
+          startDate: hist.startDate,
+          endDate: hist.endDate,
+          totalAmount: 0,
+          paymentMethod: '-',
+          recordedByName: renewMember.createdByName || '',
+        }))
+    : []
 
   return (
     <div className="space-y-5">
@@ -353,7 +384,7 @@ export function MembersPage({
                   type="text"
                   value={newForm.notes}
                   onChange={(e) => setNewForm((p) => ({ ...p, notes: e.target.value }))}
-                  placeholder="Catatan internal staf"
+                  placeholder="Catatan"
                   className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
                 />
               </div>
@@ -414,11 +445,12 @@ export function MembersPage({
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <QrisProofUpload
-                label={t(lang, 'memberPhotoOptional')}
+                label={`${t(lang, 'memberPhotoOptional')} (Hanya terlihat staf)`}
                 value={newForm.photoWebp}
                 onChange={(webp) => setNewForm((p) => ({ ...p, photoWebp: webp }))}
                 lang={lang}
                 maxWidth={600}
+                enableCamera
                 idPrefix="new-member-photo"
               />
               {newForm.paymentMethod === 'QRIS' ? (
@@ -447,7 +479,7 @@ export function MembersPage({
                   type="submit"
                   className="min-h-[42px] rounded-md bg-brand-primary px-5 text-xs font-semibold text-white hover:bg-brand-primary-hover"
                 >
-                  {t(lang, 'save')} & {t(lang, 'receipt')}
+                  {t(lang, 'save')} &amp; {t(lang, 'receipt')}
                 </button>
               </div>
             </div>
@@ -471,6 +503,7 @@ export function MembersPage({
                     <th className="py-3 px-4">{t(lang, 'type')}</th>
                     <th className="py-3 px-4">{t(lang, 'code')}</th>
                     <th className="py-3 px-4">{t(lang, 'name')}</th>
+                    <th className="py-3 px-4">Dicatat Oleh</th>
                     <th className="py-3 px-4 text-right">Detail</th>
                   </tr>
                 </thead>
@@ -495,6 +528,9 @@ export function MembersPage({
                       </td>
                       <td className="py-3 px-4 font-mono font-semibold text-abyssal">{item.code}</td>
                       <td className="py-3 px-4 font-semibold text-abyssal">{item.name}</td>
+                      <td className="py-3 px-4 text-ink-muted">
+                        {item.recordedByName || 'Staf Costa Gym'}
+                      </td>
                       <td className="py-3 px-4 text-right font-mono text-ink-muted">{item.detail}</td>
                     </tr>
                   ))}
@@ -561,6 +597,7 @@ export function MembersPage({
                     <th className="py-3 px-4">{t(lang, 'activePeriod')}</th>
                     <th className="py-3 px-4">{t(lang, 'remainingDays')}</th>
                     <th className="py-3 px-4">{t(lang, 'status')}</th>
+                    <th className="py-3 px-4">Didaftarkan Oleh</th>
                     <th className="py-3 px-4 text-right">{t(lang, 'actions')}</th>
                   </tr>
                 </thead>
@@ -637,6 +674,9 @@ export function MembersPage({
                                 : t(lang, 'active')}
                           </span>
                         </td>
+                        <td className="py-3.5 px-4 text-ink-muted">
+                          {m.createdByName || 'Staf Costa Gym'}
+                        </td>
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
                             <button
@@ -675,7 +715,7 @@ export function MembersPage({
         </section>
       )}
 
-      {/* Renew Modal */}
+      {/* Detailed Renew Modal with Active History & Separate Period Record */}
       {renewMember ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <button
@@ -688,7 +728,7 @@ export function MembersPage({
             role="dialog"
             aria-modal="true"
             aria-labelledby="renew-member-title"
-            className="relative z-10 w-full max-w-md rounded-lg border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
+            className="relative z-10 w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-lg border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
           >
             <div className="flex items-center justify-between border-b border-border-subtle pb-3">
               <div>
@@ -696,7 +736,7 @@ export function MembersPage({
                   {t(lang, 'renewMember')}
                 </h3>
                 <p className="text-xs text-ink-muted">
-                  {renewMember.name} ({renewMember.memberCode})
+                  {renewMember.name} · <span className="font-mono font-semibold">{renewMember.memberCode}</span>
                 </p>
               </div>
               <button
@@ -709,8 +749,64 @@ export function MembersPage({
               </button>
             </div>
 
+            {/* Current status + Detailed Separate Periods Audit */}
+            <div className="rounded-md border border-border-subtle bg-canvas p-3.5 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs">
+                  <span className="text-ink-muted">Masa Aktif Terkini: </span>
+                  <span className="font-mono font-bold text-abyssal">
+                    {formatDate(renewMember.startDate)} - {formatDate(renewMember.endDate)}
+                  </span>
+                </div>
+                <span
+                  className={`rounded px-2 py-0.5 text-[11px] font-bold ${
+                    renewMember.status === 'expired'
+                      ? 'bg-red-50 text-[#B91C1C] border border-red-200'
+                      : renewMember.status === 'hampir_habis'
+                        ? 'bg-[#FEF3C7] text-[#92400E] border border-amber-300'
+                        : 'bg-[#F0FDF4] text-[#15803D] border border-emerald-200'
+                  }`}
+                >
+                  {renewMember.status === 'expired'
+                    ? t(lang, 'expired')
+                    : renewMember.status === 'hampir_habis'
+                      ? t(lang, 'expiringSoon')
+                      : t(lang, 'active')}
+                </span>
+              </div>
+
+              <div className="border-t border-border-subtle pt-2">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-ink-muted mb-1.5">
+                  Riwayat Aktif Tersimpan ({renewPeriods.length} Catatan Terpisah)
+                </p>
+                <ul className="max-h-36 overflow-y-auto divide-y divide-border-subtle rounded border border-border-subtle bg-white text-xs">
+                  {renewPeriods.map((period) => (
+                    <li key={period.id} className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <span className="font-semibold text-abyssal">
+                          {period.actionType === 'renew'
+                            ? 'Perpanjangan'
+                            : period.actionType === 'correction'
+                              ? 'Koreksi'
+                              : 'Pendaftaran Baru'}{' '}
+                          ({period.months} bln)
+                        </span>
+                        <span className="block text-[11px] text-ink-muted">
+                          Dicatat: {period.recordedByName || 'Staf Costa Gym'}
+                          {period.totalAmount > 0 ? ` · ${formatRupiah(period.totalAmount)} (${period.paymentMethod})` : ''}
+                        </span>
+                      </div>
+                      <span className="font-mono text-ink-muted tabular-nums">
+                        {formatDate(period.startDate)} - {formatDate(period.endDate)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+
             <form onSubmit={handleRenewSubmit} className="space-y-4">
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label htmlFor={`${formId}-rmonths`} className="block text-xs font-semibold text-abyssal mb-1">
                     {t(lang, 'renewDuration')}
@@ -731,7 +827,7 @@ export function MembersPage({
 
                 <div>
                   <label htmlFor={`${formId}-rstart`} className="block text-xs font-semibold text-abyssal mb-1">
-                    {t(lang, 'activeFrom')}
+                    Mulai Periode Baru
                   </label>
                   <input
                     id={`${formId}-rstart`}
@@ -741,28 +837,42 @@ export function MembersPage({
                     className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
                   />
                 </div>
+
+                <div>
+                  <label htmlFor={`${formId}-rpay`} className="block text-xs font-semibold text-abyssal mb-1">
+                    {t(lang, 'paymentMethod')}
+                  </label>
+                  <select
+                    id={`${formId}-rpay`}
+                    value={renewForm.paymentMethod}
+                    onChange={(e) =>
+                      setRenewForm((p) => ({
+                        ...p,
+                        paymentMethod: e.target.value,
+                        qrisProofWebp: e.target.value === 'QRIS' ? p.qrisProofWebp : null,
+                      }))
+                    }
+                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+                  >
+                    <option value="Tunai">{t(lang, 'cash')}</option>
+                    <option value="QRIS">QRIS</option>
+                    <option value="Transfer">Transfer</option>
+                  </select>
+                </div>
               </div>
 
               <div>
-                <label htmlFor={`${formId}-rpay`} className="block text-xs font-semibold text-abyssal mb-1">
-                  {t(lang, 'paymentMethod')}
+                <label htmlFor={`${formId}-rnotes`} className="block text-xs font-semibold text-abyssal mb-1">
+                  Catatan Perpanjangan (Opsional)
                 </label>
-                <select
-                  id={`${formId}-rpay`}
-                  value={renewForm.paymentMethod}
-                  onChange={(e) =>
-                    setRenewForm((p) => ({
-                      ...p,
-                      paymentMethod: e.target.value,
-                      qrisProofWebp: e.target.value === 'QRIS' ? p.qrisProofWebp : null,
-                    }))
-                  }
+                <input
+                  id={`${formId}-rnotes`}
+                  type="text"
+                  value={renewForm.notes}
+                  onChange={(e) => setRenewForm((p) => ({ ...p, notes: e.target.value }))}
+                  placeholder="Contoh: Perpanjang paket 3 bulan promo / reguler"
                   className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
-                >
-                  <option value="Tunai">{t(lang, 'cash')}</option>
-                  <option value="QRIS">QRIS</option>
-                  <option value="Transfer">Transfer</option>
-                </select>
+                />
               </div>
 
               {renewForm.paymentMethod === 'QRIS' ? (
@@ -775,11 +885,18 @@ export function MembersPage({
                 />
               ) : null}
 
-              <div className="flex items-center justify-between rounded border border-border-subtle bg-canvas px-3.5 py-2.5 text-xs">
-                <span className="text-ink-muted">
-                  {t(lang, 'endsOn')}: {computeEndDate(renewForm.startDate, renewForm.months)}
-                </span>
-                <span className="font-mono text-sm font-bold text-abyssal tabular-nums">
+              <div className="rounded-md border border-brand-border bg-brand-tint px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div>
+                  <p className="font-bold text-brand-primary-hover">
+                    Disimpan sebagai Data Periode Baru Terpisah:
+                  </p>
+                  <p className="font-mono text-abyssal mt-0.5">
+                    {formatDate(`${renewForm.startDate}T00:00:00`)} -{' '}
+                    {formatDate(`${computeEndDate(renewForm.startDate, renewForm.months)}T00:00:00`)}{' '}
+                    ({renewForm.months} Bulan)
+                  </p>
+                </div>
+                <span className="font-mono text-base font-extrabold text-abyssal tabular-nums">
                   {formatRupiah(renewForm.months * monthlyPrice)}
                 </span>
               </div>
@@ -796,7 +913,7 @@ export function MembersPage({
                   type="submit"
                   className="min-h-[40px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover"
                 >
-                  {t(lang, 'renew')} & {t(lang, 'receipt')}
+                  {t(lang, 'renew')} &amp; {t(lang, 'receipt')}
                 </button>
               </div>
             </form>
@@ -821,6 +938,10 @@ export function MembersPage({
           }}
           onUpdateMember={async (id, payload) => {
             await memberRepo.updateDetails(id, payload)
+            await onRefresh()
+          }}
+          onCorrectPeriod={async (id, payload) => {
+            await memberRepo.correctPeriodWithin24h({ memberId: id, ...payload })
             await onRefresh()
           }}
           onDeleteMember={async (id) => {
