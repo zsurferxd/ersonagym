@@ -5,7 +5,6 @@ import { QrCheckInModal } from '../components/QrCheckInModal'
 import { QrisProofUpload } from '../components/QrisProofUpload'
 import { hasStaffPermission } from '../repositories/authRepo'
 import { memberRepo } from '../repositories/memberRepo'
-import { visitRepo } from '../repositories/visitRepo'
 import {
   buildWhatsAppUrl,
   daysRemaining,
@@ -38,7 +37,6 @@ export function MembersPage({
   profile,
   settings,
   members = [],
-  visits = [],
   onRefresh,
   onPreviewReceipt,
 }) {
@@ -89,6 +87,8 @@ export function MembersPage({
   const isOwner = profile?.role === 'owner'
   const [deleteVisitTarget, setDeleteVisitTarget] = useState(null)
   const [statusMessage, setStatusMessage] = useState('')
+  const [activitySearch, setActivitySearch] = useState('')
+  const [activityDate, setActivityDate] = useState('')
 
   useHistoryBack(showNewForm, () => setShowNewForm(false), 'new-member')
   useHistoryBack(Boolean(renewMember), () => setRenewMember(null), 'renew-member')
@@ -133,34 +133,33 @@ export function MembersPage({
     return list
   }, [members, search, statusFilter, sortByRemaining])
 
-  const todayVisitsCombined = useMemo(() => {
-    const { todayKey, monthStartKey } = dateKeys
-    const mVisits = memberRepo.getVisitsInRangeFromList(members, monthStartKey, todayKey).map((v) => ({
+  const allMemberVisits = useMemo(() => {
+    const { todayKey } = dateKeys
+    return memberRepo.getVisitsInRangeFromList(members, '2000-01-01', todayKey).map((v) => ({
       id: `m-${v.id}`,
       rawId: v.id,
       targetType: 'member_visit',
       visitedAt: v.visitedAt,
-      kind: 'member',
       code: v.memberCode,
       name: v.memberName,
       detail: v.method.toUpperCase(),
       recordedByName: v.recordedByName || '',
       amount: 0,
     }))
-    const wVisits = visitRepo.getVisitsInRangeFromList(visits, monthStartKey, todayKey).map((v) => ({
-      id: `w-${v.id}`,
-      rawId: v.id,
-      targetType: 'visit',
-      visitedAt: v.visitedAt,
-      kind: 'walkin',
-      code: 'HARIAN',
-      name: v.visitorName,
-      detail: `${v.qty} org`,
-      recordedByName: v.recordedByName || '',
-      amount: v.totalAmount || 0,
-    }))
-    return [...mVisits, ...wVisits].sort((a, b) => new Date(b.visitedAt) - new Date(a.visitedAt))
-  }, [members, visits, dateKeys])
+  }, [members, dateKeys])
+
+  const filteredMemberVisits = useMemo(() => {
+    const q = activitySearch.trim().toLowerCase()
+    return allMemberVisits.filter((item) => {
+      if (activityDate && getLocalDateKey(item.visitedAt) !== activityDate) return false
+      if (!q) return true
+      return (
+        item.name.toLowerCase().includes(q) ||
+        item.code.toLowerCase().includes(q) ||
+        (item.recordedByName || '').toLowerCase().includes(q)
+      )
+    })
+  }, [allMemberVisits, activitySearch, activityDate])
 
   const handleOpenRenew = (m) => {
     const today = getLocalDateKey(new Date().toISOString())
@@ -518,10 +517,41 @@ export function MembersPage({
 
       {subTab === 'activity' ? (
         <section className="rounded-lg border border-border-subtle bg-surface overflow-hidden">
-          <div className="border-b border-border-subtle px-5 py-4">
-            <h2 className="text-base font-bold text-abyssal">{t(lang, 'gymVisitsActivityTitle')}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
+            <h2 className="text-base font-bold text-abyssal">
+              {t(lang, 'gymVisitsActivityTitle')} ({filteredMemberVisits.length})
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                aria-label="Cari nama atau kode member"
+                value={activitySearch}
+                onChange={(e) => setActivitySearch(e.target.value)}
+                placeholder="Cari nama atau kode member..."
+                className="w-full sm:w-64 min-h-[38px] rounded-md border border-border-subtle bg-canvas px-3 text-xs text-abyssal"
+              />
+              <input
+                type="date"
+                aria-label="Filter tanggal kunjungan member"
+                value={activityDate}
+                onChange={(e) => setActivityDate(e.target.value)}
+                className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-2.5 font-mono text-xs text-abyssal"
+              />
+              {activitySearch || activityDate ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActivitySearch('')
+                    setActivityDate('')
+                  }}
+                  className="min-h-[38px] rounded-md border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink-muted hover:text-abyssal"
+                >
+                  Reset
+                </button>
+              ) : null}
+            </div>
           </div>
-          {todayVisitsCombined.length === 0 ? (
+          {filteredMemberVisits.length === 0 ? (
             <p className="p-8 text-sm text-ink-muted text-center">{t(lang, 'noVisitsInPeriod')}</p>
           ) : (
             <div className="overflow-x-auto">
@@ -529,34 +559,20 @@ export function MembersPage({
                 <thead>
                   <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                     <th className="py-3 px-4">{t(lang, 'time')}</th>
-                    <th className="py-3 px-4">{t(lang, 'type')}</th>
                     <th className="py-3 px-4">{t(lang, 'code')}</th>
                     <th className="py-3 px-4">{t(lang, 'name')}</th>
                     <th className="py-3 px-4">Dicatat Oleh</th>
-                    <th className="py-3 px-4 text-right">Detail</th>
+                    <th className="py-3 px-4 text-right">Metode</th>
                     <th className="py-3 px-4 text-right">{t(lang, 'actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle text-xs">
-                  {todayVisitsCombined.slice(0, 80).map((item) => {
+                  {filteredMemberVisits.slice(0, 80).map((item) => {
                     const directDelete = isOwner || isWithinOneHour(item.visitedAt)
                     return (
                       <tr key={item.id} className="hover:bg-canvas/60">
                         <td className="py-3 px-4 font-mono text-ink-muted tabular-nums whitespace-nowrap">
                           {formatDateTime(item.visitedAt)}
-                        </td>
-                        <td className="py-3 px-4">
-                          <span
-                            className={`rounded px-2 py-0.5 text-[11px] font-semibold ${
-                              item.kind === 'member'
-                                ? 'bg-brand-tint text-brand-primary-hover border border-brand-border'
-                                : 'bg-canvas text-abyssal border border-border-subtle'
-                            }`}
-                          >
-                            {item.kind === 'member'
-                              ? t(lang, 'memberCheckInsLabel')
-                              : t(lang, 'walkInVisitorsLabel')}
-                          </span>
                         </td>
                         <td className="py-3 px-4 font-mono font-semibold text-abyssal">{item.code}</td>
                         <td className="py-3 px-4 font-semibold text-abyssal">{item.name}</td>
@@ -571,10 +587,7 @@ export function MembersPage({
                               setDeleteVisitTarget({
                                 targetType: item.targetType,
                                 targetId: item.rawId,
-                                summary:
-                                  item.kind === 'member'
-                                    ? `Kunjungan Member: ${item.name} (${item.code} · ${formatDateTime(item.visitedAt)})`
-                                    : `Pengunjung Harian: ${item.name} (${item.detail} · ${formatDateTime(item.visitedAt)})`,
+                                summary: `Kunjungan Member: ${item.name} (${item.code} · ${formatDateTime(item.visitedAt)})`,
                                 amount: item.amount,
                                 recordedByName: item.recordedByName,
                                 occurredAt: item.visitedAt,

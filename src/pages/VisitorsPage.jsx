@@ -44,6 +44,8 @@ export function VisitorsPage({
   const [preset, setPreset] = useState('today')
   const [customStart, setCustomStart] = useState(() => getLocalDateKey(new Date().toISOString()))
   const [customEnd, setCustomEnd] = useState(() => getLocalDateKey(new Date().toISOString()))
+  const [visitSearch, setVisitSearch] = useState('')
+  const [visitDate, setVisitDate] = useState('')
 
   const [activeVisitProofModal, setActiveVisitProofModal] = useState(null)
   const [pendingProofWebp, setPendingProofWebp] = useState(null)
@@ -76,10 +78,19 @@ export function VisitorsPage({
     [preset, customStart, customEnd]
   )
 
-  const filteredVisits = useMemo(
-    () => visitRepo.getVisitsInRangeFromList(visits, startKey, endKey),
-    [visits, startKey, endKey]
-  )
+  const filteredVisits = useMemo(() => {
+    const base = visitDate
+      ? visitRepo.getVisitsInRangeFromList(visits, visitDate, visitDate)
+      : visitRepo.getVisitsInRangeFromList(visits, startKey, endKey)
+    const q = visitSearch.trim().toLowerCase()
+    if (!q) return base
+    return base.filter(
+      (v) =>
+        (v.visitorName || '').toLowerCase().includes(q) ||
+        (v.recordedByName || '').toLowerCase().includes(q) ||
+        (v.paymentMethod || '').toLowerCase().includes(q)
+    )
+  }, [visits, startKey, endKey, visitDate, visitSearch])
 
   const totalPeople = useMemo(
     () => filteredVisits.reduce((sum, v) => sum + (v.qty || 1), 0),
@@ -265,7 +276,7 @@ export function VisitorsPage({
           </div>
         ) : null}
 
-        {preset === 'customRange' ? (
+        {preset === 'customRange' && !visitDate ? (
           <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle bg-canvas px-5 py-2.5 text-xs">
             <input
               type="date"
@@ -284,6 +295,36 @@ export function VisitorsPage({
             />
           </div>
         ) : null}
+
+        <div className="flex flex-wrap items-center gap-2 border-b border-border-subtle bg-canvas px-5 py-2.5">
+          <input
+            type="search"
+            aria-label="Cari nama pengunjung"
+            value={visitSearch}
+            onChange={(e) => setVisitSearch(e.target.value)}
+            placeholder="Cari nama pengunjung atau staf..."
+            className="w-full sm:w-64 min-h-[36px] rounded-md border border-border-subtle bg-white px-3 text-xs text-abyssal"
+          />
+          <input
+            type="date"
+            aria-label="Cari berdasarkan tanggal"
+            value={visitDate}
+            onChange={(e) => setVisitDate(e.target.value)}
+            className="min-h-[36px] rounded-md border border-border-subtle bg-white px-2.5 font-mono text-xs text-abyssal"
+          />
+          {visitSearch || visitDate ? (
+            <button
+              type="button"
+              onClick={() => {
+                setVisitSearch('')
+                setVisitDate('')
+              }}
+              className="min-h-[36px] rounded-md border border-border-subtle bg-white px-3 text-xs font-semibold text-ink-muted hover:text-abyssal"
+            >
+              Reset
+            </button>
+          ) : null}
+        </div>
 
         {filteredVisits.length === 0 ? (
           <p className="p-8 text-sm text-ink-muted text-center">{t(lang, 'noVisitsInRange')}</p>

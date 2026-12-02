@@ -3,7 +3,7 @@ import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { MediaImage } from '../components/MediaImage'
 import { QrisProofUpload } from '../components/QrisProofUpload'
 import { posRepo } from '../repositories/posRepo'
-import { formatDateTime, formatRupiah, isWithinOneHour } from '../utils/formatters'
+import { formatDateTime, formatRupiah, getLocalDateKey, isWithinOneHour } from '../utils/formatters'
 import { t, translateCategory } from '../utils/i18n'
 import { useHistoryBack } from '../utils/useHistoryBack'
 
@@ -31,6 +31,22 @@ export function PosPage({
   const [pendingProofWebp, setPendingProofWebp] = useState(null)
   const [savingProof, setSavingProof] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [txSearch, setTxSearch] = useState('')
+  const [txDate, setTxDate] = useState('')
+
+  const filteredTransactions = useMemo(() => {
+    const q = txSearch.trim().toLowerCase()
+    return transactions.filter((tx) => {
+      if (txDate && getLocalDateKey(tx.createdAt) !== txDate) return false
+      if (!q) return true
+      return (
+        (tx.customerName || '').toLowerCase().includes(q) ||
+        (tx.receiptNo || '').toLowerCase().includes(q) ||
+        (tx.recordedByName || '').toLowerCase().includes(q) ||
+        (tx.category || '').toLowerCase().includes(q)
+      )
+    })
+  }, [transactions, txSearch, txDate])
 
   useHistoryBack(showAddMenu, () => setShowAddMenu(false), 'pos-add-menu')
   useHistoryBack(Boolean(activeTxProofModal), () => setActiveTxProofModal(null), 'pos-qris')
@@ -397,11 +413,42 @@ export function PosPage({
 
       {/* Transaction History */}
       <section className="rounded-lg border border-border-subtle bg-surface overflow-hidden">
-        <div className="border-b border-border-subtle px-5 py-4">
-          <h2 className="text-base font-bold text-abyssal">{t(lang, 'txHistory')}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
+          <h2 className="text-base font-bold text-abyssal">
+            {t(lang, 'txHistory')} ({filteredTransactions.length})
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              type="search"
+              aria-label="Cari nama pelanggan atau no. struk"
+              value={txSearch}
+              onChange={(e) => setTxSearch(e.target.value)}
+              placeholder="Cari nama, no. struk, atau staf..."
+              className="w-full sm:w-64 min-h-[38px] rounded-md border border-border-subtle bg-canvas px-3 text-xs text-abyssal"
+            />
+            <input
+              type="date"
+              aria-label="Filter tanggal transaksi"
+              value={txDate}
+              onChange={(e) => setTxDate(e.target.value)}
+              className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-2.5 font-mono text-xs text-abyssal"
+            />
+            {txSearch || txDate ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setTxSearch('')
+                  setTxDate('')
+                }}
+                className="min-h-[38px] rounded-md border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink-muted hover:text-abyssal"
+              >
+                Reset
+              </button>
+            ) : null}
+          </div>
         </div>
 
-        {transactions.length === 0 ? (
+        {filteredTransactions.length === 0 ? (
           <p className="p-8 text-center text-sm text-ink-muted">{t(lang, 'noTransactionsYet')}</p>
         ) : (
           <div className="overflow-x-auto">
@@ -419,7 +466,7 @@ export function PosPage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-subtle text-xs">
-                {transactions.slice(0, 60).map((tx) => (
+                {filteredTransactions.slice(0, 60).map((tx) => (
                   <tr key={tx.id} className="hover:bg-canvas/60">
                     <td className="py-3 px-4 font-mono font-semibold text-abyssal whitespace-nowrap">
                       {tx.receiptNo}
