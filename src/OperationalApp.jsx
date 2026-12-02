@@ -84,6 +84,9 @@ export default function OperationalApp() {
   const lastScanRef = useRef({ token: '', at: 0 })
   const scanInFlightRef = useRef(false)
   const bannerTimerRef = useRef(null)
+  const syncInFlightRef = useRef(false)
+  const lastSyncAtRef = useRef(0)
+  const realtimeTimerRef = useRef(null)
   const profile = sessionState?.profile || null
 
   const canDashboard = useMemo(() => hasStaffPermission(profile, 'dashboard'), [profile])
@@ -149,17 +152,23 @@ export default function OperationalApp() {
     return () => window.removeEventListener('popstate', onPopState)
   }, [])
 
-  const loadOperationalData = useCallback(async (staffProfile) => {
+  const loadOperationalData = useCallback(async (staffProfile, { silent = false } = {}) => {
     if (!staffProfile) return
-    setDataLoading(true)
-    setDataError('')
+    if (silent && syncInFlightRef.current) return
+    syncInFlightRef.current = true
+    if (!silent) {
+      setDataLoading(true)
+      setDataError('')
+    }
     try {
       const allowDashboard = hasStaffPermission(staffProfile, 'dashboard')
       const allowShiftArchive = hasStaffPermission(staffProfile, 'view_shift_history')
       const allowOwner = staffProfile.role === 'owner'
 
       const nextSettings = await settingsRepo.getSettings()
-      await trashRepo.runClientRetentionCleanup(nextSettings.lastRetentionCleanupAt)
+      if (!silent) {
+        await trashRepo.runClientRetentionCleanup(nextSettings.lastRetentionCleanupAt)
+      }
 
       const [
         nextMembers,
@@ -196,10 +205,16 @@ export default function OperationalApp() {
       setDeletionRequests(nextRequests)
       setTrashItems(nextTrash)
       setInitialLoaded(true)
+      lastSyncAtRef.current = Date.now()
     } catch (err) {
-      setDataError(err.message || 'Gagal memuat data server Costa Gym.')
+      if (!silent) {
+        setDataError(err.message || 'Gagal memuat data server Costa Gym.')
+      }
     } finally {
-      setDataLoading(false)
+      syncInFlightRef.current = false
+      if (!silent) {
+        setDataLoading(false)
+      }
     }
   }, [])
 
@@ -212,7 +227,12 @@ export default function OperationalApp() {
         if (!active) return
         setSessionState(res)
         if (res?.profile) {
-          setActiveTab(hasStaffPermission(res.profile, 'dashboard') ? 'dashboard' : 'visitors')
+          const urlTab =
+            typeof window !== 'undefined'
+              ? new URLSearchParams(window.location.search).get('tab')
+              : null
+          const defaultTab = hasStaffPermission(res.profile, 'dashboard') ? 'dashboard' : 'visitors'
+          setActiveTab(urlTab && VALID_TABS.includes(urlTab) ? urlTab : defaultTab)
           loadOperationalData(res.profile)
         }
       })
@@ -245,8 +265,48 @@ export default function OperationalApp() {
 
   const refreshAll = useCallback(async () => {
     if (!profile) return
-    await loadOperationalData(profile)
-  }, [profile, loadOperationalData])
+    await loadOperationalData(profile, { silent: initialLoaded })
+  }, [profile, initialLoaded, loadOperationalData])
+
+  // Real-time multi-PC sync via Supabase Realtime (500ms debounced) + window focus/visibility catch-up
+  useEffect(() => {
+    if (routeInfo.type !== 'operational' || !profile?.id) return undefined
+
+    const scheduleSilentRefresh = () => {
+      if (realtimeTimerRef.current) clearTimeout(realtimeTimerRef.current)
+      realtimeTimerRef.current = setTimeout(() => {
+        loadOperationalData(profile, { silent: true })
+      }, 500)
+    }
+
+    const channel = supabase
+      .channel('costagym-ops-sync')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public' },
+        scheduleSilentRefresh
+      )
+      .subscribe()
+
+    const handleVisibilityOrFocus = () => {
+      if (document.visibilityState === 'hidden') return
+      if (Date.now() - lastSyncAtRef.current < 3000) return
+      loadOperationalData(profile, { silent: true })
+    }
+
+    window.addEventListener('focus', handleVisibilityOrFocus)
+    document.addEventListener('visibilitychange', handleVisibilityOrFocus)
+
+    return () => {
+      if (realtimeTimerRef.current) {
+        clearTimeout(realtimeTimerRef.current)
+        realtimeTimerRef.current = null
+      }
+      window.removeEventListener('focus', handleVisibilityOrFocus)
+      document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
+      supabase.removeChannel(channel)
+    }
+  }, [routeInfo.type, profile, loadOperationalData])
 
   const handleSignIn = async (username, password) => {
     const res = await authRepo.signInWithUsername(username, password)
