@@ -262,7 +262,7 @@ export function VisitorsPage({
               type="number"
               min={0}
               max={grossTotal}
-              step={1000}
+              step={1}
               value={discountInput}
               onChange={(e) => setDiscountInput(e.target.value.replace(/[^\d]/g, ''))}
               placeholder="0"

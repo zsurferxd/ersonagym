@@ -538,7 +538,7 @@ export function MembersPage({
                   type="number"
                   min={0}
                   max={newForm.months * monthlyPrice}
-                  step={1000}
+                  step={1}
                   value={newForm.discount}
                   onChange={(e) =>
                     setNewForm((p) => ({ ...p, discount: e.target.value.replace(/[^\d]/g, '') }))
@@ -1066,7 +1066,7 @@ export function MembersPage({
                   type="number"
                   min={0}
                   max={renewForm.months * monthlyPrice}
-                  step={1000}
+                  step={1}
                   value={renewForm.discount}
                   onChange={(e) =>
                     setRenewForm((p) => ({
