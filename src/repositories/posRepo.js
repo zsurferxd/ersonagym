@@ -19,6 +19,7 @@ export function mapTransaction(row) {
     paymentMethod: row.payment_method,
     qrisProofUrl: row.qris_proof_url || null,
     items: Array.isArray(row.items) ? row.items : [],
+    discountAmount: Number(row.discount_amount) || 0,
     totalAmount: Number(row.total_amount) || 0,
     recordedBy: row.recorded_by || null,
     recordedByName: formatStaffName(row.recorded_by_name),
@@ -92,7 +93,7 @@ export const posRepo = {
       supabase
         .from('transactions')
         .select(
-          'id, receipt_no, category, customer_name, member_id, visit_id, shift_id, payment_method, qris_proof_url, items, total_amount, recorded_by, recorded_by_name, created_at'
+          'id, receipt_no, category, customer_name, member_id, visit_id, shift_id, payment_method, qris_proof_url, items, discount_amount, total_amount, recorded_by, recorded_by_name, created_at'
         )
         .is('deleted_at', null)
         .order('created_at', { ascending: false })
@@ -104,7 +105,7 @@ export const posRepo = {
     return (data || []).map(mapTransaction)
   },
 
-  async createSale({ customerName, paymentMethod, qrisProofWebp = null, items = [] }) {
+  async createSale({ customerName, paymentMethod, qrisProofWebp = null, items = [], discountAmount = 0 }) {
     const qrisProofUrl =
       paymentMethod === 'QRIS' && qrisProofWebp
         ? await uploadWebpToR2(qrisProofWebp, 'qris')
@@ -120,6 +121,7 @@ export const posRepo = {
       p_payment_method: paymentMethod,
       p_qris_proof_url: qrisProofUrl,
       p_items: cleanItems,
+      p_discount: Math.max(0, Math.round(Number(discountAmount) || 0)),
     })
 
     if (error || !data) {
@@ -135,7 +137,7 @@ export const posRepo = {
       .update({ qris_proof_url: qrisProofUrl })
       .eq('id', txId)
       .select(
-        'id, receipt_no, category, customer_name, member_id, visit_id, shift_id, payment_method, qris_proof_url, items, total_amount, recorded_by, recorded_by_name, created_at'
+        'id, receipt_no, category, customer_name, member_id, visit_id, shift_id, payment_method, qris_proof_url, items, discount_amount, total_amount, recorded_by, recorded_by_name, created_at'
       )
       .single()
 

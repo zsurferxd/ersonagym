@@ -27,6 +27,7 @@ export function PosPage({
 
   const [cart, setCart] = useState([])
   const [customerName, setCustomerName] = useState('')
+  const [discountInput, setDiscountInput] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('Tunai')
   const [qrisProofWebp, setQrisProofWebp] = useState(null)
 
@@ -100,6 +101,11 @@ export function PosPage({
     () => resolvedCart.reduce((sum, item) => sum + item.price * item.qty, 0),
     [resolvedCart]
   )
+  const discountAmount = Math.min(
+    cartTotal,
+    Math.max(0, Math.round(Number(discountInput) || 0))
+  )
+  const finalCartTotal = Math.max(0, cartTotal - discountAmount)
 
   const addToCart = (item) => {
     setCart((prev) => {
@@ -191,6 +197,8 @@ export function PosPage({
     const previewItems = resolvedCart.map((c) => ({ name: c.name, qty: c.qty, price: c.price }))
     const saleItems = resolvedCart.map((c) => ({ id: c.id, qty: c.qty }))
     const customerSnapshot = customerName.trim() || 'Pelanggan Kasir'
+    const discount = Math.min(cartTotal, Math.max(0, Math.round(Number(discountInput) || 0)))
+    const finalTotal = Math.max(0, cartTotal - discount)
 
     onPreviewReceipt({
       draftTransaction: {
@@ -198,7 +206,8 @@ export function PosPage({
         category: 'Belanja',
         customerName: customerSnapshot,
         paymentMethod,
-        totalAmount: cartTotal,
+        discountAmount: discount,
+        totalAmount: finalTotal,
         items: previewItems,
       },
       onConfirm: async () => {
@@ -207,9 +216,11 @@ export function PosPage({
           paymentMethod,
           qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,
           items: saleItems,
+          discountAmount: discount,
         })
         setCart([])
         setCustomerName('')
+        setDiscountInput('')
         setPaymentMethod('Tunai')
         setQrisProofWebp(null)
         await onRefresh()
@@ -585,11 +596,35 @@ export function PosPage({
               />
             ) : null}
 
+            <div>
+              <label htmlFor={`${formId}-discount`} className="block text-xs font-semibold text-abyssal mb-1">
+                Diskon (Rp)
+              </label>
+              <input
+                id={`${formId}-discount`}
+                type="number"
+                min={0}
+                max={cartTotal}
+                step={1000}
+                value={discountInput}
+                onChange={(e) => setDiscountInput(e.target.value.replace(/[^\d]/g, ''))}
+                placeholder="0"
+                className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+              />
+            </div>
+
             <div className="flex items-center justify-between rounded-md border border-border-subtle bg-canvas px-4 py-3">
               <span className="text-xs font-semibold text-ink-muted">{t(lang, 'total')}</span>
-              <span className="font-mono text-lg font-extrabold text-abyssal tabular-nums">
-                {formatRupiah(cartTotal)}
-              </span>
+              <div className="text-right">
+                {discountAmount > 0 ? (
+                  <p className="font-mono text-[11px] text-emerald-700 tabular-nums">
+                    Diskon -{formatRupiah(discountAmount)}
+                  </p>
+                ) : null}
+                <span className="font-mono text-lg font-extrabold text-abyssal tabular-nums">
+                  {formatRupiah(finalCartTotal)}
+                </span>
+              </div>
             </div>
 
             <button
@@ -680,7 +715,12 @@ export function PosPage({
                       {tx.recordedByName || 'Staf Costa Gym'}
                     </td>
                     <td className="py-3 px-4 text-right font-mono font-bold text-abyssal tabular-nums whitespace-nowrap">
-                      {formatRupiah(tx.totalAmount)}
+                      <div>{formatRupiah(tx.totalAmount)}</div>
+                      {Number(tx.discountAmount || 0) > 0 ? (
+                        <span className="mt-1 inline-block rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700">
+                          Diskon -{formatRupiah(tx.discountAmount)}
+                        </span>
+                      ) : null}
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">

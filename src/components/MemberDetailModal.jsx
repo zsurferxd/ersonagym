@@ -554,8 +554,15 @@ export function MemberDetailModal({
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted">
-                      <span>
-                        {period.totalAmount > 0 ? `${formatRupiah(period.totalAmount)} (${period.paymentMethod})` : period.notes || 'Tercatat'}
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span>
+                          {period.totalAmount > 0 ? `${formatRupiah(period.totalAmount)} (${period.paymentMethod})` : period.notes || 'Tercatat'}
+                        </span>
+                        {Number(period.discountAmount || 0) > 0 ? (
+                          <span className="inline-block rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700">
+                            Diskon -{formatRupiah(period.discountAmount)}
+                          </span>
+                        ) : null}
                       </span>
                       <span>Dicatat: {period.recordedByName || 'Staf Costa Gym'}</span>
                     </div>

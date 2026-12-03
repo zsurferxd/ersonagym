@@ -11,7 +11,7 @@ import { mapTransaction } from './posRepo'
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const MEMBER_SELECT =
-  'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_by, created_by_name, created_at, member_visits(id, visited_at, method, recorded_by_name, deleted_at), membership_periods(id, member_id, action_type, months, start_date, end_date, price_per_month, total_amount, payment_method, transaction_id, recorded_by_name, notes, created_at)'
+  'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_by, created_by_name, created_at, member_visits(id, visited_at, method, recorded_by_name, deleted_at), membership_periods(id, member_id, action_type, months, start_date, end_date, price_per_month, discount_amount, total_amount, payment_method, transaction_id, recorded_by_name, notes, created_at)'
 
 export function canModifyNewMember(member) {
   if (!member?.createdAt) return false
@@ -29,6 +29,7 @@ function mapPeriodRow(row) {
     startDate: row.start_date,
     endDate: row.end_date,
     pricePerMonth: Number(row.price_per_month) || 0,
+    discountAmount: Number(row.discount_amount) || 0,
     totalAmount: Number(row.total_amount) || 0,
     paymentMethod: row.payment_method || 'Tunai',
     transactionId: row.transaction_id || null,
@@ -138,6 +139,7 @@ export const memberRepo = {
     months = 1,
     paymentMethod,
     qrisProofWebp = null,
+    discountAmount = 0,
   }) {
     const durationMonths = Math.max(1, Math.round(Number(months) || 1))
     const startIso = startDate ? new Date(startDate).toISOString() : new Date().toISOString()
@@ -162,6 +164,7 @@ export const memberRepo = {
       p_months: durationMonths,
       p_payment_method: paymentMethod,
       p_qris_proof_url: qrisProofUrl,
+      p_discount: Math.max(0, Math.round(Number(discountAmount) || 0)),
     })
 
     if (error || !data?.member || !data?.transaction) {
@@ -186,6 +189,7 @@ export const memberRepo = {
     paymentMethod,
     qrisProofWebp = null,
     notes = '',
+    discountAmount = 0,
   }) {
     const durationMonths = Math.max(1, Math.round(Number(months) || 1))
     const startIso = startDate ? new Date(startDate).toISOString() : new Date().toISOString()
@@ -206,6 +210,7 @@ export const memberRepo = {
       p_payment_method: paymentMethod,
       p_qris_proof_url: qrisProofUrl,
       p_notes: String(notes || '').trim(),
+      p_discount: Math.max(0, Math.round(Number(discountAmount) || 0)),
     })
 
     if (error || !data?.transaction) {

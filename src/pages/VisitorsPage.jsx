@@ -41,6 +41,7 @@ export function VisitorsPage({
   const prevTodayRef = useRef(todayKey)
   const [visitorName, setVisitorName] = useState('')
   const [qty, setQty] = useState(1)
+  const [discountInput, setDiscountInput] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('Tunai')
   const [qrisProofWebp, setQrisProofWebp] = useState(null)
   const [error, setError] = useState('')
@@ -85,7 +86,12 @@ export function VisitorsPage({
 
   const unitPrice = settings?.walkinPrice ?? 30000
   const integerQty = Math.max(1, Math.round(Number(qty) || 1))
-  const totalAmount = integerQty * unitPrice
+  const grossTotal = integerQty * unitPrice
+  const discountAmount = Math.min(
+    grossTotal,
+    Math.max(0, Math.round(Number(discountInput) || 0))
+  )
+  const totalAmount = Math.max(0, grossTotal - discountAmount)
 
   const { startKey, endKey } = useMemo(
     () => getRangeKeys(preset, customStart, customEnd, todayKey),
@@ -117,6 +123,9 @@ export function VisitorsPage({
     setStatusMessage('')
     const count = Math.max(1, Math.round(Number(qty) || 1))
     const labelName = visitorName.trim() || 'Pengunjung Harian'
+    const gross = count * unitPrice
+    const discount = Math.min(gross, Math.max(0, Math.round(Number(discountInput) || 0)))
+    const finalTotal = Math.max(0, gross - discount)
 
     onPreviewReceipt({
       draftTransaction: {
@@ -124,7 +133,8 @@ export function VisitorsPage({
         category: 'Tiket Harian',
         customerName: labelName,
         paymentMethod,
-        totalAmount: count * unitPrice,
+        discountAmount: discount,
+        totalAmount: finalTotal,
         items: [{ name: 'Tiket Harian Gym', qty: count, price: unitPrice }],
       },
       onConfirm: async () => {
@@ -133,9 +143,11 @@ export function VisitorsPage({
           qty: count,
           paymentMethod,
           qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,
+          discountAmount: discount,
         })
         setVisitorName('')
         setQty(1)
+        setDiscountInput('')
         setPaymentMethod('Tunai')
         setQrisProofWebp(null)
         await onRefresh()
@@ -241,11 +253,35 @@ export function VisitorsPage({
             />
           ) : null}
 
+          <div>
+            <label htmlFor={`${formId}-discount`} className="block text-xs font-semibold text-abyssal mb-1">
+              Diskon (Rp)
+            </label>
+            <input
+              id={`${formId}-discount`}
+              type="number"
+              min={0}
+              max={grossTotal}
+              step={1000}
+              value={discountInput}
+              onChange={(e) => setDiscountInput(e.target.value.replace(/[^\d]/g, ''))}
+              placeholder="0"
+              className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+            />
+          </div>
+
           <div className="flex items-center justify-between rounded-md border border-border-subtle bg-canvas px-4 py-3">
             <span className="text-xs font-semibold text-ink-muted">{t(lang, 'total')}</span>
-            <span className="font-mono text-lg font-extrabold text-abyssal tabular-nums">
-              {formatRupiah(totalAmount)}
-            </span>
+            <div className="text-right">
+              {discountAmount > 0 ? (
+                <p className="font-mono text-[11px] text-emerald-700 tabular-nums">
+                  Diskon -{formatRupiah(discountAmount)}
+                </p>
+              ) : null}
+              <span className="font-mono text-lg font-extrabold text-abyssal tabular-nums">
+                {formatRupiah(totalAmount)}
+              </span>
+            </div>
           </div>
 
           <button
@@ -367,7 +403,12 @@ export function VisitorsPage({
                     <td className="py-3 px-4 font-semibold text-abyssal">{v.visitorName}</td>
                     <td className="py-3 px-4 font-mono text-abyssal tabular-nums">{v.qty}</td>
                     <td className="py-3 px-4 font-mono font-bold text-abyssal tabular-nums">
-                      {formatRupiah(v.totalAmount)}
+                      <div>{formatRupiah(v.totalAmount)}</div>
+                      {Number(v.discountAmount || 0) > 0 ? (
+                        <span className="mt-1 inline-block rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700">
+                          Diskon -{formatRupiah(v.discountAmount)}
+                        </span>
+                      ) : null}
                     </td>
                     <td className="py-3 px-4">
                       <span className="rounded bg-canvas px-2 py-0.5 font-semibold text-abyssal border border-border-subtle">

@@ -45,9 +45,14 @@ export function ReceiptModal({
   }
 
   const handleSendWa = () => {
-    const itemLines = (transaction.items || [])
-      .map((i) => `-${i.name} x${i.qty}: ${formatRupiah(i.price * i.qty)}`)
-      .join('\n')
+    const discountAmount = Number(transaction.discountAmount || 0)
+    const itemLinesList = (transaction.items || []).map(
+      (i) => `-${i.name} x${i.qty}: ${formatRupiah(i.price * i.qty)}`
+    )
+    if (discountAmount > 0) {
+      itemLinesList.push(`-Diskon: -${formatRupiah(discountAmount)}`)
+    }
+    const itemLines = itemLinesList.join('\n')
 
     const msg = formatWaReceiptMessage({
       template: waTemplate,
@@ -90,6 +95,14 @@ export function ReceiptModal({
             </span>
           </div>
         ))}
+        {Number(transaction.discountAmount || 0) > 0 ? (
+          <div className="flex justify-between gap-2 text-emerald-700">
+            <span>Diskon</span>
+            <span className="font-mono tabular-nums">
+              -{formatRupiah(transaction.discountAmount)}
+            </span>
+          </div>
+        ) : null}
       </div>
       <div className="flex justify-between font-bold text-sm pt-2">
         <span>Total</span>
@@ -180,6 +193,15 @@ export function ReceiptModal({
                   </div>
                 ))}
               </div>
+
+              {Number(transaction.discountAmount || 0) > 0 ? (
+                <div className="flex items-center justify-between text-xs font-semibold text-emerald-700">
+                  <span>Diskon</span>
+                  <span className="font-mono tabular-nums">
+                    -{formatRupiah(transaction.discountAmount)}
+                  </span>
+                </div>
+              ) : null}
 
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-ink-muted">

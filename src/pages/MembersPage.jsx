@@ -26,6 +26,7 @@ function buildRenewFormDefaults(member, todayKey) {
     months: 1,
     startDate: defaultStart,
     paymentMethod: 'Tunai',
+    discount: '',
     qrisProofWebp: null,
     notes: '',
   }
@@ -66,6 +67,7 @@ export function MembersPage({
     months: 1,
     startDate: todayKey,
     paymentMethod: 'Tunai',
+    discount: '',
     qrisProofWebp: null,
   }))
 
@@ -227,6 +229,12 @@ export function MembersPage({
     e.preventDefault()
     const monthsCount = Math.max(1, Number(newForm.months) || 1)
     const calculatedEnd = computeMembershipEndDateKey(newForm.startDate, monthsCount)
+    const grossTotal = monthsCount * monthlyPrice
+    const discountAmount = Math.min(
+      grossTotal,
+      Math.max(0, Math.round(Number(newForm.discount) || 0))
+    )
+    const finalTotal = Math.max(0, grossTotal - discountAmount)
 
     onPreviewReceipt({
       defaultWhatsappPhone: newForm.phone,
@@ -235,7 +243,8 @@ export function MembersPage({
         category: 'Membership',
         customerName: newForm.name.trim(),
         paymentMethod: newForm.paymentMethod,
-        totalAmount: monthsCount * monthlyPrice,
+        discountAmount,
+        totalAmount: finalTotal,
         items: [
           {
             name: `Membership Baru (${monthsCount} Bulan)`,
@@ -255,6 +264,7 @@ export function MembersPage({
           months: monthsCount,
           paymentMethod: newForm.paymentMethod,
           qrisProofWebp: newForm.paymentMethod === 'QRIS' ? newForm.qrisProofWebp : null,
+          discountAmount,
         })
         const today = getLocalDateKey(new Date().toISOString())
         setNewForm({
@@ -265,6 +275,7 @@ export function MembersPage({
           months: 1,
           startDate: today,
           paymentMethod: 'Tunai',
+          discount: '',
           qrisProofWebp: null,
         })
         setShowNewForm(false)
@@ -284,6 +295,12 @@ export function MembersPage({
     const target = activeRenewMember
     const monthsCount = Math.max(1, Number(renewForm.months) || 1)
     const calculatedEnd = computeMembershipEndDateKey(renewForm.startDate, monthsCount)
+    const grossTotal = monthsCount * monthlyPrice
+    const discountAmount = Math.min(
+      grossTotal,
+      Math.max(0, Math.round(Number(renewForm.discount) || 0))
+    )
+    const finalTotal = Math.max(0, grossTotal - discountAmount)
 
     onPreviewReceipt({
       defaultWhatsappPhone: target.phone,
@@ -294,7 +311,8 @@ export function MembersPage({
         customerName: target.name,
         memberId: target.id,
         paymentMethod: renewForm.paymentMethod,
-        totalAmount: monthsCount * monthlyPrice,
+        discountAmount,
+        totalAmount: finalTotal,
         items: [
           {
             name: `Perpanjang Membership (${monthsCount} Bulan)`,
@@ -312,6 +330,7 @@ export function MembersPage({
           paymentMethod: renewForm.paymentMethod,
           qrisProofWebp: renewForm.paymentMethod === 'QRIS' ? renewForm.qrisProofWebp : null,
           notes: renewForm.notes,
+          discountAmount,
         })
         closeRenewModal()
         await onRefresh()
@@ -509,6 +528,25 @@ export function MembersPage({
                   <option value="Transfer">Transfer</option>
                 </select>
               </div>
+
+              <div>
+                <label htmlFor={`${formId}-discount`} className="block text-xs font-semibold text-abyssal mb-1">
+                  Diskon (Rp)
+                </label>
+                <input
+                  id={`${formId}-discount`}
+                  type="number"
+                  min={0}
+                  max={newForm.months * monthlyPrice}
+                  step={1000}
+                  value={newForm.discount}
+                  onChange={(e) =>
+                    setNewForm((p) => ({ ...p, discount: e.target.value.replace(/[^\d]/g, '') }))
+                  }
+                  placeholder="0"
+                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -540,9 +578,25 @@ export function MembersPage({
                 </span>
               </div>
               <div className="flex items-center gap-4">
-                <span className="font-mono text-base font-extrabold text-abyssal tabular-nums">
-                  {formatRupiah(newForm.months * monthlyPrice)}
-                </span>
+                <div className="text-right">
+                  {Number(newForm.discount || 0) > 0 ? (
+                    <p className="font-mono text-[11px] text-emerald-700 tabular-nums">
+                      Diskon -
+                      {formatRupiah(
+                        Math.min(newForm.months * monthlyPrice, Number(newForm.discount) || 0)
+                      )}
+                    </p>
+                  ) : null}
+                  <span className="font-mono text-base font-extrabold text-abyssal tabular-nums">
+                    {formatRupiah(
+                      Math.max(
+                        0,
+                        newForm.months * monthlyPrice -
+                          Math.min(newForm.months * monthlyPrice, Number(newForm.discount) || 0)
+                      )
+                    )}
+                  </span>
+                </div>
                 <button
                   type="submit"
                   className="min-h-[42px] rounded-md bg-brand-primary px-5 text-xs font-semibold text-white hover:bg-brand-primary-hover"
@@ -1004,6 +1058,28 @@ export function MembersPage({
               </div>
 
               <div>
+                <label htmlFor={`${formId}-rdiscount`} className="block text-xs font-semibold text-abyssal mb-1">
+                  Diskon (Rp)
+                </label>
+                <input
+                  id={`${formId}-rdiscount`}
+                  type="number"
+                  min={0}
+                  max={renewForm.months * monthlyPrice}
+                  step={1000}
+                  value={renewForm.discount}
+                  onChange={(e) =>
+                    setRenewForm((p) => ({
+                      ...p,
+                      discount: e.target.value.replace(/[^\d]/g, ''),
+                    }))
+                  }
+                  placeholder="0"
+                  className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                />
+              </div>
+
+              <div>
                 <label htmlFor={`${formId}-rnotes`} className="block text-xs font-semibold text-abyssal mb-1">
                   Catatan Perpanjangan (Opsional)
                 </label>
@@ -1040,9 +1116,25 @@ export function MembersPage({
                     ({renewForm.months} Bulan)
                   </p>
                 </div>
-                <span className="font-mono text-base font-extrabold text-abyssal tabular-nums">
-                  {formatRupiah(renewForm.months * monthlyPrice)}
-                </span>
+                <div className="text-right">
+                  {Number(renewForm.discount || 0) > 0 ? (
+                    <p className="font-mono text-[11px] text-emerald-700 tabular-nums">
+                      Diskon -
+                      {formatRupiah(
+                        Math.min(renewForm.months * monthlyPrice, Number(renewForm.discount) || 0)
+                      )}
+                    </p>
+                  ) : null}
+                  <span className="font-mono text-base font-extrabold text-abyssal tabular-nums">
+                    {formatRupiah(
+                      Math.max(
+                        0,
+                        renewForm.months * monthlyPrice -
+                          Math.min(renewForm.months * monthlyPrice, Number(renewForm.discount) || 0)
+                      )
+                    )}
+                  </span>
+                </div>
               </div>
 
               <div className="flex justify-end gap-2">
