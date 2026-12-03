@@ -717,8 +717,10 @@ export default function OperationalApp() {
             settings={settings}
             members={members}
             visits={visits}
+            transactions={transactions}
             onRefresh={refreshAll}
             onPreviewReceipt={handlePreviewReceipt}
+            onOpenSavedReceipt={handleOpenSavedReceipt}
             pendingRenewMemberId={pendingRenewMemberId}
             onConsumePendingRenew={() => setPendingRenewMemberId(null)}
           />

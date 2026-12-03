@@ -44,8 +44,10 @@ export function MembersPage({
   profile,
   settings,
   members = [],
+  transactions = [],
   onRefresh,
   onPreviewReceipt,
+  onOpenSavedReceipt,
   pendingRenewMemberId = null,
   onConsumePendingRenew,
 }) {
@@ -57,6 +59,9 @@ export function MembersPage({
   const [statusFilter, setStatusFilter] = useState('all')
   const [sortByRemaining, setSortByRemaining] = useState(false)
   const [subTab, setSubTab] = useState('list')
+  const [txSearch, setTxSearch] = useState('')
+  const [txDate, setTxDate] = useState('')
+  const [showAllMemberTx, setShowAllMemberTx] = useState(false)
 
   const [showNewForm, setShowNewForm] = useState(false)
   const [newForm, setNewForm] = useState(() => ({
@@ -151,6 +156,7 @@ export function MembersPage({
   useHistoryBack(Boolean(selectedMemberId), () => setSelectedMemberId(null), 'member-detail')
   useHistoryBack(showQrModal, () => setShowQrModal(false), 'member-checkin')
   useHistoryBack(subTab === 'activity', () => setSubTab('list'), 'member-activity')
+  useHistoryBack(subTab === 'transactions', () => setSubTab('list'), 'member-transactions')
   useHistoryBack(Boolean(deleteVisitTarget), () => setDeleteVisitTarget(null), 'member-visit-delete')
 
   const selectedMember = useMemo(
@@ -216,6 +222,25 @@ export function MembersPage({
       )
     })
   }, [allMemberVisits, activitySearch, activityDate])
+
+  const memberTransactions = useMemo(() => {
+    return transactions.filter((tx) => tx.category === 'Membership')
+  }, [transactions])
+
+  const filteredMemberTransactions = useMemo(() => {
+    const q = txSearch.trim().toLowerCase()
+    return memberTransactions.filter((tx) => {
+      if (txDate && getLocalDateKey(tx.createdAt) !== txDate) return false
+      if (!q) return true
+      const itemSummary = (tx.items || []).map((i) => i.name).join(' ').toLowerCase()
+      return (
+        (tx.customerName || '').toLowerCase().includes(q) ||
+        (tx.receiptNo || '').toLowerCase().includes(q) ||
+        (tx.recordedByName || '').toLowerCase().includes(q) ||
+        itemSummary.includes(q)
+      )
+    })
+  }, [memberTransactions, txSearch, txDate])
 
   const handleOpenRenew = (m) => {
     setRenewFormDraft({
@@ -399,6 +424,15 @@ export function MembersPage({
             }`}
           >
             {t(lang, 'gymVisitsActivityTitle')}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSubTab('transactions')}
+            className={`min-h-[36px] rounded px-3 text-xs font-semibold ${
+              subTab === 'transactions' ? 'bg-abyssal text-white' : 'text-ink-muted hover:text-abyssal'
+            }`}
+          >
+            Riwayat Transaksi ({memberTransactions.length})
           </button>
         </div>
 
@@ -727,6 +761,142 @@ export function MembersPage({
                     {showAllMemberVisits
                       ? 'Ringkas (80 Terbaru)'
                       : `Lihat Semua (${filteredMemberVisits.length})`}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          )}
+        </section>
+      ) : subTab === 'transactions' ? (
+        <section className="rounded-lg border border-border-subtle bg-surface overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
+            <h2 className="text-base font-bold text-abyssal">
+              Riwayat Transaksi Member ({filteredMemberTransactions.length})
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="search"
+                aria-label="Cari transaksi member"
+                value={txSearch}
+                onChange={(e) => setTxSearch(e.target.value)}
+                placeholder="Cari nama member, no. struk, atau staf..."
+                className="w-full sm:w-64 min-h-[38px] rounded-md border border-border-subtle bg-canvas px-3 text-xs text-abyssal"
+              />
+              <input
+                type="date"
+                aria-label="Filter tanggal transaksi member"
+                value={txDate}
+                onChange={(e) => setTxDate(e.target.value)}
+                className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-2.5 font-mono text-xs text-abyssal"
+              />
+              {txSearch || txDate ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTxSearch('')
+                    setTxDate('')
+                  }}
+                  className="min-h-[38px] rounded-md border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink-muted hover:text-abyssal"
+                >
+                  Reset
+                </button>
+              ) : null}
+            </div>
+          </div>
+
+          {filteredMemberTransactions.length === 0 ? (
+            <p className="p-8 text-sm text-ink-muted text-center">
+              Belum ada transaksi member pada filter ini.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    <th className="py-3 px-4">{t(lang, 'time')}</th>
+                    <th className="py-3 px-4">No. Struk</th>
+                    <th className="py-3 px-4">{t(lang, 'name')}</th>
+                    <th className="py-3 px-4">Jenis</th>
+                    <th className="py-3 px-4">{t(lang, 'paymentMethod')}</th>
+                    <th className="py-3 px-4">Staf</th>
+                    <th className="py-3 px-4 text-right">{t(lang, 'total')}</th>
+                    <th className="py-3 px-4 text-right">{t(lang, 'actions')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-subtle text-xs">
+                  {(showAllMemberTx
+                    ? filteredMemberTransactions
+                    : filteredMemberTransactions.slice(0, 80)
+                  ).map((tx) => {
+                    const itemName = tx.items?.[0]?.name || 'Membership'
+                    const isRenew = itemName.toLowerCase().includes('perpanjang')
+                    return (
+                      <tr key={tx.id} className="hover:bg-canvas/60">
+                        <td className="py-3 px-4 font-mono text-ink-muted tabular-nums whitespace-nowrap">
+                          {formatDateTime(tx.createdAt)}
+                        </td>
+                        <td className="py-3 px-4 font-mono font-semibold text-abyssal whitespace-nowrap">
+                          {tx.receiptNo}
+                        </td>
+                        <td className="py-3 px-4 font-semibold text-abyssal">{tx.customerName}</td>
+                        <td className="py-3 px-4">
+                          <span
+                            className={`inline-block rounded border px-2 py-0.5 text-[11px] font-semibold ${
+                              isRenew
+                                ? 'border-border-subtle bg-canvas text-abyssal'
+                                : 'border-brand-border bg-brand-tint text-brand-primary-hover'
+                            }`}
+                          >
+                            {isRenew ? 'Perpanjang' : 'Daftar Baru'}
+                          </span>
+                          <span className="ml-2 text-ink-muted">{itemName}</span>
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="rounded border border-border-subtle bg-canvas px-2 py-0.5 font-semibold text-abyssal">
+                            {tx.paymentMethod}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-ink-muted">
+                          {tx.recordedByName || 'Staf Costa Gym'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-abyssal tabular-nums whitespace-nowrap">
+                          <div>{formatRupiah(tx.totalAmount)}</div>
+                          {Number(tx.discountAmount || 0) > 0 ? (
+                            <span className="mt-1 inline-block rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700">
+                              Diskon -{formatRupiah(tx.discountAmount)}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          {onOpenSavedReceipt ? (
+                            <button
+                              type="button"
+                              onClick={() => onOpenSavedReceipt(tx)}
+                              className="min-h-[30px] rounded border border-border-subtle bg-surface px-2.5 text-[11px] font-semibold text-abyssal hover:bg-surface-muted"
+                            >
+                              {t(lang, 'receipt')}
+                            </button>
+                          ) : null}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+              {filteredMemberTransactions.length > 80 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-canvas/60 px-4 py-3 text-xs">
+                  <span className="text-ink-muted">
+                    Menampilkan {showAllMemberTx ? filteredMemberTransactions.length : 80} dari{' '}
+                    {filteredMemberTransactions.length} transaksi
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllMemberTx((prev) => !prev)}
+                    className="min-h-[34px] rounded border border-border-subtle bg-surface px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                  >
+                    {showAllMemberTx
+                      ? 'Ringkas (80 Terbaru)'
+                      : `Lihat Semua (${filteredMemberTransactions.length})`}
                   </button>
                 </div>
               ) : null}
