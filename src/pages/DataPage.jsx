@@ -10,7 +10,6 @@ import {
   formatRupiah,
   getLocalDateKey,
 } from '../utils/formatters'
-import { translateCategory } from '../utils/i18n'
 
 function groupByKey(items, getGroupInfo) {
   const map = new Map()
@@ -44,9 +43,10 @@ export function DataPage({
   ledgerEntries = [],
   closedShifts = [],
   deletionRequests = [],
-  trashItems = { visits: [], transactions: [], items: [] },
+  trashItems = { visits: [], transactions: [], memberVisits: [], ledgerEntries: [], items: [] },
   onRefresh,
   onOpenSavedReceipt,
+  onRequestRenew,
 }) {
   const [subTab, setSubTab] = useState('harian')
   const [search, setSearch] = useState('')
@@ -185,7 +185,7 @@ export function DataPage({
     if (txGroupBy === 'category') {
       return groupByKey(filteredTransactions, (tx) => ({
         key: tx.category,
-        label: `Kategori: ${translateCategory(lang, tx.category)}`,
+        label: `Kategori: ${tx.category}`,
       }))
     }
     if (txGroupBy === 'payment') {
@@ -204,7 +204,7 @@ export function DataPage({
       const k = getLocalDateKey(tx.createdAt)
       return { key: k, label: formatDate(tx.createdAt) }
     })
-  }, [filteredTransactions, txGroupBy, lang])
+  }, [filteredTransactions, txGroupBy])
 
   // Member check-in history & Staff productivity breakdown for Operasional tab
   const allMemberCheckIns = useMemo(() => {
@@ -513,11 +513,13 @@ export function DataPage({
               <select
                 value={trashFilter}
                 onChange={(e) => setTrashFilter(e.target.value)}
-                className="min-h-[36px] rounded border border-border-subtle bg-canvas px-2.5 text-xs font-semibold text-abyssal"
+                className="h-[38px] rounded border border-border-subtle bg-canvas px-2.5 text-xs font-semibold text-abyssal"
               >
                 <option value="all">Semua Tipe</option>
                 <option value="visit">Pengunjung Harian</option>
                 <option value="transaction">Transaksi / Belanjaan</option>
+                <option value="member_visit">Check-In Member</option>
+                <option value="ledger_entry">Catatan Kas Manual</option>
               </select>
             </label>
           )}
@@ -604,6 +606,7 @@ export function DataPage({
                                     summary: `Pengunjung Harian: ${v.visitorName} (${v.qty}x · ${formatDateTime(v.visitedAt)})`,
                                     amount: v.totalAmount,
                                     recordedByName: v.recordedByName,
+                                    occurredAt: v.visitedAt,
                                   })
                                 }
                                 className="min-h-[28px] rounded border border-red-200 bg-surface px-2.5 text-[11px] font-semibold text-signal-danger hover:bg-red-50"
@@ -748,7 +751,7 @@ export function DataPage({
                               </p>
                             </td>
                             <td className="py-2.5 px-4">
-                              {translateCategory(lang, tx.category)}
+                              {tx.category}
                             </td>
                             <td className="py-2.5 px-4">
                               <span className="rounded border border-border-subtle bg-canvas px-2 py-0.5 font-semibold text-abyssal">
@@ -779,6 +782,7 @@ export function DataPage({
                                       summary: `${tx.receiptNo} · ${tx.customerName} (${tx.category})`,
                                       amount: tx.totalAmount,
                                       recordedByName: tx.recordedByName,
+                                      occurredAt: tx.createdAt,
                                     })
                                   }
                                   className="min-h-[28px] rounded border border-red-200 bg-surface px-2 text-[11px] font-semibold text-signal-danger hover:bg-red-50"
@@ -874,7 +878,7 @@ export function DataPage({
                             {ci.memberCode}
                           </td>
                           <td className="py-2 px-4 font-semibold text-abyssal">{ci.memberName}</td>
-                          <td className="py-2 px-4 font-mono uppercase">{ci.method}</td>
+                          <td className="py-2 px-4 font-mono uppercase">{(ci.method || 'qr').toUpperCase()}</td>
                           <td className="py-2 px-4 text-ink-muted">{ci.recordedByName}</td>
                         </tr>
                       ))}
@@ -1030,7 +1034,13 @@ export function DataPage({
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="rounded bg-amber-100 border border-amber-300 px-2 py-0.5 text-[10px] font-bold uppercase text-[#92400E]">
-                          {req.targetType === 'visit' ? 'Pengunjung Harian' : 'Transaksi / Belanja'}
+                          {req.targetType === 'visit'
+                            ? 'Pengunjung Harian'
+                            : req.targetType === 'member_visit'
+                              ? 'Check-In Member'
+                              : req.targetType === 'ledger_entry'
+                                ? 'Catatan Kas'
+                                : 'Transaksi / Belanja'}
                         </span>
                         <span className="font-mono text-xs text-ink-muted">
                           {formatDateTime(req.createdAt)}
@@ -1201,7 +1211,10 @@ export function DataPage({
           lang={lang}
           canEditMembers={canEditMembers}
           onClose={() => setSelectedMemberId(null)}
-          onRenew={() => setSelectedMemberId(null)}
+          onRenew={(m) => {
+            setSelectedMemberId(null)
+            onRequestRenew?.(m)
+          }}
           onUpdatePhoto={async (id, webp) => {
             await memberRepo.updatePhoto(id, webp)
             await onRefresh()

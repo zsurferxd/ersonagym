@@ -1,7 +1,7 @@
-export const PUBLIC_DOMAIN = 'costagym.ersona.site'
-export const ADMIN_DOMAIN = 'admincosta.ersona.site'
+const PUBLIC_DOMAIN = 'costagym.ersona.site'
+const ADMIN_DOMAIN = 'admincosta.ersona.site'
 
-export function isPublicShowcaseHost(hostname = '') {
+function isPublicShowcaseHost(hostname = '') {
   return String(hostname).toLowerCase() === PUBLIC_DOMAIN
 }
 

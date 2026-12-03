@@ -1,5 +1,5 @@
-import { supabase } from '../lib/supabase'
-import { formatStaffName } from '../utils/formatters'
+import { fetchAllRows, supabase } from '../lib/supabase'
+import { addCalendarMonths, formatStaffName } from '../utils/formatters'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const CLEANUP_THROTTLE_MS = 6 * 60 * 60 * 1000
@@ -80,21 +80,42 @@ function mapTrashMemberVisit(row) {
   }
 }
 
+function mapTrashLedgerEntry(row) {
+  const prefix = row.type === 'expense' ? 'Pengeluaran' : 'Pemasukan Manual'
+  return {
+    id: row.id,
+    targetType: 'ledger_entry',
+    entryType: row.type,
+    title: `${prefix}: ${row.title} (${row.category})`,
+    category: row.category,
+    totalAmount: Number(row.amount) || 0,
+    paymentMethod: row.payment_method || 'Tunai',
+    occurredAt: row.created_at,
+    recordedByName: formatStaffName(row.recorded_by_name),
+    deletedAt: row.deleted_at,
+    deletedByName: formatStaffName(row.deleted_by_name),
+    deleteReason: row.delete_reason || '',
+  }
+}
+
 export function getTrashDaysUntilPurge(deletedAt) {
   if (!deletedAt) return 90
-  const purgeAt = new Date(deletedAt)
-  purgeAt.setMonth(purgeAt.getMonth() + 3)
+  const purgeAt = addCalendarMonths(deletedAt, 3)
   return Math.max(0, Math.ceil((purgeAt.getTime() - Date.now()) / DAY_MS))
 }
 
 export const trashRepo = {
   async getDeletionRequests() {
-    const { data, error } = await supabase
-      .from('deletion_requests')
-      .select(
-        'id, target_type, target_id, target_summary, target_amount, reason, status, requested_by, requested_by_name, reviewed_by, reviewed_by_name, review_notes, reviewed_at, created_at'
-      )
-      .order('created_at', { ascending: false })
+    const { data, error } = await fetchAllRows((from, to) =>
+      supabase
+        .from('deletion_requests')
+        .select(
+          'id, target_type, target_id, target_summary, target_amount, reason, status, requested_by, requested_by_name, reviewed_by, reviewed_by_name, review_notes, reviewed_at, created_at'
+        )
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to)
+    )
 
     if (error) throw new Error(error.message || 'Gagal memuat permintaan hapus.')
     return (data || []).map(mapDeletionRequest)
@@ -190,28 +211,51 @@ export const trashRepo = {
   },
 
   async getTrashItems() {
-    const [visitsRes, txRes, memberVisitsRes] = await Promise.all([
-      supabase
-        .from('visits')
-        .select(
-          'id, visitor_name, qty, unit_price, total_amount, payment_method, visited_at, recorded_by_name, deleted_at, deleted_by_name, delete_reason'
-        )
-        .not('deleted_at', 'is', null)
-        .order('deleted_at', { ascending: false }),
-      supabase
-        .from('transactions')
-        .select(
-          'id, receipt_no, category, customer_name, visit_id, total_amount, payment_method, items, created_at, recorded_by_name, deleted_at, deleted_by_name, delete_reason'
-        )
-        .not('deleted_at', 'is', null)
-        .order('deleted_at', { ascending: false }),
-      supabase
-        .from('member_visits')
-        .select(
-          'id, member_id, visited_at, method, recorded_by_name, deleted_at, deleted_by_name, delete_reason, members(name, member_code)'
-        )
-        .not('deleted_at', 'is', null)
-        .order('deleted_at', { ascending: false }),
+    const [visitsRes, txRes, memberVisitsRes, ledgerRes] = await Promise.all([
+      fetchAllRows((from, to) =>
+        supabase
+          .from('visits')
+          .select(
+            'id, visitor_name, qty, unit_price, total_amount, payment_method, visited_at, recorded_by_name, deleted_at, deleted_by_name, delete_reason'
+          )
+          .not('deleted_at', 'is', null)
+          .order('deleted_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
+      fetchAllRows((from, to) =>
+        supabase
+          .from('transactions')
+          .select(
+            'id, receipt_no, category, customer_name, visit_id, total_amount, payment_method, items, created_at, recorded_by_name, deleted_at, deleted_by_name, delete_reason'
+          )
+          .not('deleted_at', 'is', null)
+          .order('deleted_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
+      fetchAllRows((from, to) =>
+        supabase
+          .from('member_visits')
+          .select(
+            'id, member_id, visited_at, method, recorded_by_name, deleted_at, deleted_by_name, delete_reason, members(name, member_code)'
+          )
+          .not('deleted_at', 'is', null)
+          .order('deleted_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
+      fetchAllRows((from, to) =>
+        supabase
+          .from('ledger_entries')
+          .select(
+            'id, type, title, category, amount, payment_method, recorded_by_name, created_at, deleted_at, deleted_by_name, delete_reason'
+          )
+          .not('deleted_at', 'is', null)
+          .order('deleted_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
     ])
 
     if (visitsRes.error) {
@@ -225,12 +269,32 @@ export const trashRepo = {
         memberVisitsRes.error.message || 'Gagal memuat kunjungan member di tong sampah.'
       )
     }
+    if (ledgerRes.error && ledgerRes.error.code !== '42501') {
+      throw new Error(ledgerRes.error.message || 'Gagal memuat catatan kas di tong sampah.')
+    }
 
-    const visits = (visitsRes.data || []).map(mapTrashVisit)
-    const transactions = (txRes.data || []).map(mapTrashTransaction)
+    const rawVisits = (visitsRes.data || []).map(mapTrashVisit)
+    const rawTransactions = (txRes.data || []).map(mapTrashTransaction)
     const memberVisits = (memberVisitsRes.data || []).map(mapTrashMemberVisit)
+    const ledgerEntries = (ledgerRes.data || []).map(mapTrashLedgerEntry)
 
-    const items = [...visits, ...transactions, ...memberVisits].sort(
+    const deletedVisitIds = new Set(rawVisits.map((v) => v.id))
+    const linkedReceiptByVisitId = new Map()
+    rawTransactions.forEach((tx) => {
+      if (tx.visitId && deletedVisitIds.has(tx.visitId) && !linkedReceiptByVisitId.has(tx.visitId)) {
+        linkedReceiptByVisitId.set(tx.visitId, tx.receiptNo)
+      }
+    })
+
+    const visits = rawVisits.map((v) => {
+      const receiptNo = linkedReceiptByVisitId.get(v.id)
+      return receiptNo ? { ...v, receiptNo, title: `${v.title} · ${receiptNo}` } : v
+    })
+    const transactions = rawTransactions.filter(
+      (tx) => !tx.visitId || !deletedVisitIds.has(tx.visitId)
+    )
+
+    const items = [...visits, ...transactions, ...memberVisits, ...ledgerEntries].sort(
       (a, b) => new Date(b.deletedAt) - new Date(a.deletedAt)
     )
 
@@ -238,6 +302,7 @@ export const trashRepo = {
       visits,
       transactions,
       memberVisits,
+      ledgerEntries,
       items,
     }
   },
@@ -251,13 +316,12 @@ export const trashRepo = {
         return { skipped: true }
       }
 
-      const oneYearAgo = new Date()
-      oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1)
+      const now = new Date()
+      const oneYearAgo = addCalendarMonths(now, -12)
       oneYearAgo.setMinutes(oneYearAgo.getMinutes() - 5)
       const oneYearAgoIso = oneYearAgo.toISOString()
 
-      const threeMonthsAgo = new Date()
-      threeMonthsAgo.setMonth(threeMonthsAgo.getMonth() - 3)
+      const threeMonthsAgo = addCalendarMonths(now, -3)
       threeMonthsAgo.setMinutes(threeMonthsAgo.getMinutes() - 5)
       const threeMonthsAgoIso = threeMonthsAgo.toISOString()
 

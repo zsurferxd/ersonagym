@@ -2,31 +2,19 @@ import { useEffect, useId, useState } from 'react'
 import { trashRepo } from '../repositories/trashRepo'
 import { formatRupiah, isWithinOneHour } from '../utils/formatters'
 
-/**
- * Unified dialog for soft-deleting history (Owner -> Tong Sampah)
- * or submitting a deletion request with a reason note (Staff -> Owner approval).
- */
-export function DeleteOrRequestModal({
-  item,
-  isOwner = false,
-  onClose,
-  onSuccess,
-}) {
+function DeleteOrRequestDialog({ item, isOwner, onClose, onSuccess }) {
   const inputId = useId()
   const [reason, setReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    if (!item) return undefined
     const onKeyDown = (e) => {
       if (e.key === 'Escape' && !submitting) onClose()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [item, submitting, onClose])
-
-  if (!item) return null
+  }, [submitting, onClose])
 
   const canDirectDelete = isOwner || isWithinOneHour(item?.occurredAt)
 
@@ -165,5 +153,28 @@ export function DeleteOrRequestModal({
         </form>
       </div>
     </div>
+  )
+}
+
+/**
+ * Unified dialog for soft-deleting history (Owner -> Tong Sampah)
+ * or submitting a deletion request with a reason note (Staff -> Owner approval).
+ */
+export function DeleteOrRequestModal({
+  item,
+  isOwner = false,
+  onClose,
+  onSuccess,
+}) {
+  if (!item) return null
+
+  return (
+    <DeleteOrRequestDialog
+      key={`${item.targetType}-${item.targetId}-${item.occurredAt || ''}`}
+      item={item}
+      isOwner={isOwner}
+      onClose={onClose}
+      onSuccess={onSuccess}
+    />
   )
 }

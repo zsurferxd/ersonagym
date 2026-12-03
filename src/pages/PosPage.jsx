@@ -4,7 +4,7 @@ import { MediaImage } from '../components/MediaImage'
 import { QrisProofUpload } from '../components/QrisProofUpload'
 import { posRepo } from '../repositories/posRepo'
 import { formatDateTime, formatRupiah, getLocalDateKey, isWithinOneHour } from '../utils/formatters'
-import { t, translateCategory } from '../utils/i18n'
+import { t } from '../utils/i18n'
 import { useHistoryBack } from '../utils/useHistoryBack'
 
 export function PosPage({
@@ -19,8 +19,11 @@ export function PosPage({
   const formId = useId()
   const [selectedCategory, setSelectedCategory] = useState('all')
   const [showAddMenu, setShowAddMenu] = useState(false)
+  const [manageMenu, setManageMenu] = useState(false)
+  const [editingMenuItem, setEditingMenuItem] = useState(null)
   const [menuForm, setMenuForm] = useState({ name: '', category: 'Minuman', price: '' })
   const [savingMenu, setSavingMenu] = useState(false)
+  const [menuActionId, setMenuActionId] = useState(null)
 
   const [cart, setCart] = useState([])
   const [customerName, setCustomerName] = useState('')
@@ -31,6 +34,7 @@ export function PosPage({
   const [pendingProofWebp, setPendingProofWebp] = useState(null)
   const [savingProof, setSavingProof] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [showAllTransactions, setShowAllTransactions] = useState(false)
   const [txSearch, setTxSearch] = useState('')
   const [txDate, setTxDate] = useState('')
 
@@ -49,6 +53,7 @@ export function PosPage({
   }, [transactions, txSearch, txDate])
 
   useHistoryBack(showAddMenu, () => setShowAddMenu(false), 'pos-add-menu')
+  useHistoryBack(Boolean(editingMenuItem), () => setEditingMenuItem(null), 'pos-edit-menu')
   useHistoryBack(Boolean(activeTxProofModal), () => setActiveTxProofModal(null), 'pos-qris')
   useHistoryBack(Boolean(deleteTarget), () => setDeleteTarget(null), 'pos-delete')
   const [statusMessage, setStatusMessage] = useState('')
@@ -75,9 +80,25 @@ export function PosPage({
     return catalog.filter((item) => item.category === selectedCategory)
   }, [catalog, selectedCategory])
 
+  const resolvedCart = useMemo(() => {
+    const byId = new Map(catalog.map((item) => [item.id, item]))
+    return cart
+      .map((entry) => {
+        const liveItem = byId.get(entry.id)
+        if (!liveItem) return null
+        return {
+          id: liveItem.id,
+          name: liveItem.name,
+          price: liveItem.price,
+          qty: entry.qty,
+        }
+      })
+      .filter(Boolean)
+  }, [cart, catalog])
+
   const cartTotal = useMemo(
-    () => cart.reduce((sum, item) => sum + item.price * item.qty, 0),
-    [cart]
+    () => resolvedCart.reduce((sum, item) => sum + item.price * item.qty, 0),
+    [resolvedCart]
   )
 
   const addToCart = (item) => {
@@ -86,7 +107,7 @@ export function PosPage({
       if (idx >= 0) {
         return prev.map((c, i) => (i === idx ? { ...c, qty: c.qty + 1 } : c))
       }
-      return [...prev, { id: item.id, name: item.name, price: item.price, qty: 1 }]
+      return [...prev, { id: item.id, qty: 1 }]
     })
   }
 
@@ -103,14 +124,16 @@ export function PosPage({
     if (!menuForm.name.trim()) return
     setSavingMenu(true)
     setError('')
+    setStatusMessage('')
     try {
       await posRepo.addCatalogItem({
         name: menuForm.name.trim(),
         category: menuForm.category.trim() || 'Minuman',
-        price: Number(menuForm.price) || 0,
+        price: Math.max(0, Math.round(Number(menuForm.price) || 0)),
       })
       setMenuForm({ name: '', category: 'Minuman', price: '' })
       setShowAddMenu(false)
+      setStatusMessage('Menu baru ditambahkan.')
       await onRefresh()
     } catch (err) {
       setError(err.message || 'Gagal menyimpan item kasir.')
@@ -119,11 +142,54 @@ export function PosPage({
     }
   }
 
+  const handleUpdateMenu = async (e) => {
+    e.preventDefault()
+    if (!editingMenuItem || !editingMenuItem.name.trim()) return
+    setSavingMenu(true)
+    setError('')
+    setStatusMessage('')
+    try {
+      await posRepo.updateCatalogItem({
+        id: editingMenuItem.id,
+        name: editingMenuItem.name.trim(),
+        category: editingMenuItem.category.trim() || 'Minuman',
+        price: Math.max(0, Math.round(Number(editingMenuItem.price) || 0)),
+      })
+      setEditingMenuItem(null)
+      setStatusMessage('Menu kasir diperbarui.')
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal memperbarui item kasir.')
+    } finally {
+      setSavingMenu(false)
+    }
+  }
+
+  const handleDeactivateMenuItem = async (item) => {
+    setMenuActionId(item.id)
+    setError('')
+    setStatusMessage('')
+    try {
+      await posRepo.deactivateCatalogItem(item.id)
+      setCart((prev) => prev.filter((c) => c.id !== item.id))
+      if (editingMenuItem?.id === item.id) {
+        setEditingMenuItem(null)
+      }
+      setStatusMessage(`Menu "${item.name}" dinonaktifkan.`)
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal menonaktifkan menu.')
+    } finally {
+      setMenuActionId(null)
+    }
+  }
+
   const handleCheckout = (e) => {
     e.preventDefault()
-    if (cart.length === 0) return
+    if (resolvedCart.length === 0) return
     setStatusMessage('')
-    const itemsSnapshot = cart.map((c) => ({ name: c.name, qty: c.qty, price: c.price }))
+    const previewItems = resolvedCart.map((c) => ({ name: c.name, qty: c.qty, price: c.price }))
+    const saleItems = resolvedCart.map((c) => ({ id: c.id, qty: c.qty }))
     const customerSnapshot = customerName.trim() || 'Pelanggan Kasir'
 
     onPreviewReceipt({
@@ -133,15 +199,14 @@ export function PosPage({
         customerName: customerSnapshot,
         paymentMethod,
         totalAmount: cartTotal,
-        items: itemsSnapshot,
+        items: previewItems,
       },
       onConfirm: async () => {
-        const tx = await posRepo.recordTransaction({
-          category: 'Belanja',
+        const tx = await posRepo.createSale({
           customerName: customerSnapshot,
           paymentMethod,
           qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,
-          items: itemsSnapshot,
+          items: saleItems,
         })
         setCart([])
         setCustomerName('')
@@ -192,13 +257,32 @@ export function PosPage({
         <section className="xl:col-span-7 rounded-lg border border-border-subtle bg-surface p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-base font-bold text-abyssal">{t(lang, 'menuList')}</h2>
-            <button
-              type="button"
-              onClick={() => setShowAddMenu((prev) => !prev)}
-              className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
-            >
-              {showAddMenu ? t(lang, 'cancel') : `+ ${t(lang, 'addMenu')}`}
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setManageMenu((prev) => !prev)
+                  setEditingMenuItem(null)
+                }}
+                className={`min-h-[38px] rounded-md border px-3 text-xs font-semibold transition-colors ${
+                  manageMenu
+                    ? 'border-brand-primary bg-brand-tint text-brand-primary-hover'
+                    : 'border-border-subtle bg-canvas text-abyssal hover:bg-surface-muted'
+                }`}
+              >
+                {manageMenu ? 'Selesai Kelola' : 'Kelola Menu'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAddMenu((prev) => !prev)
+                  setEditingMenuItem(null)
+                }}
+                className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+              >
+                {showAddMenu ? t(lang, 'cancel') : `+ ${t(lang, 'addMenu')}`}
+              </button>
+            </div>
           </div>
 
           {showAddMenu ? (
@@ -257,6 +341,70 @@ export function PosPage({
             </form>
           ) : null}
 
+          {editingMenuItem ? (
+            <form
+              onSubmit={handleUpdateMenu}
+              className="rounded-md border border-brand-border bg-brand-tint/40 p-4 grid grid-cols-1 sm:grid-cols-3 gap-3"
+            >
+              <div>
+                <label htmlFor={`${formId}-ename`} className="block text-xs font-semibold text-abyssal mb-1">
+                  {t(lang, 'itemName')}
+                </label>
+                <input
+                  id={`${formId}-ename`}
+                  type="text"
+                  required
+                  value={editingMenuItem.name}
+                  onChange={(e) => setEditingMenuItem((p) => ({ ...p, name: e.target.value }))}
+                  className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-3 text-sm text-abyssal"
+                />
+              </div>
+              <div>
+                <label htmlFor={`${formId}-ecat`} className="block text-xs font-semibold text-abyssal mb-1">
+                  {t(lang, 'category')}
+                </label>
+                <input
+                  id={`${formId}-ecat`}
+                  type="text"
+                  value={editingMenuItem.category}
+                  onChange={(e) => setEditingMenuItem((p) => ({ ...p, category: e.target.value }))}
+                  className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-3 text-sm text-abyssal"
+                />
+              </div>
+              <div>
+                <label htmlFor={`${formId}-eprice`} className="block text-xs font-semibold text-abyssal mb-1">
+                  {t(lang, 'priceRp')}
+                </label>
+                <input
+                  id={`${formId}-eprice`}
+                  type="number"
+                  min={0}
+                  required
+                  value={editingMenuItem.price}
+                  onChange={(e) => setEditingMenuItem((p) => ({ ...p, price: e.target.value }))}
+                  className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-3 font-mono text-sm text-abyssal"
+                />
+              </div>
+              <div className="sm:col-span-3 flex justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={savingMenu}
+                  onClick={() => setEditingMenuItem(null)}
+                  className="min-h-[38px] rounded-md border border-border-subtle bg-surface px-3.5 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                >
+                  {t(lang, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingMenu}
+                  className="min-h-[38px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                >
+                  {savingMenu ? t(lang, 'saving') : 'Simpan Perubahan'}
+                </button>
+              </div>
+            </form>
+          ) : null}
+
           <div className="flex flex-wrap gap-1.5">
             {categories.map((cat) => (
               <button
@@ -278,26 +426,70 @@ export function PosPage({
             <p className="py-10 text-center text-sm text-ink-muted">{t(lang, 'emptyCatalog')}</p>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {visibleCatalog.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => addToCart(item)}
-                  className="rounded-md border border-border-subtle bg-canvas p-3.5 text-left hover:border-brand-primary hover:bg-brand-tint transition-colors flex flex-col justify-between gap-2 min-h-[92px]"
-                >
-                  <div>
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
-                      {item.category}
-                    </span>
-                    <p className="text-sm font-bold text-abyssal leading-snug mt-0.5">
-                      {item.name}
-                    </p>
+              {visibleCatalog.map((item) =>
+                manageMenu ? (
+                  <div
+                    key={item.id}
+                    className="rounded-md border border-border-subtle bg-canvas p-3.5 flex flex-col justify-between gap-2.5 min-h-[112px]"
+                  >
+                    <div>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                        {item.category}
+                      </span>
+                      <p className="text-sm font-bold text-abyssal leading-snug mt-0.5">
+                        {item.name}
+                      </p>
+                      <p className="font-mono text-xs font-bold text-brand-primary-hover tabular-nums mt-1">
+                        {formatRupiah(item.price)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowAddMenu(false)
+                          setEditingMenuItem({
+                            id: item.id,
+                            name: item.name,
+                            category: item.category || 'Minuman',
+                            price: String(item.price),
+                          })
+                        }}
+                        className="flex-1 min-h-[30px] rounded border border-border-subtle bg-surface px-2 text-[11px] font-semibold text-abyssal hover:bg-surface-muted"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={menuActionId === item.id}
+                        onClick={() => handleDeactivateMenuItem(item)}
+                        className="flex-1 min-h-[30px] rounded border border-red-200 bg-surface px-2 text-[11px] font-semibold text-signal-danger hover:bg-red-50 disabled:opacity-60"
+                      >
+                        {menuActionId === item.id ? '...' : 'Nonaktifkan'}
+                      </button>
+                    </div>
                   </div>
-                  <p className="font-mono text-xs font-bold text-brand-primary-hover tabular-nums">
-                    {formatRupiah(item.price)}
-                  </p>
-                </button>
-              ))}
+                ) : (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => addToCart(item)}
+                    className="rounded-md border border-border-subtle bg-canvas p-3.5 text-left hover:border-brand-primary hover:bg-brand-tint transition-colors flex flex-col justify-between gap-2 min-h-[92px]"
+                  >
+                    <div>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                        {item.category}
+                      </span>
+                      <p className="text-sm font-bold text-abyssal leading-snug mt-0.5">
+                        {item.name}
+                      </p>
+                    </div>
+                    <p className="font-mono text-xs font-bold text-brand-primary-hover tabular-nums">
+                      {formatRupiah(item.price)}
+                    </p>
+                  </button>
+                )
+              )}
             </div>
           )}
         </section>
@@ -307,15 +499,15 @@ export function PosPage({
           <div className="flex items-center justify-between border-b border-border-subtle pb-3">
             <h2 className="text-base font-bold text-abyssal">{t(lang, 'cart')}</h2>
             <span className="font-mono text-xs font-semibold text-ink-muted tabular-nums">
-              {cart.reduce((s, c) => s + c.qty, 0)} item
+              {resolvedCart.reduce((s, c) => s + c.qty, 0)} item
             </span>
           </div>
 
-          {cart.length === 0 ? (
+          {resolvedCart.length === 0 ? (
             <p className="py-8 text-center text-xs text-ink-muted">{t(lang, 'emptyCart')}</p>
           ) : (
             <ul className="divide-y divide-border-subtle">
-              {cart.map((item) => (
+              {resolvedCart.map((item) => (
                 <li key={item.id} className="py-3 flex items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-abyssal truncate">{item.name}</p>
@@ -402,7 +594,7 @@ export function PosPage({
 
             <button
               type="submit"
-              disabled={cart.length === 0}
+              disabled={resolvedCart.length === 0}
               className="w-full min-h-[44px] rounded-md bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-50"
             >
               {t(lang, 'receipt')} &amp; {t(lang, 'save')}
@@ -466,7 +658,10 @@ export function PosPage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-subtle text-xs">
-                {filteredTransactions.slice(0, 60).map((tx) => (
+                {(showAllTransactions
+                  ? filteredTransactions
+                  : filteredTransactions.slice(0, 60)
+                ).map((tx) => (
                   <tr key={tx.id} className="hover:bg-canvas/60">
                     <td className="py-3 px-4 font-mono font-semibold text-abyssal whitespace-nowrap">
                       {tx.receiptNo}
@@ -475,7 +670,7 @@ export function PosPage({
                       {formatDateTime(tx.createdAt)}
                     </td>
                     <td className="py-3 px-4 font-semibold text-abyssal">{tx.customerName}</td>
-                    <td className="py-3 px-4">{translateCategory(lang, tx.category)}</td>
+                    <td className="py-3 px-4">{tx.category}</td>
                     <td className="py-3 px-4">
                       <span className="rounded border border-border-subtle bg-canvas px-2 py-0.5 font-semibold text-abyssal">
                         {tx.paymentMethod}
@@ -538,6 +733,23 @@ export function PosPage({
                 ))}
               </tbody>
             </table>
+            {filteredTransactions.length > 60 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-canvas/60 px-4 py-3 text-xs">
+                <span className="text-ink-muted">
+                  Menampilkan {showAllTransactions ? filteredTransactions.length : 60} dari{' '}
+                  {filteredTransactions.length} transaksi
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAllTransactions((prev) => !prev)}
+                  className="min-h-[34px] rounded border border-border-subtle bg-surface px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                >
+                  {showAllTransactions
+                    ? 'Ringkas (60 Terbaru)'
+                    : `Lihat Semua (${filteredTransactions.length})`}
+                </button>
+              </div>
+            ) : null}
           </div>
         )}
       </section>

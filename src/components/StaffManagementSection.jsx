@@ -414,7 +414,7 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
                               key={p.key}
                               className="rounded border border-border-subtle bg-canvas px-1.5 py-0.5 text-[11px] font-medium text-abyssal"
                             >
-                              {p.key}
+                              {t(lang, p.labelKey)}
                             </span>
                           ))}
                         </div>

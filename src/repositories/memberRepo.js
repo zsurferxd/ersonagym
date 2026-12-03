@@ -1,8 +1,12 @@
 import { uploadWebpToR2 } from '../lib/mediaClient'
-import { supabase } from '../lib/supabase'
-import { daysRemaining, formatStaffName, getLocalDateKey, getMemberStatus } from '../utils/formatters'
-import { posRepo } from './posRepo'
-import { settingsRepo } from './settingsRepo'
+import { fetchAllRows, supabase } from '../lib/supabase'
+import {
+  addCalendarMonths,
+  formatStaffName,
+  getLocalDateKey,
+  getMemberStatus,
+} from '../utils/formatters'
+import { mapTransaction } from './posRepo'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -79,10 +83,14 @@ export const memberRepo = {
   canModifyNewMember,
 
   async getAll() {
-    const { data, error } = await supabase
-      .from('members')
-      .select(MEMBER_SELECT)
-      .order('member_code', { ascending: true })
+    const { data, error } = await fetchAllRows((from, to) =>
+      supabase
+        .from('members')
+        .select(MEMBER_SELECT)
+        .order('member_code', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to)
+    )
 
     if (error) throw new Error(error.message || 'Gagal memuat data member.')
     return (data || []).map(mapMemberRow)
@@ -120,14 +128,6 @@ export const memberRepo = {
     }
   },
 
-  getExpiringSoonFromList(members = [], maxDays = 7) {
-    return members.filter((m) => {
-      if (m.status !== 'hampir_habis') return false
-      const diff = daysRemaining(m.endDate)
-      return diff >= 0 && diff <= maxDays
-    })
-  },
-
   async create({
     name,
     phone,
@@ -139,94 +139,42 @@ export const memberRepo = {
     paymentMethod,
     qrisProofWebp = null,
   }) {
-    const durationMonths = Math.max(1, Number(months) || 1)
+    const durationMonths = Math.max(1, Math.round(Number(months) || 1))
     const startIso = startDate ? new Date(startDate).toISOString() : new Date().toISOString()
     const endIso = endDate
       ? new Date(endDate).toISOString()
-      : (() => {
-          const d = new Date(startIso)
-          d.setMonth(d.getMonth() + durationMonths)
-          return d.toISOString()
-        })()
+      : addCalendarMonths(startIso, durationMonths).toISOString()
 
-    const [photoUrl, qrisProofUrl, settings] = await Promise.all([
+    const [photoUrl, qrisProofUrl] = await Promise.all([
       photoWebp ? uploadWebpToR2(photoWebp, 'members') : Promise.resolve(null),
       paymentMethod === 'QRIS' && qrisProofWebp
         ? uploadWebpToR2(qrisProofWebp, 'qris')
         : Promise.resolve(null),
-      settingsRepo.getSettings(),
     ])
 
-    const { data: inserted, error } = await supabase
-      .from('members')
-      .insert({
-        member_code: '',
-        card_token: '',
-        name: name.trim(),
-        phone: phone.trim(),
-        notes: notes.trim(),
-        photo_url: photoUrl,
-        start_date: startIso,
-        end_date: endIso,
-        membership_history: [
-          {
-            startDate: startIso,
-            endDate: endIso,
-            months: durationMonths,
-            note: 'Member baru',
-          },
-        ],
-      })
-      .select(
-        'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_by, created_by_name, created_at'
-      )
-      .single()
+    const { data, error } = await supabase.rpc('create_member_atomic', {
+      p_name: name.trim(),
+      p_phone: phone.trim(),
+      p_notes: notes.trim(),
+      p_photo_url: photoUrl,
+      p_start_date: startIso,
+      p_end_date: endIso,
+      p_months: durationMonths,
+      p_payment_method: paymentMethod,
+      p_qris_proof_url: qrisProofUrl,
+    })
 
-    if (error || !inserted) {
+    if (error || !data?.member || !data?.transaction) {
       throw new Error(error?.message || 'Gagal menyimpan data member.')
     }
 
-    const transaction = await posRepo.recordTransaction({
-      category: 'Membership',
-      customerName: inserted.name,
-      memberId: inserted.id,
-      paymentMethod,
-      qrisProofUrl,
-      items: [
-        {
-          name: `Membership Baru (${durationMonths} Bulan)`,
-          qty: durationMonths,
-          price: settings.memberMonthlyPrice,
-        },
-      ],
-    })
-
-    const { data: periodRow } = await supabase
-      .from('membership_periods')
-      .insert({
-        member_id: inserted.id,
-        action_type: 'new',
-        months: durationMonths,
-        start_date: startIso,
-        end_date: endIso,
-        price_per_month: settings.memberMonthlyPrice,
-        total_amount: transaction.totalAmount,
-        payment_method: paymentMethod,
-        transaction_id: transaction.id,
-        notes: 'Pendaftaran member baru',
-      })
-      .select(
-        'id, member_id, action_type, months, start_date, end_date, price_per_month, total_amount, payment_method, transaction_id, recorded_by_name, notes, created_at'
-      )
-      .single()
-
     return {
       member: mapMemberRow({
-        ...inserted,
+        ...data.member,
         member_visits: [],
-        membership_periods: periodRow ? [periodRow] : [],
+        membership_periods: data.period ? [data.period] : [],
       }),
-      transaction,
+      transaction: mapTransaction(data.transaction),
     }
   },
 
@@ -239,85 +187,33 @@ export const memberRepo = {
     qrisProofWebp = null,
     notes = '',
   }) {
-    const existing = await this.getById(memberId)
-    if (!existing) throw new Error('Data member tidak ditemukan.')
-
-    const durationMonths = Math.max(1, Number(months) || 1)
+    const durationMonths = Math.max(1, Math.round(Number(months) || 1))
     const startIso = startDate ? new Date(startDate).toISOString() : new Date().toISOString()
     const endIso = endDate
       ? new Date(endDate).toISOString()
-      : (() => {
-          const d = new Date(startIso)
-          d.setMonth(d.getMonth() + durationMonths)
-          return d.toISOString()
-        })()
+      : addCalendarMonths(startIso, durationMonths).toISOString()
 
-    const nextHistory = [
-      ...(existing.membershipHistory || []),
-      {
-        startDate: startIso,
-        endDate: endIso,
-        months: durationMonths,
-        note: 'Perpanjang',
-      },
-    ]
-
-    const [qrisProofUrl, settings] = await Promise.all([
+    const qrisProofUrl =
       paymentMethod === 'QRIS' && qrisProofWebp
-        ? uploadWebpToR2(qrisProofWebp, 'qris')
-        : Promise.resolve(null),
-      settingsRepo.getSettings(),
-    ])
+        ? await uploadWebpToR2(qrisProofWebp, 'qris')
+        : null
 
-    const { data: updated, error } = await supabase
-      .from('members')
-      .update({
-        start_date: startIso,
-        end_date: endIso,
-        membership_history: nextHistory,
-      })
-      .eq('id', memberId)
-      .select('id, name')
-      .single()
+    const { data, error } = await supabase.rpc('renew_member_atomic', {
+      p_member_id: memberId,
+      p_start_date: startIso,
+      p_end_date: endIso,
+      p_months: durationMonths,
+      p_payment_method: paymentMethod,
+      p_qris_proof_url: qrisProofUrl,
+      p_notes: String(notes || '').trim(),
+    })
 
-    if (error || !updated) {
+    if (error || !data?.transaction) {
       throw new Error(error?.message || 'Gagal memperpanjang membership.')
     }
 
-    const transaction = await posRepo.recordTransaction({
-      category: 'Membership',
-      customerName: updated.name,
-      memberId: updated.id,
-      paymentMethod,
-      qrisProofUrl,
-      items: [
-        {
-          name: `Perpanjang Membership (${durationMonths} Bulan)`,
-          qty: durationMonths,
-          price: settings.memberMonthlyPrice,
-        },
-      ],
-    })
-
-    const { error: periodError } = await supabase.from('membership_periods').insert({
-      member_id: updated.id,
-      action_type: 'renew',
-      months: durationMonths,
-      start_date: startIso,
-      end_date: endIso,
-      price_per_month: settings.memberMonthlyPrice,
-      total_amount: transaction.totalAmount,
-      payment_method: paymentMethod,
-      transaction_id: transaction.id,
-      notes: String(notes || '').trim() || 'Perpanjang membership',
-    })
-
-    if (periodError) {
-      throw new Error(periodError.message || 'Gagal menyimpan riwayat periode perpanjangan.')
-    }
-
-    const fullMember = await this.getById(updated.id)
-    return { member: fullMember, transaction }
+    const fullMember = await this.getById(memberId)
+    return { member: fullMember, transaction: mapTransaction(data.transaction) }
   },
 
   async correctPeriodWithin24h({ memberId, months, startDate, endDate }) {

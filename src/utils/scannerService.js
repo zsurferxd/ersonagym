@@ -88,11 +88,13 @@ export function showScanDesktopNotification(scanResult) {
         : 'AKTIF'
 
   const headerPrefix =
-    status === 'already_checked_in'
-      ? 'Sudah Check-In Baru Saja'
-      : effectiveStatus === 'expired'
-        ? 'Kunjungan Dicatat (Member Expired)'
-        : 'Check-In Berhasil'
+    status === 'expired'
+      ? 'Membership Expired (Belum Dicatat)'
+      : status === 'already_checked_in'
+        ? 'Sudah Check-In Baru Saja'
+        : effectiveStatus === 'expired'
+          ? 'Kunjungan Dicatat (Member Expired)'
+          : 'Check-In Berhasil'
 
   new Notification(`${headerPrefix}: ${member.name}`, {
     body: `${member.memberCode} · Status: ${statusText} · Total: ${totalVisits ?? 0}x kunjungan`,

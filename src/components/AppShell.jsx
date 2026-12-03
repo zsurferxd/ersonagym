@@ -76,6 +76,7 @@ export function AppShell({
   onEnableNotifications,
   scanBanner,
   onDismissScanBanner,
+  onForceExpiredCheckIn,
   scannerError,
   children,
 }) {
@@ -352,23 +353,42 @@ export function AppShell({
                       {scanBanner.member.name}
                     </p>
                     <p className="text-xs text-ink-muted">
-                      {scanBanner.status === 'already_checked_in'
-                        ? t(lang, 'alreadyCheckedInRecently')
-                        : t(lang, 'checkInRecorded')}
+                      {scanBanner.status === 'expired'
+                        ? 'Membership sudah berakhir (belum dicatat)'
+                        : scanBanner.status === 'already_checked_in'
+                          ? t(lang, 'alreadyCheckedInRecently')
+                          : t(lang, 'checkInRecorded')}
                       {scanBanner.scannedAt ? ` (${formatDateTime(scanBanner.scannedAt)})` : ''}
                     </p>
                   </div>
                 </div>
               )}
 
-              <button
-                type="button"
-                onClick={onDismissScanBanner}
-                aria-label={t(lang, 'close')}
-                className="min-h-[36px] rounded border border-border-subtle bg-white px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
-              >
-                {t(lang, 'close')}
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {scanBanner.status === 'expired' && scanBanner.member ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onForceExpiredCheckIn?.(
+                        scanBanner.rawInput ||
+                          scanBanner.member.cardToken ||
+                          scanBanner.member.memberCode
+                      )
+                    }
+                    className="min-h-[36px] rounded bg-brand-primary px-3 text-xs font-semibold text-white hover:bg-brand-primary-hover"
+                  >
+                    {t(lang, 'recordVisitAnyway')}
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={onDismissScanBanner}
+                  aria-label={t(lang, 'close')}
+                  className="min-h-[36px] rounded border border-border-subtle bg-white px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                >
+                  {t(lang, 'close')}
+                </button>
+              </div>
             </div>
           </div>
         ) : null}

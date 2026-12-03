@@ -94,13 +94,18 @@ export function QrisProofUpload({
     startCamera()
 
     const onKeyDown = (e) => {
-      if (e.key === 'Escape') closeCamera()
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        e.stopImmediatePropagation?.()
+        closeCamera()
+      }
     }
-    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keydown', onKeyDown, true)
 
     return () => {
       cancelled = true
-      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keydown', onKeyDown, true)
       stopCameraStream()
     }
   }, [cameraOpen, facingMode, closeCamera, stopCameraStream])

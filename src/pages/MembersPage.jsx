@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { MemberDetailModal } from '../components/MemberDetailModal'
 import { QrCheckInModal } from '../components/QrCheckInModal'
@@ -7,6 +7,7 @@ import { hasStaffPermission } from '../repositories/authRepo'
 import { memberRepo } from '../repositories/memberRepo'
 import {
   buildWhatsAppUrl,
+  computeMembershipEndDateKey,
   daysRemaining,
   formatDate,
   formatDateTime,
@@ -16,13 +17,18 @@ import {
 } from '../utils/formatters'
 import { t } from '../utils/i18n'
 import { useHistoryBack } from '../utils/useHistoryBack'
+import { useTodayKey } from '../utils/useTodayKey'
 
-function computeEndDate(startDateStr, months) {
-  if (!startDateStr) return ''
-  const [y, m, d] = startDateStr.split('-').map(Number)
-  const dt = new Date(y, m - 1, d)
-  dt.setMonth(dt.getMonth() + Math.max(1, Number(months) || 1))
-  return getLocalDateKey(dt.toISOString())
+function buildRenewFormDefaults(member, todayKey) {
+  const oldEndKey = getLocalDateKey(member.endDate)
+  const defaultStart = oldEndKey > todayKey ? oldEndKey : todayKey
+  return {
+    months: 1,
+    startDate: defaultStart,
+    paymentMethod: 'Tunai',
+    qrisProofWebp: null,
+    notes: '',
+  }
 }
 
 function getInitials(name = '') {
@@ -39,17 +45,12 @@ export function MembersPage({
   members = [],
   onRefresh,
   onPreviewReceipt,
+  pendingRenewMemberId = null,
+  onConsumePendingRenew,
 }) {
   const formId = useId()
-  const [dateKeys] = useState(() => {
-    const now = new Date()
-    return {
-      todayKey: getLocalDateKey(now.toISOString()),
-      monthStartKey: getLocalDateKey(
-        new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
-      ),
-    }
-  })
+  const todayKey = useTodayKey()
+  const prevTodayRef = useRef(todayKey)
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -63,35 +64,88 @@ export function MembersPage({
     notes: '',
     photoWebp: null,
     months: 1,
-    startDate: dateKeys.todayKey,
+    startDate: todayKey,
     paymentMethod: 'Tunai',
     qrisProofWebp: null,
   }))
 
   const [renewMember, setRenewMember] = useState(null)
-  const [renewForm, setRenewForm] = useState(() => ({
-    months: 1,
-    startDate: dateKeys.todayKey,
-    paymentMethod: 'Tunai',
-    qrisProofWebp: null,
-    notes: '',
-  }))
+  const [renewFormDraft, setRenewFormDraft] = useState(null)
 
   const [selectedMemberId, setSelectedMemberId] = useState(null)
   const [showQrModal, setShowQrModal] = useState(false)
   const [copiedId, setCopiedId] = useState(null)
 
   const canEditMembers = hasStaffPermission(profile, 'edit_members')
-  const monthlyPrice = settings?.memberMonthlyPrice || 175000
+  const monthlyPrice = settings?.memberMonthlyPrice ?? 175000
 
   const isOwner = profile?.role === 'owner'
   const [deleteVisitTarget, setDeleteVisitTarget] = useState(null)
   const [statusMessage, setStatusMessage] = useState('')
   const [activitySearch, setActivitySearch] = useState('')
   const [activityDate, setActivityDate] = useState('')
+  const [showAllMemberVisits, setShowAllMemberVisits] = useState(false)
+
+  useEffect(() => {
+    const prevToday = prevTodayRef.current
+    if (prevToday === todayKey) return
+    prevTodayRef.current = todayKey
+    setNewForm((prev) =>
+      prev.startDate === prevToday ? { ...prev, startDate: todayKey } : prev
+    )
+  }, [todayKey])
+
+  const activeRenewMember = useMemo(() => {
+    if (renewMember) return renewMember
+    if (!pendingRenewMemberId) return null
+    return members.find((m) => m.id === pendingRenewMemberId) || null
+  }, [renewMember, pendingRenewMemberId, members])
+
+  const renewForm = useMemo(() => {
+    if (!activeRenewMember) {
+      return {
+        months: 1,
+        startDate: todayKey,
+        paymentMethod: 'Tunai',
+        qrisProofWebp: null,
+        notes: '',
+      }
+    }
+    if (renewFormDraft && renewFormDraft.memberId === activeRenewMember.id) {
+      return renewFormDraft
+    }
+    return {
+      memberId: activeRenewMember.id,
+      ...buildRenewFormDefaults(activeRenewMember, todayKey),
+    }
+  }, [activeRenewMember, renewFormDraft, todayKey])
+
+  const setRenewForm = useCallback(
+    (updater) => {
+      if (!activeRenewMember) return
+      setRenewFormDraft((prev) => {
+        const base =
+          prev && prev.memberId === activeRenewMember.id
+            ? prev
+            : {
+                memberId: activeRenewMember.id,
+                ...buildRenewFormDefaults(activeRenewMember, todayKey),
+              }
+        const next = typeof updater === 'function' ? updater(base) : updater
+        return { ...next, memberId: activeRenewMember.id }
+      })
+    },
+    [activeRenewMember, todayKey]
+  )
+
+  const closeRenewModal = useCallback(() => {
+    setRenewMember(null)
+    setRenewFormDraft(null)
+    onConsumePendingRenew?.()
+  }, [onConsumePendingRenew])
 
   useHistoryBack(showNewForm, () => setShowNewForm(false), 'new-member')
-  useHistoryBack(Boolean(renewMember), () => setRenewMember(null), 'renew-member')
+  useHistoryBack(Boolean(activeRenewMember), closeRenewModal, 'renew-member')
   useHistoryBack(Boolean(selectedMemberId), () => setSelectedMemberId(null), 'member-detail')
   useHistoryBack(showQrModal, () => setShowQrModal(false), 'member-checkin')
   useHistoryBack(subTab === 'activity', () => setSubTab('list'), 'member-activity')
@@ -103,13 +157,14 @@ export function MembersPage({
   )
 
   useEffect(() => {
-    if (!renewMember) return undefined
+    if (!activeRenewMember) return undefined
     const onKey = (e) => {
-      if (e.key === 'Escape') setRenewMember(null)
+      if (e.defaultPrevented) return
+      if (e.key === 'Escape') closeRenewModal()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [renewMember])
+  }, [activeRenewMember, closeRenewModal])
 
   const filteredMembers = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -134,7 +189,6 @@ export function MembersPage({
   }, [members, search, statusFilter, sortByRemaining])
 
   const allMemberVisits = useMemo(() => {
-    const { todayKey } = dateKeys
     return memberRepo.getVisitsInRangeFromList(members, '2000-01-01', todayKey).map((v) => ({
       id: `m-${v.id}`,
       rawId: v.id,
@@ -146,7 +200,7 @@ export function MembersPage({
       recordedByName: v.recordedByName || '',
       amount: 0,
     }))
-  }, [members, dateKeys])
+  }, [members, todayKey])
 
   const filteredMemberVisits = useMemo(() => {
     const q = activitySearch.trim().toLowerCase()
@@ -162,15 +216,9 @@ export function MembersPage({
   }, [allMemberVisits, activitySearch, activityDate])
 
   const handleOpenRenew = (m) => {
-    const today = getLocalDateKey(new Date().toISOString())
-    const oldEndKey = getLocalDateKey(m.endDate)
-    const defaultStart = oldEndKey > today ? oldEndKey : today
-    setRenewForm({
-      months: 1,
-      startDate: defaultStart,
-      paymentMethod: 'Tunai',
-      qrisProofWebp: null,
-      notes: '',
+    setRenewFormDraft({
+      memberId: m.id,
+      ...buildRenewFormDefaults(m, todayKey),
     })
     setRenewMember(m)
   }
@@ -178,7 +226,7 @@ export function MembersPage({
   const handleCreateSubmit = (e) => {
     e.preventDefault()
     const monthsCount = Math.max(1, Number(newForm.months) || 1)
-    const calculatedEnd = computeEndDate(newForm.startDate, monthsCount)
+    const calculatedEnd = computeMembershipEndDateKey(newForm.startDate, monthsCount)
 
     onPreviewReceipt({
       defaultWhatsappPhone: newForm.phone,
@@ -232,10 +280,10 @@ export function MembersPage({
 
   const handleRenewSubmit = (e) => {
     e.preventDefault()
-    if (!renewMember) return
-    const target = renewMember
+    if (!activeRenewMember) return
+    const target = activeRenewMember
     const monthsCount = Math.max(1, Number(renewForm.months) || 1)
-    const calculatedEnd = computeEndDate(renewForm.startDate, monthsCount)
+    const calculatedEnd = computeMembershipEndDateKey(renewForm.startDate, monthsCount)
 
     onPreviewReceipt({
       defaultWhatsappPhone: target.phone,
@@ -265,7 +313,7 @@ export function MembersPage({
           qrisProofWebp: renewForm.paymentMethod === 'QRIS' ? renewForm.qrisProofWebp : null,
           notes: renewForm.notes,
         })
-        setRenewMember(null)
+        closeRenewModal()
         await onRefresh()
         return {
           transaction: res.transaction,
@@ -294,10 +342,11 @@ export function MembersPage({
     }
   }
 
-  const renewPeriods = renewMember
-    ? Array.isArray(renewMember.membershipPeriods) && renewMember.membershipPeriods.length > 0
-      ? renewMember.membershipPeriods
-      : (renewMember.membershipHistory || []).map((hist, idx) => ({
+  const renewPeriods = activeRenewMember
+    ? Array.isArray(activeRenewMember.membershipPeriods) &&
+      activeRenewMember.membershipPeriods.length > 0
+      ? activeRenewMember.membershipPeriods
+      : (activeRenewMember.membershipHistory || []).map((hist, idx) => ({
           id: `${hist.startDate}-${idx}`,
           actionType: hist.note?.toLowerCase().includes('perpanjang') ? 'renew' : 'new',
           months: hist.months || 1,
@@ -305,7 +354,7 @@ export function MembersPage({
           endDate: hist.endDate,
           totalAmount: 0,
           paymentMethod: '-',
-          recordedByName: renewMember.createdByName || '',
+          recordedByName: activeRenewMember.createdByName || '',
         }))
     : []
 
@@ -487,7 +536,7 @@ export function MembersPage({
               <div className="text-xs text-ink-muted">
                 {t(lang, 'endsOn')}:{' '}
                 <span className="font-mono font-semibold text-abyssal">
-                  {computeEndDate(newForm.startDate, newForm.months)}
+                  {computeMembershipEndDateKey(newForm.startDate, newForm.months)}
                 </span>
               </div>
               <div className="flex items-center gap-4">
@@ -567,7 +616,10 @@ export function MembersPage({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border-subtle text-xs">
-                  {filteredMemberVisits.slice(0, 80).map((item) => {
+                  {(showAllMemberVisits
+                    ? filteredMemberVisits
+                    : filteredMemberVisits.slice(0, 80)
+                  ).map((item) => {
                     const directDelete = isOwner || isWithinOneHour(item.visitedAt)
                     return (
                       <tr key={item.id} className="hover:bg-canvas/60">
@@ -607,6 +659,23 @@ export function MembersPage({
                   })}
                 </tbody>
               </table>
+              {filteredMemberVisits.length > 80 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-canvas/60 px-4 py-3 text-xs">
+                  <span className="text-ink-muted">
+                    Menampilkan {showAllMemberVisits ? filteredMemberVisits.length : 80} dari{' '}
+                    {filteredMemberVisits.length} kunjungan
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowAllMemberVisits((prev) => !prev)}
+                    className="min-h-[34px] rounded border border-border-subtle bg-surface px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                  >
+                    {showAllMemberVisits
+                      ? 'Ringkas (80 Terbaru)'
+                      : `Lihat Semua (${filteredMemberVisits.length})`}
+                  </button>
+                </div>
+              ) : null}
             </div>
           )}
         </section>
@@ -787,12 +856,12 @@ export function MembersPage({
       )}
 
       {/* Detailed Renew Modal with Active History & Separate Period Record */}
-      {renewMember ? (
+      {activeRenewMember ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <button
             type="button"
             aria-label={t(lang, 'close')}
-            onClick={() => setRenewMember(null)}
+            onClick={closeRenewModal}
             className="fixed inset-0 bg-abyssal/50 cursor-default"
           />
           <div
@@ -807,12 +876,13 @@ export function MembersPage({
                   {t(lang, 'renewMember')}
                 </h3>
                 <p className="text-xs text-ink-muted">
-                  {renewMember.name} · <span className="font-mono font-semibold">{renewMember.memberCode}</span>
+                  {activeRenewMember.name} ·{' '}
+                  <span className="font-mono font-semibold">{activeRenewMember.memberCode}</span>
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => setRenewMember(null)}
+                onClick={closeRenewModal}
                 aria-label={t(lang, 'close')}
                 className="min-h-[34px] min-w-[34px] rounded border border-border-subtle text-sm font-bold text-ink-muted"
               >
@@ -826,21 +896,22 @@ export function MembersPage({
                 <div className="text-xs">
                   <span className="text-ink-muted">Masa Aktif Terkini: </span>
                   <span className="font-mono font-bold text-abyssal">
-                    {formatDate(renewMember.startDate)} - {formatDate(renewMember.endDate)}
+                    {formatDate(activeRenewMember.startDate)} -{' '}
+                    {formatDate(activeRenewMember.endDate)}
                   </span>
                 </div>
                 <span
                   className={`rounded px-2 py-0.5 text-[11px] font-bold ${
-                    renewMember.status === 'expired'
+                    activeRenewMember.status === 'expired'
                       ? 'bg-red-50 text-[#B91C1C] border border-red-200'
-                      : renewMember.status === 'hampir_habis'
+                      : activeRenewMember.status === 'hampir_habis'
                         ? 'bg-[#FEF3C7] text-[#92400E] border border-amber-300'
                         : 'bg-[#F0FDF4] text-[#15803D] border border-emerald-200'
                   }`}
                 >
-                  {renewMember.status === 'expired'
+                  {activeRenewMember.status === 'expired'
                     ? t(lang, 'expired')
-                    : renewMember.status === 'hampir_habis'
+                    : activeRenewMember.status === 'hampir_habis'
                       ? t(lang, 'expiringSoon')
                       : t(lang, 'active')}
                 </span>
@@ -963,7 +1034,9 @@ export function MembersPage({
                   </p>
                   <p className="font-mono text-abyssal mt-0.5">
                     {formatDate(`${renewForm.startDate}T00:00:00`)} -{' '}
-                    {formatDate(`${computeEndDate(renewForm.startDate, renewForm.months)}T00:00:00`)}{' '}
+                    {formatDate(
+                      `${computeMembershipEndDateKey(renewForm.startDate, renewForm.months)}T00:00:00`
+                    )}{' '}
                     ({renewForm.months} Bulan)
                   </p>
                 </div>
@@ -975,7 +1048,7 @@ export function MembersPage({
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
-                  onClick={() => setRenewMember(null)}
+                  onClick={closeRenewModal}
                   className="min-h-[40px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal"
                 >
                   {t(lang, 'cancel')}

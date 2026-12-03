@@ -65,6 +65,34 @@ export function getLocalDateKey(iso) {
   return `${year}-${month}-${day}`
 }
 
+/**
+ * Adds calendar months while clamping day-of-month to the target month's length
+ * (e.g., Jan 31 + 1 month -> Feb 28/29 instead of overflowing into March).
+ */
+export function addCalendarMonths(dateInput, months = 1) {
+  const base = new Date(dateInput)
+  const count = Math.trunc(Number(months) || 0)
+  const targetDay = base.getDate()
+  const target = new Date(base)
+  target.setDate(1)
+  target.setMonth(target.getMonth() + count)
+  const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()
+  target.setDate(Math.min(targetDay, maxDay))
+  return target
+}
+
+/**
+ * Computes YYYY-MM-DD end date key from a YYYY-MM-DD start date and month duration.
+ */
+export function computeMembershipEndDateKey(startDateStr, months = 1) {
+  if (!startDateStr) return ''
+  const [y, m, d] = String(startDateStr).split('-').map(Number)
+  if (!y || !m || !d) return ''
+  const count = Math.max(1, Math.round(Number(months) || 1))
+  const dt = addCalendarMonths(new Date(y, m - 1, d), count)
+  return getLocalDateKey(dt.toISOString())
+}
+
 export function formatStaffName(name) {
   return String(name || '').replace(/\s*\(@[^)]+\)\s*$/, '').trim()
 }
@@ -77,6 +105,7 @@ export function isWithinOneHour(iso) {
 
 export function buildWhatsAppUrl(phone, message) {
   const digits = String(phone || '').replace(/\D/g, '')
+  if (digits.length < 6) return ''
   const normalized = digits.startsWith('0')
     ? `62${digits.slice(1)}`
     : digits.startsWith('62')

@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase'
 
-export const STAFF_EMAIL_DOMAIN = 'costagym.local'
+const STAFF_EMAIL_DOMAIN = 'costagym.local'
 
 export function normalizePermissions(role, permissions = {}) {
   if (role === 'owner') {
@@ -106,6 +106,19 @@ export const authRepo = {
       profile: mapProfile(profileRow),
       accessToken: session.access_token,
     }
+  },
+
+  async refreshCurrentProfile(userId) {
+    if (!userId) return null
+    const { data: profileRow, error } = await supabase
+      .from('profiles')
+      .select('id, username, full_name, role, permissions, is_active, created_at, updated_at')
+      .eq('id', userId)
+      .maybeSingle()
+
+    if (error) throw new Error(error.message || 'Gagal memeriksa status akun staf.')
+    if (!profileRow || !profileRow.is_active) return null
+    return mapProfile(profileRow)
   },
 
   async signOut() {

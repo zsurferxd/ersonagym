@@ -1,8 +1,11 @@
 import { useEffect, useRef } from 'react'
 
+let pendingBackCleanup = null
+
 /**
  * Syncs an open UI layer (form, drawer, modal, or sub-tab) with browser history
  * so pressing the browser Back button closes that layer instead of leaving the app.
+ * Coordinates simultaneous close+open transitions via microtask coalescing.
  */
 export function useHistoryBack(isOpen, onClose, keyPrefix = 'layer') {
   const onCloseRef = useRef(onClose)
@@ -20,11 +23,16 @@ export function useHistoryBack(isOpen, onClose, keyPrefix = 'layer') {
         ? window.history.state
         : {}
 
-    window.history.pushState(
-      { ...baseState, modalId },
-      '',
-      window.location.href
-    )
+    if (
+      pendingBackCleanup &&
+      window.history.state?.modalId === pendingBackCleanup.modalId
+    ) {
+      pendingBackCleanup.cancelled = true
+      pendingBackCleanup = null
+      window.history.replaceState({ ...baseState, modalId }, '', window.location.href)
+    } else {
+      window.history.pushState({ ...baseState, modalId }, '', window.location.href)
+    }
 
     let closedViaPopState = false
 
@@ -39,7 +47,16 @@ export function useHistoryBack(isOpen, onClose, keyPrefix = 'layer') {
     return () => {
       window.removeEventListener('popstate', handlePopState)
       if (!closedViaPopState && window.history.state?.modalId === modalId) {
-        window.history.back()
+        const entry = { modalId, cancelled: false }
+        pendingBackCleanup = entry
+        queueMicrotask(() => {
+          if (pendingBackCleanup === entry) {
+            pendingBackCleanup = null
+          }
+          if (!entry.cancelled && window.history.state?.modalId === modalId) {
+            window.history.back()
+          }
+        })
       }
     }
   }, [isOpen, keyPrefix])

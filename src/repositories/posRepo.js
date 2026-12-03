@@ -1,28 +1,13 @@
 import { uploadWebpToR2 } from '../lib/mediaClient'
-import { supabase } from '../lib/supabase'
+import { fetchAllRows, supabase } from '../lib/supabase'
 import { formatStaffName, getLocalDateKey } from '../utils/formatters'
-import { shiftRepo } from './shiftRepo'
-
-function createReceiptNumber() {
-  const now = new Date()
-  const y = now.getFullYear()
-  const m = String(now.getMonth() + 1).padStart(2, '0')
-  const d = String(now.getDate()).padStart(2, '0')
-  const buf = new Uint8Array(3)
-  crypto.getRandomValues(buf)
-  const suffix = Array.from(buf)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('')
-    .toUpperCase()
-  return `INV-${y}${m}${d}-${suffix}`
-}
 
 function inDateRange(iso, startKey, endKey) {
   const key = getLocalDateKey(iso)
   return key >= startKey && key <= endKey
 }
 
-function mapTransaction(row) {
+export function mapTransaction(row) {
   return {
     id: row.id,
     receiptNo: row.receipt_no,
@@ -46,11 +31,15 @@ function mapTransaction(row) {
 
 export const posRepo = {
   async getCatalog() {
-    const { data, error } = await supabase
-      .from('pos_items')
-      .select('id, name, category, price, is_active')
-      .eq('is_active', true)
-      .order('created_at', { ascending: true })
+    const { data, error } = await fetchAllRows((from, to) =>
+      supabase
+        .from('pos_items')
+        .select('id, name, category, price, is_active')
+        .eq('is_active', true)
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, to)
+    )
 
     if (error) throw new Error(error.message || 'Gagal memuat katalog kasir.')
     return data || []
@@ -72,73 +61,66 @@ export const posRepo = {
     return data
   },
 
-  async getTransactions() {
+  async updateCatalogItem({ id, name, category, price }) {
     const { data, error } = await supabase
-      .from('transactions')
-      .select(
-        'id, receipt_no, category, customer_name, member_id, visit_id, shift_id, payment_method, qris_proof_url, items, total_amount, recorded_by, recorded_by_name, created_at'
-      )
-      .is('deleted_at', null)
-      .order('created_at', { ascending: false })
+      .from('pos_items')
+      .update({
+        name: String(name || '').trim(),
+        category: String(category || '').trim() || 'Minuman',
+        price: Math.max(0, Math.round(Number(price) || 0)),
+      })
+      .eq('id', id)
+      .select('id, name, category, price, is_active')
+      .single()
+
+    if (error || !data) throw new Error(error?.message || 'Gagal memperbarui item menu kasir.')
+    return data
+  },
+
+  async deactivateCatalogItem(id) {
+    const { error } = await supabase
+      .from('pos_items')
+      .update({ is_active: false })
+      .eq('id', id)
+
+    if (error) throw new Error(error.message || 'Gagal menghapus item menu kasir.')
+    return true
+  },
+
+  async getTransactions() {
+    const { data, error } = await fetchAllRows((from, to) =>
+      supabase
+        .from('transactions')
+        .select(
+          'id, receipt_no, category, customer_name, member_id, visit_id, shift_id, payment_method, qris_proof_url, items, total_amount, recorded_by, recorded_by_name, created_at'
+        )
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to)
+    )
 
     if (error) throw new Error(error.message || 'Gagal memuat transaksi.')
     return (data || []).map(mapTransaction)
   },
 
-  async getDeletedTransactions() {
-    const { data, error } = await supabase
-      .from('transactions')
-      .select(
-        'id, receipt_no, category, customer_name, member_id, visit_id, shift_id, payment_method, qris_proof_url, items, total_amount, recorded_by, recorded_by_name, deleted_at, deleted_by_name, delete_reason, created_at'
-      )
-      .not('deleted_at', 'is', null)
-      .order('deleted_at', { ascending: false })
+  async createSale({ customerName, paymentMethod, qrisProofWebp = null, items = [] }) {
+    const qrisProofUrl =
+      paymentMethod === 'QRIS' && qrisProofWebp
+        ? await uploadWebpToR2(qrisProofWebp, 'qris')
+        : null
 
-    if (error) throw new Error(error.message || 'Gagal memuat transaksi di tong sampah.')
-    return (data || []).map(mapTransaction)
-  },
+    const cleanItems = (items || []).map((item) => ({
+      id: item.id,
+      qty: Math.max(1, Math.round(Number(item.qty) || 1)),
+    }))
 
-  async recordTransaction({
-    category,
-    customerName,
-    memberId = null,
-    visitId = null,
-    paymentMethod,
-    qrisProofWebp = null,
-    qrisProofUrl = null,
-    items = [],
-  }) {
-    const [activeShift, uploadedProofUrl, authData] = await Promise.all([
-      shiftRepo.getActiveShift(),
-      qrisProofUrl !== null
-        ? Promise.resolve(qrisProofUrl)
-        : paymentMethod === 'QRIS' && qrisProofWebp
-          ? uploadWebpToR2(qrisProofWebp, 'qris')
-          : Promise.resolve(null),
-      supabase.auth.getUser(),
-    ])
-
-    const totalAmount = items.reduce((sum, item) => sum + item.price * item.qty, 0)
-
-    const { data, error } = await supabase
-      .from('transactions')
-      .insert({
-        receipt_no: createReceiptNumber(),
-        category: category || 'Belanja',
-        customer_name: customerName || 'Pelanggan Costa Gym',
-        member_id: memberId,
-        visit_id: visitId,
-        shift_id: activeShift?.id || null,
-        payment_method: paymentMethod,
-        qris_proof_url: paymentMethod === 'QRIS' ? uploadedProofUrl : null,
-        items,
-        total_amount: Math.max(0, Math.round(totalAmount)),
-        recorded_by: authData?.data?.user?.id || null,
-      })
-      .select(
-        'id, receipt_no, category, customer_name, member_id, visit_id, shift_id, payment_method, qris_proof_url, items, total_amount, recorded_by, recorded_by_name, created_at'
-      )
-      .single()
+    const { data, error } = await supabase.rpc('create_pos_sale_atomic', {
+      p_customer_name: String(customerName || '').trim() || 'Pelanggan Kasir',
+      p_payment_method: paymentMethod,
+      p_qris_proof_url: qrisProofUrl,
+      p_items: cleanItems,
+    })
 
     if (error || !data) {
       throw new Error(error?.message || 'Gagal menyimpan transaksi.')
@@ -159,16 +141,6 @@ export const posRepo = {
 
     if (error) throw new Error(error.message || 'Gagal menyimpan bukti QRIS.')
     return mapTransaction(data)
-  },
-
-  async deleteTransaction(txId, reason = '') {
-    const { error } = await supabase.rpc('owner_soft_delete_item', {
-      p_target_type: 'transaction',
-      p_target_id: txId,
-      p_reason: String(reason || '').trim(),
-    })
-    if (error) throw new Error(error.message || 'Gagal memindahkan transaksi ke tong sampah.')
-    return true
   },
 
   computeRevenueSummary(transactions = [], ledgerEntries = [], startKey, endKey) {

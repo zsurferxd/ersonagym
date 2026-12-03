@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase'
+import { fetchAllRows, supabase } from '../lib/supabase'
 
 function emptyCategoryStats() {
   return {
@@ -67,11 +67,15 @@ export const shiftRepo = {
   },
 
   async getClosedShifts() {
-    const { data, error } = await supabase
-      .from('shifts')
-      .select('*')
-      .eq('status', 'closed')
-      .order('closed_at', { ascending: false })
+    const { data, error } = await fetchAllRows((from, to) =>
+      supabase
+        .from('shifts')
+        .select('*')
+        .eq('status', 'closed')
+        .order('closed_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to)
+    )
 
     if (error) {
       if (error.code === '42501') return []

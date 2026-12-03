@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { MediaImage } from '../components/MediaImage'
 import { QrisProofUpload } from '../components/QrisProofUpload'
@@ -6,17 +6,20 @@ import { visitRepo } from '../repositories/visitRepo'
 import { formatDateTime, formatRupiah, getLocalDateKey, isWithinOneHour } from '../utils/formatters'
 import { t } from '../utils/i18n'
 import { useHistoryBack } from '../utils/useHistoryBack'
+import { useTodayKey } from '../utils/useTodayKey'
 
-function getRangeKeys(preset, customStart, customEnd) {
-  const now = new Date()
-  const todayKey = getLocalDateKey(now.toISOString())
+function getRangeKeys(preset, customStart, customEnd, todayKey) {
+  const [y, m, d] = String(todayKey || getLocalDateKey(new Date().toISOString()))
+    .split('-')
+    .map(Number)
+  const baseDate = new Date(y, m - 1, d)
   if (preset === 'last7Days') {
-    const start = new Date(now)
+    const start = new Date(baseDate)
     start.setDate(start.getDate() - 6)
     return { startKey: getLocalDateKey(start.toISOString()), endKey: todayKey }
   }
   if (preset === 'monthThis') {
-    const start = new Date(now.getFullYear(), now.getMonth(), 1)
+    const start = new Date(baseDate.getFullYear(), baseDate.getMonth(), 1)
     return { startKey: getLocalDateKey(start.toISOString()), endKey: todayKey }
   }
   if (preset === 'customRange') {
@@ -34,6 +37,8 @@ export function VisitorsPage({
   onPreviewReceipt,
 }) {
   const formId = useId()
+  const todayKey = useTodayKey()
+  const prevTodayRef = useRef(todayKey)
   const [visitorName, setVisitorName] = useState('')
   const [qty, setQty] = useState(1)
   const [paymentMethod, setPaymentMethod] = useState('Tunai')
@@ -42,8 +47,16 @@ export function VisitorsPage({
   const [statusMessage, setStatusMessage] = useState('')
 
   const [preset, setPreset] = useState('today')
-  const [customStart, setCustomStart] = useState(() => getLocalDateKey(new Date().toISOString()))
-  const [customEnd, setCustomEnd] = useState(() => getLocalDateKey(new Date().toISOString()))
+  const [customStart, setCustomStart] = useState(() => todayKey)
+  const [customEnd, setCustomEnd] = useState(() => todayKey)
+
+  useEffect(() => {
+    const prevToday = prevTodayRef.current
+    if (prevToday === todayKey) return
+    prevTodayRef.current = todayKey
+    setCustomStart((v) => (v === prevToday ? todayKey : v))
+    setCustomEnd((v) => (v === prevToday ? todayKey : v))
+  }, [todayKey])
   const [visitSearch, setVisitSearch] = useState('')
   const [visitDate, setVisitDate] = useState('')
 
@@ -70,12 +83,13 @@ export function VisitorsPage({
     return () => window.removeEventListener('keydown', onKey)
   }, [activeVisitProofModal, savingProof])
 
-  const unitPrice = settings?.walkinPrice || 30000
-  const totalAmount = Math.max(1, Number(qty) || 1) * unitPrice
+  const unitPrice = settings?.walkinPrice ?? 30000
+  const integerQty = Math.max(1, Math.round(Number(qty) || 1))
+  const totalAmount = integerQty * unitPrice
 
   const { startKey, endKey } = useMemo(
-    () => getRangeKeys(preset, customStart, customEnd),
-    [preset, customStart, customEnd]
+    () => getRangeKeys(preset, customStart, customEnd, todayKey),
+    [preset, customStart, customEnd, todayKey]
   )
 
   const filteredVisits = useMemo(() => {
@@ -101,7 +115,7 @@ export function VisitorsPage({
     e.preventDefault()
     setError('')
     setStatusMessage('')
-    const count = Math.max(1, Number(qty) || 1)
+    const count = Math.max(1, Math.round(Number(qty) || 1))
     const labelName = visitorName.trim() || 'Pengunjung Harian'
 
     onPreviewReceipt({
@@ -189,8 +203,10 @@ export function VisitorsPage({
                 type="number"
                 min={1}
                 max={50}
+                step={1}
                 value={qty}
-                onChange={(e) => setQty(e.target.value)}
+                onChange={(e) => setQty(e.target.value.replace(/[^\d]/g, ''))}
+                onBlur={() => setQty(Math.max(1, Math.round(Number(qty) || 1)))}
                 className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
               />
             </div>

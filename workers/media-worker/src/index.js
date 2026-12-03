@@ -193,6 +193,14 @@ export default {
           if (!auth.ok) {
             return jsonResponse(request, env, { error: auth.error }, auth.status)
           }
+          if (auth.role !== 'owner') {
+            return jsonResponse(
+              request,
+              env,
+              { error: 'Hanya Owner yang dapat menghapus file media.' },
+              403
+            )
+          }
           await env.MEDIA_BUCKET.delete(key)
           return jsonResponse(request, env, { deleted: true, key }, 200)
         }

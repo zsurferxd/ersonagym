@@ -13,25 +13,33 @@ export function QrCheckInModal({ members = [], lang = 'id', onClose, onRecordVis
   const [cameraError, setCameraError] = useState('')
   const videoRef = useRef(null)
   const streamRef = useRef(null)
+  const mountedRef = useRef(true)
 
   const stopCamera = () => {
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop())
       streamRef.current = null
     }
-    setCameraActive(false)
+    if (mountedRef.current) {
+      setCameraActive(false)
+    }
   }
 
   useEffect(() => {
+    mountedRef.current = true
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopPropagation()
+        e.stopImmediatePropagation?.()
         stopCamera()
         onClose()
       }
     }
-    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keydown', onKeyDown, true)
     return () => {
-      window.removeEventListener('keydown', onKeyDown)
+      mountedRef.current = false
+      window.removeEventListener('keydown', onKeyDown, true)
       stopCamera()
     }
   }, [onClose])
@@ -79,6 +87,10 @@ export function QrCheckInModal({ members = [], lang = 'id', onClose, onRecordVis
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment' },
       })
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop())
+        return
+      }
       streamRef.current = stream
       setCameraActive(true)
 
@@ -108,7 +120,9 @@ export function QrCheckInModal({ members = [], lang = 'id', onClose, onRecordVis
       }
       requestAnimationFrame(scanFrame)
     } catch {
-      setCameraError(t(lang, 'cameraPermissionDenied'))
+      if (mountedRef.current) {
+        setCameraError(t(lang, 'cameraPermissionDenied'))
+      }
       stopCamera()
     }
   }

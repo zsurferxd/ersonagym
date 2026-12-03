@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { memberRepo } from '../repositories/memberRepo'
 import { daysRemaining, formatDate, formatDateTime } from '../utils/formatters'
 import { t } from '../utils/i18n'
@@ -14,6 +14,11 @@ export function MemberCheckInPage({
   const [loading, setLoading] = useState(true)
   const [forcing, setForcing] = useState(false)
   const [error, setError] = useState('')
+  const onCheckedInRef = useRef(onCheckedIn)
+
+  useEffect(() => {
+    onCheckedInRef.current = onCheckedIn
+  }, [onCheckedIn])
 
   const performCheckIn = useCallback(
     async (force = false) => {
@@ -25,7 +30,7 @@ export function MemberCheckInPage({
         const res = await memberRepo.recordVisit(tokenOrCode, { method: 'qr', force })
         setResult(res)
         if (res?.status === 'recorded') {
-          onCheckedIn?.(res)
+          onCheckedInRef.current?.(res)
         }
       } catch (err) {
         setError(err.message || 'Gagal mencatat check-in member.')
@@ -34,7 +39,7 @@ export function MemberCheckInPage({
         setForcing(false)
       }
     },
-    [tokenOrCode, onCheckedIn]
+    [tokenOrCode]
   )
 
   useEffect(() => {
@@ -46,7 +51,7 @@ export function MemberCheckInPage({
         setResult(res)
         setError('')
         if (res?.status === 'recorded') {
-          onCheckedIn?.(res)
+          onCheckedInRef.current?.(res)
         }
       })
       .catch((err) => {
@@ -59,7 +64,7 @@ export function MemberCheckInPage({
     return () => {
       active = false
     }
-  }, [tokenOrCode, onCheckedIn])
+  }, [tokenOrCode])
 
   const member = result?.member
   const rem = member ? daysRemaining(member.endDate) : 0
@@ -190,7 +195,7 @@ export function MemberCheckInPage({
                   onClick={onBackToApp}
                   className="min-h-[42px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
                 >
-                  Dashboard
+                  Kembali ke Aplikasi
                 </button>
               </div>
             </div>

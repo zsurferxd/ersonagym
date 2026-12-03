@@ -65,6 +65,7 @@ export default function OperationalApp() {
   const [deletionRequests, setDeletionRequests] = useState([])
   const [trashItems, setTrashItems] = useState({ visits: [], transactions: [], items: [] })
 
+  const [pendingRenewMemberId, setPendingRenewMemberId] = useState(null)
   const [activeTab, setActiveTab] = useState(() => getInitialTabFromUrl())
   const [receiptState, setReceiptState] = useState(null)
 
@@ -84,7 +85,9 @@ export default function OperationalApp() {
   const lastScanRef = useRef({ token: '', at: 0 })
   const scanInFlightRef = useRef(false)
   const bannerTimerRef = useRef(null)
-  const syncInFlightRef = useRef(false)
+  const activeSyncRef = useRef(null)
+  const queuedSyncRef = useRef(null)
+  const activeUserIdRef = useRef(null)
   const lastSyncAtRef = useRef(0)
   const realtimeTimerRef = useRef(null)
   const profile = sessionState?.profile || null
@@ -125,7 +128,7 @@ export default function OperationalApp() {
   }, [])
 
   useEffect(() => {
-    if (typeof window !== 'undefined' && routeInfo.type === 'operational') {
+    if (typeof window !== 'undefined' && routeInfo.route === 'admin_app') {
       const url = new URL(window.location.href)
       if (!url.searchParams.get('tab')) {
         url.searchParams.set('tab', effectiveTab)
@@ -134,7 +137,7 @@ export default function OperationalApp() {
         window.history.replaceState({ tab: effectiveTab }, '', window.location.href)
       }
     }
-  }, [routeInfo.type, effectiveTab])
+  }, [routeInfo.route, effectiveTab])
 
   useEffect(() => {
     const onPopState = (e) => {
@@ -153,69 +156,127 @@ export default function OperationalApp() {
   }, [])
 
   const loadOperationalData = useCallback(async (staffProfile, { silent = false } = {}) => {
-    if (!staffProfile) return
-    if (silent && syncInFlightRef.current) return
-    syncInFlightRef.current = true
-    if (!silent) {
-      setDataLoading(true)
-      setDataError('')
+    if (!staffProfile) return null
+
+    if (activeSyncRef.current) {
+      queuedSyncRef.current = queuedSyncRef.current
+        ? { silent: queuedSyncRef.current.silent && silent }
+        : { silent }
+      await activeSyncRef.current
+      if (activeSyncRef.current) {
+        return await activeSyncRef.current
+      }
+      return null
     }
-    try {
-      const allowDashboard = hasStaffPermission(staffProfile, 'dashboard')
-      const allowShiftArchive = hasStaffPermission(staffProfile, 'view_shift_history')
-      const allowOwner = staffProfile.role === 'owner'
 
-      const nextSettings = await settingsRepo.getSettings()
-      if (!silent) {
-        await trashRepo.runClientRetentionCleanup(nextSettings.lastRetentionCleanupAt)
-      }
+    const runSync = async (initialSilent) => {
+      let currentSilent = initialSilent
+      while (true) {
+        if (!currentSilent) {
+          setDataLoading(true)
+          setDataError('')
+        }
+        try {
+          const allowDashboard = hasStaffPermission(staffProfile, 'dashboard')
+          const allowShiftArchive = hasStaffPermission(staffProfile, 'view_shift_history')
+          const allowOwner = staffProfile.role === 'owner'
 
-      const [
-        nextMembers,
-        nextVisits,
-        nextTransactions,
-        nextCatalog,
-        nextLedger,
-        nextActiveShift,
-        nextClosedShifts,
-        nextRequests,
-        nextTrash,
-      ] = await Promise.all([
-        memberRepo.getAll(),
-        visitRepo.getAll(),
-        posRepo.getTransactions(),
-        posRepo.getCatalog(),
-        allowDashboard ? ledgerRepo.getAll() : Promise.resolve([]),
-        shiftRepo.getActiveShift(),
-        allowShiftArchive ? shiftRepo.getClosedShifts() : Promise.resolve([]),
-        allowOwner ? trashRepo.getDeletionRequests() : Promise.resolve([]),
-        allowOwner
-          ? trashRepo.getTrashItems()
-          : Promise.resolve({ visits: [], transactions: [], items: [] }),
-      ])
+          const freshProfile = await authRepo.refreshCurrentProfile(staffProfile.id)
+          if (!freshProfile) {
+            activeUserIdRef.current = null
+            queuedSyncRef.current = null
+            await authRepo.signOut()
+            setSessionState(null)
+            setInitialLoaded(false)
+            break
+          }
 
-      setSettings(nextSettings)
-      setMembers(nextMembers)
-      setVisits(nextVisits)
-      setTransactions(nextTransactions)
-      setCatalog(nextCatalog)
-      setLedgerEntries(nextLedger)
-      setActiveShift(nextActiveShift)
-      setClosedShifts(nextClosedShifts)
-      setDeletionRequests(nextRequests)
-      setTrashItems(nextTrash)
-      setInitialLoaded(true)
-      lastSyncAtRef.current = Date.now()
-    } catch (err) {
-      if (!silent) {
-        setDataError(err.message || 'Gagal memuat data server Costa Gym.')
+          if (
+            freshProfile.role !== staffProfile.role ||
+            freshProfile.fullName !== staffProfile.fullName ||
+            freshProfile.username !== staffProfile.username ||
+            JSON.stringify(freshProfile.permissions) !== JSON.stringify(staffProfile.permissions)
+          ) {
+            setSessionState((prev) => (prev ? { ...prev, profile: freshProfile } : prev))
+          }
+
+          const nextSettings = await settingsRepo.getSettings()
+          if (!currentSilent) {
+            await trashRepo.runClientRetentionCleanup(nextSettings.lastRetentionCleanupAt)
+          }
+
+          const [
+            nextMembers,
+            nextVisits,
+            nextTransactions,
+            nextCatalog,
+            nextLedger,
+            nextActiveShift,
+            nextClosedShifts,
+            nextRequests,
+            nextTrash,
+          ] = await Promise.all([
+            memberRepo.getAll(),
+            visitRepo.getAll(),
+            posRepo.getTransactions(),
+            posRepo.getCatalog(),
+            allowDashboard ? ledgerRepo.getAll() : Promise.resolve([]),
+            shiftRepo.getActiveShift(),
+            allowShiftArchive ? shiftRepo.getClosedShifts() : Promise.resolve([]),
+            allowOwner ? trashRepo.getDeletionRequests() : Promise.resolve([]),
+            allowOwner
+              ? trashRepo.getTrashItems()
+              : Promise.resolve({
+                  visits: [],
+                  transactions: [],
+                  memberVisits: [],
+                  ledgerEntries: [],
+                  items: [],
+                }),
+          ])
+
+          if (activeUserIdRef.current !== staffProfile.id) {
+            break
+          }
+
+          setSettings(nextSettings)
+          setMembers(nextMembers)
+          setVisits(nextVisits)
+          setTransactions(nextTransactions)
+          setCatalog(nextCatalog)
+          setLedgerEntries(nextLedger)
+          setActiveShift(nextActiveShift)
+          setClosedShifts(nextClosedShifts)
+          setDeletionRequests(nextRequests)
+          setTrashItems(nextTrash)
+          setInitialLoaded(true)
+          lastSyncAtRef.current = Date.now()
+        } catch (err) {
+          if (!currentSilent) {
+            setDataError(err.message || 'Gagal memuat data server Costa Gym.')
+          }
+        } finally {
+          if (!currentSilent) {
+            setDataLoading(false)
+          }
+        }
+
+        if (queuedSyncRef.current && activeUserIdRef.current === staffProfile.id) {
+          currentSilent = queuedSyncRef.current.silent
+          queuedSyncRef.current = null
+        } else {
+          queuedSyncRef.current = null
+          break
+        }
       }
-    } finally {
-      syncInFlightRef.current = false
-      if (!silent) {
-        setDataLoading(false)
-      }
+      return null
     }
+
+    const promise = runSync(silent).finally(() => {
+      activeSyncRef.current = null
+    })
+    activeSyncRef.current = promise
+    return await promise
   }, [])
 
   useEffect(() => {
@@ -225,6 +286,7 @@ export default function OperationalApp() {
       .getSessionProfile()
       .then((res) => {
         if (!active) return
+        activeUserIdRef.current = res?.profile?.id || null
         setSessionState(res)
         if (res?.profile) {
           const urlTab =
@@ -244,6 +306,8 @@ export default function OperationalApp() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT') {
+        activeUserIdRef.current = null
+        queuedSyncRef.current = null
         setSessionState(null)
         setInitialLoaded(false)
         setMembers([])
@@ -253,7 +317,13 @@ export default function OperationalApp() {
         setActiveShift(null)
         setClosedShifts([])
         setDeletionRequests([])
-        setTrashItems({ visits: [], transactions: [], items: [] })
+        setTrashItems({
+          visits: [],
+          transactions: [],
+          memberVisits: [],
+          ledgerEntries: [],
+          items: [],
+        })
       }
     })
 
@@ -270,7 +340,7 @@ export default function OperationalApp() {
 
   // Real-time multi-PC sync via Supabase Realtime (500ms debounced) + window focus/visibility catch-up
   useEffect(() => {
-    if (routeInfo.type !== 'operational' || !profile?.id) return undefined
+    if (routeInfo.route !== 'admin_app' || !profile?.id) return undefined
 
     const scheduleSilentRefresh = () => {
       if (realtimeTimerRef.current) clearTimeout(realtimeTimerRef.current)
@@ -306,10 +376,11 @@ export default function OperationalApp() {
       document.removeEventListener('visibilitychange', handleVisibilityOrFocus)
       supabase.removeChannel(channel)
     }
-  }, [routeInfo.type, profile, loadOperationalData])
+  }, [routeInfo.route, profile, loadOperationalData])
 
   const handleSignIn = async (username, password) => {
     const res = await authRepo.signInWithUsername(username, password)
+    activeUserIdRef.current = res?.profile?.id || null
     setSessionState(res)
     setActiveTab(hasStaffPermission(res.profile, 'dashboard') ? 'dashboard' : 'visitors')
     await loadOperationalData(res.profile)
@@ -321,19 +392,21 @@ export default function OperationalApp() {
       serialConnRef.current = null
       setScannerConnected(false)
     }
+    activeUserIdRef.current = null
+    queuedSyncRef.current = null
     await authRepo.signOut()
     setSessionState(null)
     setInitialLoaded(false)
   }
 
   const handleDeskQrScan = useCallback(
-    async (rawInput) => {
+    async (rawInput, { force = false } = {}) => {
       if (!profile) return
       const token = extractMemberToken(rawInput)
       if (!token) return
 
       const now = Date.now()
-      if (token === lastScanRef.current.token && now - lastScanRef.current.at < 1500) {
+      if (!force && token === lastScanRef.current.token && now - lastScanRef.current.at < 1500) {
         return
       }
       if (scanInFlightRef.current) return
@@ -343,11 +416,15 @@ export default function OperationalApp() {
       setScannerError('')
 
       try {
-        const res = await memberRepo.recordVisit(token, { method: 'qr', force: true })
+        const res = await memberRepo.recordVisit(token, { method: 'qr', force })
 
         if (res.status === 'not_found') {
           playScanBeep('error')
-        } else if (res.status === 'already_checked_in' || res.memberStatus === 'expired') {
+        } else if (
+          res.status === 'expired' ||
+          res.status === 'already_checked_in' ||
+          res.memberStatus === 'expired'
+        ) {
           playScanBeep('already')
         } else {
           playScanBeep('success')
@@ -501,7 +578,7 @@ export default function OperationalApp() {
       <MemberCheckInPage
         tokenOrCode={routeInfo.checkInToken}
         lang={lang}
-        onCheckedIn={() => refreshAll()}
+        onCheckedIn={refreshAll}
         onGoToMembers={() => {
           window.history.replaceState({}, '', '/')
           setRouteInfo(resolveAppRoute())
@@ -575,6 +652,7 @@ export default function OperationalApp() {
         onEnableNotifications={handleEnableNotifications}
         scanBanner={scanBanner}
         onDismissScanBanner={() => setScanBanner(null)}
+        onForceExpiredCheckIn={(token) => handleDeskQrScan(token, { force: true })}
         scannerError={scannerError}
       >
         {dataLoading && !initialLoaded ? (
@@ -617,6 +695,11 @@ export default function OperationalApp() {
             trashItems={trashItems}
             onRefresh={refreshAll}
             onOpenSavedReceipt={handleOpenSavedReceipt}
+            onRequestRenew={(member) => {
+              if (!member?.id) return
+              setPendingRenewMemberId(member.id)
+              navigateToTab('members')
+            }}
           />
         ) : effectiveTab === 'visitors' ? (
           <VisitorsPage
@@ -636,6 +719,8 @@ export default function OperationalApp() {
             visits={visits}
             onRefresh={refreshAll}
             onPreviewReceipt={handlePreviewReceipt}
+            pendingRenewMemberId={pendingRenewMemberId}
+            onConsumePendingRenew={() => setPendingRenewMemberId(null)}
           />
         ) : effectiveTab === 'pos' ? (
           <PosPage

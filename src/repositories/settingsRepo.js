@@ -1,6 +1,6 @@
 import { supabase } from '../lib/supabase'
 
-export const DEFAULT_PRICING = {
+const DEFAULT_PRICING = {
   WALKIN_PRICE: 30000,
   MEMBER_MONTHLY_PRICE: 175000,
 }
@@ -79,10 +79,6 @@ function mapSettingsRow(data) {
 }
 
 export const settingsRepo = {
-  getLanguage() {
-    return 'id'
-  },
-
   async getSettings() {
     const { data, error } = await supabase
       .from('settings')

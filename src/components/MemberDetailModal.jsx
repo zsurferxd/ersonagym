@@ -1,18 +1,16 @@
 import { useEffect, useId, useState } from 'react'
 import { canModifyNewMember } from '../repositories/memberRepo'
 import { getPublicMemberCardUrl } from '../utils/domainRouter'
-import { formatDate, formatDateTime, formatRupiah, getLocalDateKey } from '../utils/formatters'
+import {
+  computeMembershipEndDateKey,
+  formatDate,
+  formatDateTime,
+  formatRupiah,
+  getLocalDateKey,
+} from '../utils/formatters'
 import { t } from '../utils/i18n'
 import { MemberCard } from './MemberCard'
 import { QrisProofUpload } from './QrisProofUpload'
-
-function computeEndDate(startDateStr, months) {
-  if (!startDateStr) return ''
-  const [y, m, d] = startDateStr.split('-').map(Number)
-  const dt = new Date(y, m - 1, d)
-  dt.setMonth(dt.getMonth() + Math.max(1, Number(months) || 1))
-  return getLocalDateKey(dt.toISOString())
-}
 
 export function MemberDetailModal({
   member,
@@ -53,6 +51,7 @@ export function MemberDetailModal({
 
   useEffect(() => {
     const onKeyDown = (e) => {
+      if (e.defaultPrevented) return
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKeyDown)
@@ -63,7 +62,7 @@ export function MemberDetailModal({
 
   const publicCardUrl = getPublicMemberCardUrl(member.cardToken)
   const within24h = canModifyNewMember(member)
-  const correctedEndKey = computeEndDate(periodForm.startDate, periodForm.months)
+  const correctedEndKey = computeMembershipEndDateKey(periodForm.startDate, periodForm.months)
 
   const handleCopy = async () => {
     try {

@@ -1,4 +1,4 @@
-import { supabase } from '../lib/supabase'
+import { fetchAllRows, supabase } from '../lib/supabase'
 import { formatStaffName, getLocalDateKey } from '../utils/formatters'
 
 function mapLedger(row) {
@@ -18,13 +18,17 @@ function mapLedger(row) {
 
 export const ledgerRepo = {
   async getAll() {
-    const { data, error } = await supabase
-      .from('ledger_entries')
-      .select(
-        'id, type, title, category, amount, payment_method, notes, recorded_by, recorded_by_name, created_at'
-      )
-      .is('deleted_at', null)
-      .order('created_at', { ascending: false })
+    const { data, error } = await fetchAllRows((from, to) =>
+      supabase
+        .from('ledger_entries')
+        .select(
+          'id, type, title, category, amount, payment_method, notes, recorded_by, recorded_by_name, created_at'
+        )
+        .is('deleted_at', null)
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to)
+    )
 
     if (error) {
       if (error.code === '42501') return []
@@ -83,19 +87,11 @@ export const ledgerRepo = {
   },
 
   async deleteEntry(entryId) {
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
-
-    const { error } = await supabase
-      .from('ledger_entries')
-      .update({
-        deleted_at: new Date().toISOString(),
-        deleted_by: user?.id || null,
-        delete_reason: 'Dihapus Owner dari Buku Kas',
-      })
-      .eq('id', entryId)
-      .is('deleted_at', null)
+    const { error } = await supabase.rpc('owner_soft_delete_item', {
+      p_target_type: 'ledger_entry',
+      p_target_id: entryId,
+      p_reason: 'Dihapus Owner dari Buku Kas',
+    })
 
     if (error) throw new Error(error.message || 'Gagal memindahkan catatan keuangan ke tong sampah.')
     return true

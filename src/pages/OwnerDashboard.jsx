@@ -11,21 +11,29 @@ import {
 } from '../repositories/settingsRepo'
 import { shiftRepo } from '../repositories/shiftRepo'
 import { visitRepo } from '../repositories/visitRepo'
-import { formatDateTime, formatRupiah, getLocalDateKey } from '../utils/formatters'
-import { t, translateCategory } from '../utils/i18n'
+import {
+  formatDateTime,
+  formatRupiah,
+  getLocalDateKey,
+  isWithinOneHour,
+} from '../utils/formatters'
+import { t } from '../utils/i18n'
+import { useTodayKey } from '../utils/useTodayKey'
 
-function getPresetDates(preset) {
-  const now = new Date()
-  const todayKey = getLocalDateKey(now.toISOString())
+function getPresetDates(preset, todayKey) {
+  const [y, m, d] = String(todayKey || getLocalDateKey(new Date().toISOString()))
+    .split('-')
+    .map(Number)
+  const baseDate = new Date(y, m - 1, d)
   if (preset === 'today') {
     return { startKey: todayKey, endKey: todayKey }
   }
   if (preset === 'last7Days') {
-    const start = new Date(now)
+    const start = new Date(baseDate)
     start.setDate(start.getDate() - 6)
     return { startKey: getLocalDateKey(start.toISOString()), endKey: todayKey }
   }
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
+  const monthStart = new Date(baseDate.getFullYear(), baseDate.getMonth(), 1)
   return { startKey: getLocalDateKey(monthStart.toISOString()), endKey: todayKey }
 }
 
@@ -52,20 +60,31 @@ export function OwnerDashboard({
   onRefresh,
 }) {
   const formId = useId()
+  const todayKey = useTodayKey()
+  const prevTodayRef = useRef(todayKey)
   const [dashboardSection, setDashboardSection] = useState('finance')
 
   const [preset, setPreset] = useState('monthThis')
-  const [customStart, setCustomStart] = useState(() => getPresetDates('monthThis').startKey)
-  const [customEnd, setCustomEnd] = useState(() => getPresetDates('monthThis').endKey)
+  const [customStart, setCustomStart] = useState(() => getPresetDates('monthThis', todayKey).startKey)
+  const [customEnd, setCustomEnd] = useState(() => getPresetDates('monthThis', todayKey).endKey)
   const [txFilter, setTxFilter] = useState('all')
+  const [showAllLedgerRows, setShowAllLedgerRows] = useState(false)
 
   const [ledgerType, setLedgerType] = useState('expense')
   const [ledgerTitle, setLedgerTitle] = useState('')
   const [ledgerCategory, setLedgerCategory] = useState('Operasional')
   const [ledgerAmount, setLedgerAmount] = useState('')
-  const [ledgerDate, setLedgerDate] = useState(() => getLocalDateKey(new Date().toISOString()))
+  const [ledgerDate, setLedgerDate] = useState(() => todayKey)
   const [savingLedger, setSavingLedger] = useState(false)
   const [ledgerFeedback, setLedgerFeedback] = useState('')
+
+  useEffect(() => {
+    const prevToday = prevTodayRef.current
+    if (prevToday === todayKey) return
+    prevTodayRef.current = todayKey
+    setLedgerDate((d) => (d === prevToday ? todayKey : d))
+    setCustomEnd((end) => (end === prevToday ? todayKey : end))
+  }, [todayKey])
 
   const [pricingDraft, setPricingDraft] = useState(null)
   const walkinPriceInput = pricingDraft?.walkin ?? String(settings?.walkinPrice ?? 30000)
@@ -98,13 +117,14 @@ export function OwnerDashboard({
 
   const { startKey, endKey } = useMemo(() => {
     if (preset === 'customRange') {
+      const defaults = getPresetDates('monthThis', todayKey)
       return {
-        startKey: customStart || getPresetDates('monthThis').startKey,
-        endKey: customEnd || getPresetDates('monthThis').endKey,
+        startKey: customStart || defaults.startKey,
+        endKey: customEnd || defaults.endKey,
       }
     }
-    return getPresetDates(preset)
-  }, [preset, customStart, customEnd])
+    return getPresetDates(preset, todayKey)
+  }, [preset, customStart, customEnd, todayKey])
 
   const summary = useMemo(
     () => posRepo.computeRevenueSummary(transactions, ledgerEntries, startKey, endKey),
@@ -705,67 +725,88 @@ export function OwnerDashboard({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-border-subtle text-xs">
-                      {combinedRows.slice(0, 80).map((row) => (
-                        <tr key={`${row.kind}-${row.id}`} className="hover:bg-canvas/60">
-                          <td className="py-3 px-4 font-mono text-ink-muted tabular-nums whitespace-nowrap">
-                            {formatDateTime(row.createdAt)}
-                          </td>
-                          <td className="py-3 px-4 font-semibold text-abyssal">{row.title}</td>
-                          <td className="py-3 px-4">
-                            <span className="rounded bg-canvas px-2 py-0.5 text-[11px] font-semibold text-abyssal border border-border-subtle">
-                              {translateCategory(lang, row.category)}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4 text-ink-muted">
-                            {row.recordedByName || 'Staf Costa Gym'}
-                          </td>
-                          <td
-                            className={`py-3 px-4 text-right font-mono font-bold tabular-nums whitespace-nowrap ${
-                              row.type === 'expense'
-                                ? 'text-signal-danger'
-                                : 'text-signal-success'
-                            }`}
-                          >
-                            {row.type === 'expense' ? '-' : '+'}
-                            {formatRupiah(row.amount)}
-                          </td>
-                          <td className="py-3 px-4 text-right whitespace-nowrap">
-                            {row.kind === 'tx' ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setDeleteTxTarget({
-                                    targetType: 'transaction',
-                                    targetId: row.id,
-                                    summary: `${row.title} (${row.category})`,
-                                    amount: row.amount,
-                                    recordedByName: row.recordedByName,
-                                  })
-                                }
-                                className={`min-h-[30px] rounded border px-2.5 text-[11px] font-semibold ${
-                                  isOwner
-                                    ? 'border-red-200 bg-surface text-signal-danger hover:bg-red-50'
-                                    : 'border-amber-300 bg-[#FEF3C7] text-[#92400E] hover:bg-amber-200'
-                                }`}
-                              >
-                                {isOwner ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
-                              </button>
-                            ) : isOwner ? (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteLedger(row)}
-                                className="min-h-[30px] rounded border border-red-200 px-2.5 text-[11px] font-semibold text-signal-danger hover:bg-red-50"
-                              >
-                                {t(lang, 'deleteBtn')}
-                              </button>
-                            ) : (
-                              <span className="text-ink-muted">-</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
+                      {(showAllLedgerRows ? combinedRows : combinedRows.slice(0, 80)).map((row) => {
+                        const canDirectTxDelete = isOwner || isWithinOneHour(row.createdAt)
+                        return (
+                          <tr key={`${row.kind}-${row.id}`} className="hover:bg-canvas/60">
+                            <td className="py-3 px-4 font-mono text-ink-muted tabular-nums whitespace-nowrap">
+                              {formatDateTime(row.createdAt)}
+                            </td>
+                            <td className="py-3 px-4 font-semibold text-abyssal">{row.title}</td>
+                            <td className="py-3 px-4">
+                              <span className="rounded bg-canvas px-2 py-0.5 text-[11px] font-semibold text-abyssal border border-border-subtle">
+                                {row.category}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-ink-muted">
+                              {row.recordedByName || 'Staf Costa Gym'}
+                            </td>
+                            <td
+                              className={`py-3 px-4 text-right font-mono font-bold tabular-nums whitespace-nowrap ${
+                                row.type === 'expense'
+                                  ? 'text-signal-danger'
+                                  : 'text-signal-success'
+                              }`}
+                            >
+                              {row.type === 'expense' ? '-' : '+'}
+                              {formatRupiah(row.amount)}
+                            </td>
+                            <td className="py-3 px-4 text-right whitespace-nowrap">
+                              {row.kind === 'tx' ? (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDeleteTxTarget({
+                                      targetType: 'transaction',
+                                      targetId: row.id,
+                                      summary: `${row.title} (${row.category})`,
+                                      amount: row.amount,
+                                      recordedByName: row.recordedByName,
+                                      occurredAt: row.createdAt,
+                                    })
+                                  }
+                                  className={`min-h-[30px] rounded border px-2.5 text-[11px] font-semibold ${
+                                    canDirectTxDelete
+                                      ? 'border-red-200 bg-surface text-signal-danger hover:bg-red-50'
+                                      : 'border-amber-300 bg-[#FEF3C7] text-[#92400E] hover:bg-amber-200'
+                                  }`}
+                                >
+                                  {canDirectTxDelete ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
+                                </button>
+                              ) : isOwner ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteLedger(row)}
+                                  className="min-h-[30px] rounded border border-red-200 px-2.5 text-[11px] font-semibold text-signal-danger hover:bg-red-50"
+                                >
+                                  {t(lang, 'deleteBtn')}
+                                </button>
+                              ) : (
+                                <span className="text-ink-muted">-</span>
+                              )}
+                            </td>
+                          </tr>
+                        )
+                      })}
                     </tbody>
                   </table>
+                  {combinedRows.length > 80 ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle bg-canvas/60 px-4 py-3 text-xs">
+                      <span className="text-ink-muted">
+                        Menampilkan {showAllLedgerRows ? combinedRows.length : 80} dari{' '}
+                        {combinedRows.length} catatan
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowAllLedgerRows((prev) => !prev)}
+                        className="min-h-[34px] rounded border border-border-subtle bg-surface px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                      >
+                        {showAllLedgerRows
+                          ? 'Ringkas (80 Terbaru)'
+                          : `Lihat Semua (${combinedRows.length})`}
+                      </button>
+                    </div>
+                  ) : null}
                 </div>
               )}
             </section>

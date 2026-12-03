@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { formatWaReceiptMessage } from '../repositories/settingsRepo'
 import { buildWhatsAppUrl, formatDateTime, formatRupiah } from '../utils/formatters'
-import { t, translateCategory } from '../utils/i18n'
+import { t } from '../utils/i18n'
 
 export function ReceiptModal({
   transaction,
@@ -122,7 +122,7 @@ export function ReceiptModal({
         >
           <header className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
             <h2 id="receipt-modal-title" className="text-base font-bold text-abyssal">
-              {t(lang, 'receiptPreviewTitle')}
+              {onConfirm ? t(lang, 'receiptPreviewTitle') : t(lang, 'receiptSavedTitle')}
             </h2>
             <button
               type="button"
@@ -152,7 +152,7 @@ export function ReceiptModal({
                 </div>
                 <div className="text-right">
                   <p className="text-xs font-semibold text-abyssal">
-                    {translateCategory(lang, transaction.category)}
+                    {transaction.category}
                   </p>
                   <p className="font-mono text-[11px] text-ink-muted tabular-nums">{timestamp}</p>
                 </div>

@@ -113,7 +113,10 @@ export function ShiftPage({
                 </div>
                 <h2 className="text-lg font-bold text-abyssal mt-2">{t(lang, 'drawerRecap')}</h2>
                 <p className="font-mono text-xs text-ink-muted mt-0.5">
-                  Dihitung sejak penutupan terakhir: {formatDateTime(activeShift.openedAt)}
+                  {canViewHistory && closedShifts.length === 0
+                    ? 'Mulai perhitungan shift'
+                    : 'Dihitung sejak penutupan terakhir'}
+                  : {formatDateTime(activeShift.openedAt)}
                 </p>
               </div>
               <span className="font-mono text-xs font-semibold text-abyssal tabular-nums">

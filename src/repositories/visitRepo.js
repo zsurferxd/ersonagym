@@ -1,9 +1,7 @@
 import { uploadWebpToR2 } from '../lib/mediaClient'
-import { supabase } from '../lib/supabase'
+import { fetchAllRows, supabase } from '../lib/supabase'
 import { formatStaffName, getLocalDateKey } from '../utils/formatters'
-import { posRepo } from './posRepo'
-import { settingsRepo } from './settingsRepo'
-import { shiftRepo } from './shiftRepo'
+import { mapTransaction } from './posRepo'
 
 function mapVisit(row) {
   return {
@@ -26,13 +24,17 @@ function mapVisit(row) {
 
 export const visitRepo = {
   async getAll() {
-    const { data, error } = await supabase
-      .from('visits')
-      .select(
-        'id, visitor_name, qty, unit_price, total_amount, payment_method, qris_proof_url, visited_at, shift_id, recorded_by, recorded_by_name'
-      )
-      .is('deleted_at', null)
-      .order('visited_at', { ascending: false })
+    const { data, error } = await fetchAllRows((from, to) =>
+      supabase
+        .from('visits')
+        .select(
+          'id, visitor_name, qty, unit_price, total_amount, payment_method, qris_proof_url, visited_at, shift_id, recorded_by, recorded_by_name'
+        )
+        .is('deleted_at', null)
+        .order('visited_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to)
+    )
 
     if (error) throw new Error(error.message || 'Gagal memuat riwayat pengunjung.')
     return (data || []).map(mapVisit)
@@ -53,59 +55,29 @@ export const visitRepo = {
   },
 
   async createWalkIn({ visitorName, qty = 1, paymentMethod, qrisProofWebp = null }) {
-    const count = Math.max(1, Number(qty) || 1)
+    const count = Math.max(1, Math.round(Number(qty) || 1))
     const labelName = visitorName?.trim() || 'Pengunjung Harian'
 
-    const [settings, activeShift, qrisProofUrl, authData] = await Promise.all([
-      settingsRepo.getSettings(),
-      shiftRepo.getActiveShift(),
+    const qrisProofUrl =
       paymentMethod === 'QRIS' && qrisProofWebp
-        ? uploadWebpToR2(qrisProofWebp, 'qris')
-        : Promise.resolve(null),
-      supabase.auth.getUser(),
-    ])
+        ? await uploadWebpToR2(qrisProofWebp, 'qris')
+        : null
 
-    const unitPrice = settings.walkinPrice
-    const totalAmount = count * unitPrice
+    const { data, error } = await supabase.rpc('create_walkin_atomic', {
+      p_visitor_name: labelName,
+      p_qty: count,
+      p_payment_method: paymentMethod,
+      p_qris_proof_url: qrisProofUrl,
+    })
 
-    const { data: inserted, error } = await supabase
-      .from('visits')
-      .insert({
-        visitor_name: labelName,
-        qty: count,
-        unit_price: unitPrice,
-        total_amount: totalAmount,
-        payment_method: paymentMethod,
-        qris_proof_url: qrisProofUrl,
-        shift_id: activeShift?.id || null,
-        recorded_by: authData?.data?.user?.id || null,
-      })
-      .select(
-        'id, visitor_name, qty, unit_price, total_amount, payment_method, qris_proof_url, visited_at, shift_id, recorded_by, recorded_by_name'
-      )
-      .single()
-
-    if (error || !inserted) {
+    if (error || !data?.visit || !data?.transaction) {
       throw new Error(error?.message || 'Gagal mencatat pengunjung harian.')
     }
 
-    const transaction = await posRepo.recordTransaction({
-      category: 'Tiket Harian',
-      customerName: labelName,
-      memberId: null,
-      visitId: inserted.id,
-      paymentMethod,
-      qrisProofUrl,
-      items: [
-        {
-          name: 'Tiket Harian Gym',
-          qty: count,
-          price: unitPrice,
-        },
-      ],
-    })
-
-    return { visit: mapVisit(inserted), transaction }
+    return {
+      visit: mapVisit(data.visit),
+      transaction: mapTransaction(data.transaction),
+    }
   },
 
   async attachQrisProof(visitId, qrisProofWebp) {
