@@ -51,59 +51,6 @@ export function playScanBeep(kind = 'success') {
   }
 }
 
-export async function requestDesktopNotificationPermission() {
-  if (typeof window === 'undefined' || !('Notification' in window)) {
-    return 'unsupported'
-  }
-  if (Notification.permission === 'granted') return 'granted'
-  if (Notification.permission === 'denied') return 'denied'
-  try {
-    return await Notification.requestPermission()
-  } catch {
-    return 'denied'
-  }
-}
-
-export function showScanDesktopNotification(scanResult) {
-  if (typeof window === 'undefined' || !('Notification' in window)) return
-  if (Notification.permission !== 'granted') return
-
-  if (!scanResult || scanResult.status === 'not_found' || !scanResult.member) {
-    new Notification('Costa Gym: Kartu Tidak Dikenali', {
-      body: 'QR atau kode member tidak ditemukan di database Costa Gym.',
-      icon: '/favicon.svg',
-      tag: 'costagym-checkin',
-      renotify: true,
-    })
-    return
-  }
-
-  const { member, status, memberStatus, totalVisits } = scanResult
-  const effectiveStatus = memberStatus || member.status
-  const statusText =
-    effectiveStatus === 'expired'
-      ? 'EXPIRED (Perlu Perpanjang)'
-      : effectiveStatus === 'hampir_habis'
-        ? 'HAMPIR HABIS'
-        : 'AKTIF'
-
-  const headerPrefix =
-    status === 'expired'
-      ? 'Membership Expired (Belum Dicatat)'
-      : status === 'already_checked_in'
-        ? 'Sudah Check-In Baru Saja'
-        : effectiveStatus === 'expired'
-          ? 'Kunjungan Dicatat (Member Expired)'
-          : 'Check-In Berhasil'
-
-  new Notification(`${headerPrefix}: ${member.name}`, {
-    body: `${member.memberCode} · Status: ${statusText} · Total: ${totalVisits ?? 0}x kunjungan`,
-    icon: member.photoUrl || '/favicon.svg',
-    tag: 'costagym-checkin',
-    renotify: true,
-  })
-}
-
 export function extractMemberToken(rawInput) {
   const clean = String(rawInput || '').trim()
   if (!clean) return ''

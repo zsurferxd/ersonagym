@@ -24,8 +24,6 @@ import { useHistoryBack } from './utils/useHistoryBack'
 import {
   extractMemberToken,
   playScanBeep,
-  requestDesktopNotificationPermission,
-  showScanDesktopNotification,
 } from './utils/scannerService'
 
 const VALID_TABS = ['dashboard', 'visitors', 'members', 'pos', 'shift', 'data']
@@ -72,11 +70,6 @@ export default function OperationalApp() {
 
   const [scannerError, setScannerError] = useState('')
   const [scanBanner, setScanBanner] = useState(null)
-  const [notificationPermission, setNotificationPermission] = useState(() =>
-    typeof window !== 'undefined' && 'Notification' in window
-      ? Notification.permission
-      : 'unsupported'
-  )
 
   const lastScanRef = useRef({ token: '', at: 0 })
   const scanInFlightRef = useRef(false)
@@ -422,7 +415,6 @@ export default function OperationalApp() {
           playScanBeep('success')
         }
 
-        showScanDesktopNotification(res)
         setScanBanner({
           ...res,
           rawInput: token,
@@ -449,11 +441,6 @@ export default function OperationalApp() {
     },
     [profile]
   )
-
-  const handleEnableNotifications = async () => {
-    const perm = await requestDesktopNotificationPermission()
-    setNotificationPermission(perm)
-  }
 
   useEffect(() => {
     if (!profile || routeInfo.route !== 'admin_app') return undefined
@@ -600,8 +587,6 @@ export default function OperationalApp() {
         activeShift={activeShift}
         pendingDeleteCount={isOwner ? pendingDeleteCount : 0}
         lang={lang}
-        notificationPermission={notificationPermission}
-        onEnableNotifications={handleEnableNotifications}
         scanBanner={scanBanner}
         onDismissScanBanner={() => setScanBanner(null)}
         onForceExpiredCheckIn={(token) => handleDeskQrScan(token, { force: true })}

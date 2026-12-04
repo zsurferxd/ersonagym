@@ -31,10 +31,6 @@ const DICT = {
   inactiveStatus: 'Nonaktif',
   newPasswordOptional: 'Password Baru (kosongkan jika tetap)',
   deleteStaff: 'Hapus Akun',
-  // Scanner
-  scannerHidReady: 'Mode HID Keyboard Siap',
-  enableNotifications: 'Aktifkan Notifikasi',
-  notificationsActive: 'Notifikasi Aktif',
   // Loading & Errors
   loadingData: 'Memuat data Costa Gym...',
   retry: 'Coba Lagi',

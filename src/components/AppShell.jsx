@@ -67,8 +67,6 @@ export function AppShell({
   activeShift,
   pendingDeleteCount = 0,
   lang = 'id',
-  notificationPermission,
-  onEnableNotifications,
   scanBanner,
   onDismissScanBanner,
   onForceExpiredCheckIn,
@@ -235,28 +233,6 @@ export function AppShell({
         <div className="border-b border-border-subtle bg-surface px-4 sm:px-6 lg:px-8 py-3.5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h1 className="text-xl font-bold tracking-tight text-abyssal">{currentTabTitle}</h1>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center rounded border border-border-subtle bg-canvas px-2.5 py-1.5 font-mono text-[11px] font-semibold text-ink-muted">
-                {t(lang, 'scannerHidReady')}
-              </span>
-
-              {notificationPermission !== 'unsupported' ? (
-                <button
-                  type="button"
-                  onClick={onEnableNotifications}
-                  className={`min-h-[38px] rounded-md border px-3 text-xs font-semibold transition-colors ${
-                    notificationPermission === 'granted'
-                      ? 'border-border-subtle bg-canvas text-ink-muted'
-                      : 'border-border-subtle bg-surface text-abyssal hover:bg-surface-muted'
-                  }`}
-                >
-                  {notificationPermission === 'granted'
-                    ? t(lang, 'notificationsActive')
-                    : t(lang, 'enableNotifications')}
-                </button>
-              ) : null}
-            </div>
           </div>
 
           {scannerError ? (
