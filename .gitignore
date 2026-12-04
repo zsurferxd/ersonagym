@@ -22,6 +22,12 @@ workers/media-worker/.dev.vars
 .impeccable/questions/
 .impeccable/tmp/
 
+# .NET tray app build output
+scanner-tray/bin/
+scanner-tray/obj/
+scanner-tray/publish/
+*.user
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

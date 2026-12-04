@@ -22,7 +22,6 @@ import { getPublicMemberCardUrl, resolveAppRoute } from './utils/domainRouter'
 import { t } from './utils/i18n'
 import { useHistoryBack } from './utils/useHistoryBack'
 import {
-  connectSerialScanner,
   extractMemberToken,
   playScanBeep,
   requestDesktopNotificationPermission,
@@ -71,8 +70,6 @@ export default function OperationalApp() {
 
   useHistoryBack(Boolean(receiptState), () => setReceiptState(null), 'receipt')
 
-  const [scannerConnected, setScannerConnected] = useState(false)
-  const [scannerBusy, setScannerBusy] = useState(false)
   const [scannerError, setScannerError] = useState('')
   const [scanBanner, setScanBanner] = useState(null)
   const [notificationPermission, setNotificationPermission] = useState(() =>
@@ -81,7 +78,6 @@ export default function OperationalApp() {
       : 'unsupported'
   )
 
-  const serialConnRef = useRef(null)
   const lastScanRef = useRef({ token: '', at: 0 })
   const scanInFlightRef = useRef(false)
   const bannerTimerRef = useRef(null)
@@ -388,11 +384,6 @@ export default function OperationalApp() {
   }
 
   const handleSignOut = async () => {
-    if (serialConnRef.current) {
-      await serialConnRef.current.disconnect().catch(() => {})
-      serialConnRef.current = null
-      setScannerConnected(false)
-    }
     activeUserIdRef.current = null
     queuedSyncRef.current = null
     await authRepo.signOut()
@@ -459,42 +450,6 @@ export default function OperationalApp() {
     [profile]
   )
 
-  const handleConnectScanner = async () => {
-    setScannerBusy(true)
-    setScannerError('')
-    try {
-      const perm = await requestDesktopNotificationPermission()
-      setNotificationPermission(perm)
-
-      const conn = await connectSerialScanner({
-        onScan: (line) => handleDeskQrScan(line),
-        onDisconnect: () => {
-          serialConnRef.current = null
-          setScannerConnected(false)
-        },
-      })
-      serialConnRef.current = conn
-      setScannerConnected(true)
-    } catch (err) {
-      if (err?.name !== 'NotFoundError') {
-        setScannerError(err.message || 'Gagal menghubungkan scanner COM.')
-      }
-    } finally {
-      setScannerBusy(false)
-    }
-  }
-
-  const handleDisconnectScanner = async () => {
-    setScannerBusy(true)
-    try {
-      await serialConnRef.current?.disconnect()
-    } finally {
-      serialConnRef.current = null
-      setScannerConnected(false)
-      setScannerBusy(false)
-    }
-  }
-
   const handleEnableNotifications = async () => {
     const perm = await requestDesktopNotificationPermission()
     setNotificationPermission(perm)
@@ -549,7 +504,6 @@ export default function OperationalApp() {
   useEffect(() => {
     return () => {
       if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current)
-      serialConnRef.current?.disconnect().catch(() => {})
     }
   }, [])
 
@@ -646,10 +600,6 @@ export default function OperationalApp() {
         activeShift={activeShift}
         pendingDeleteCount={isOwner ? pendingDeleteCount : 0}
         lang={lang}
-        scannerConnected={scannerConnected}
-        scannerBusy={scannerBusy}
-        onConnectScanner={handleConnectScanner}
-        onDisconnectScanner={handleDisconnectScanner}
         notificationPermission={notificationPermission}
         onEnableNotifications={handleEnableNotifications}
         scanBanner={scanBanner}

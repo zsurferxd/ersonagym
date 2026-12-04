@@ -32,8 +32,6 @@ const DICT = {
   newPasswordOptional: 'Password Baru (kosongkan jika tetap)',
   deleteStaff: 'Hapus Akun',
   // Scanner
-  connectScannerCom: 'Hubungkan Scanner (COM)',
-  scannerConnected: 'Scanner COM Aktif',
   scannerHidReady: 'Mode HID Keyboard Siap',
   enableNotifications: 'Aktifkan Notifikasi',
   notificationsActive: 'Notifikasi Aktif',

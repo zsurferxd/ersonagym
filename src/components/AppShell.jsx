@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { hasStaffPermission } from '../repositories/authRepo'
 import { formatDateTime } from '../utils/formatters'
 import { t } from '../utils/i18n'
-import { isWebSerialSupported } from '../utils/scannerService'
 
 function NavIcon({ tab }) {
   const cls = 'h-4 w-4 shrink-0'
@@ -68,10 +67,6 @@ export function AppShell({
   activeShift,
   pendingDeleteCount = 0,
   lang = 'id',
-  scannerConnected,
-  scannerBusy,
-  onConnectScanner,
-  onDisconnectScanner,
   notificationPermission,
   onEnableNotifications,
   scanBanner,
@@ -105,7 +100,6 @@ export function AppShell({
     navItems.find((n) => n.id === activeTab)?.label ||
     (activeTab === 'dashboard' ? t(lang, 'navDashboard') : 'Costa Gym')
 
-  const serialSupported = isWebSerialSupported()
   const roleLabel = isOwner ? t(lang, 'owner') : t(lang, 'kasir')
 
   const handleSelectNav = (tabId) => {
@@ -246,21 +240,6 @@ export function AppShell({
               <span className="inline-flex items-center rounded border border-border-subtle bg-canvas px-2.5 py-1.5 font-mono text-[11px] font-semibold text-ink-muted">
                 {t(lang, 'scannerHidReady')}
               </span>
-
-              {serialSupported ? (
-                <button
-                  type="button"
-                  disabled={scannerBusy}
-                  onClick={scannerConnected ? onDisconnectScanner : onConnectScanner}
-                  className={`min-h-[38px] rounded-md px-3 text-xs font-semibold transition-colors ${
-                    scannerConnected
-                      ? 'border border-emerald-200 bg-[#F0FDF4] text-[#15803D] hover:bg-emerald-100'
-                      : 'bg-brand-primary text-white hover:bg-brand-primary-hover'
-                  } disabled:opacity-60`}
-                >
-                  {scannerConnected ? t(lang, 'scannerConnected') : t(lang, 'connectScannerCom')}
-                </button>
-              ) : null}
 
               {notificationPermission !== 'unsupported' ? (
                 <button
