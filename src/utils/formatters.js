@@ -5,12 +5,14 @@ const rupiahFormatter = new Intl.NumberFormat('id-ID', {
 })
 
 const dateFormatter = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta',
   day: '2-digit',
   month: 'short',
   year: 'numeric',
 })
 
 const dateTimeFormatter = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta',
   day: '2-digit',
   month: 'short',
   year: 'numeric',
@@ -19,6 +21,7 @@ const dateTimeFormatter = new Intl.DateTimeFormat('id-ID', {
 })
 
 const timeFormatter = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta',
   hour: '2-digit',
   minute: '2-digit',
 })
@@ -42,12 +45,8 @@ export function formatTime(iso) {
   return timeFormatter.format(new Date(iso))
 }
 
-export function daysRemaining(endDateIso) {
-  const now = new Date()
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  const end = new Date(endDateIso)
-  const endStart = new Date(end.getFullYear(), end.getMonth(), end.getDate())
-  return Math.round((endStart - todayStart) / (1000 * 60 * 60 * 24))
+export function daysRemaining(endDateIso, now = new Date()) {
+  return (Date.parse(getLocalDateKey(endDateIso)) - Date.parse(getLocalDateKey(now))) / 86400000
 }
 
 export function getMemberStatus(endDateIso) {
@@ -58,11 +57,13 @@ export function getMemberStatus(endDateIso) {
 }
 
 export function getLocalDateKey(iso) {
-  const d = new Date(iso)
-  const year = d.getFullYear()
-  const month = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
+  return new Date(new Date(iso).getTime() + 7 * 3600000).toISOString().slice(0, 10)
+}
+
+export function reportStartKey(preset, today) {
+  if (preset === 'last7Days') return new Date(Date.parse(today) - 6 * 86400000).toISOString().slice(0, 10)
+  if (preset === 'monthThis') return `${today.slice(0, 7)}-01`
+  return today
 }
 
 /**
@@ -70,15 +71,13 @@ export function getLocalDateKey(iso) {
  * (e.g., Jan 31 + 1 month -> Feb 28/29 instead of overflowing into March).
  */
 export function addCalendarMonths(dateInput, months = 1) {
-  const base = new Date(dateInput)
+  const target = new Date(new Date(dateInput).getTime() + 7 * 3600000)
   const count = Math.trunc(Number(months) || 0)
-  const targetDay = base.getDate()
-  const target = new Date(base)
-  target.setDate(1)
-  target.setMonth(target.getMonth() + count)
-  const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate()
-  target.setDate(Math.min(targetDay, maxDay))
-  return target
+  const targetDay = target.getUTCDate()
+  target.setUTCMonth(target.getUTCMonth() + count, 1)
+  const maxDay = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate()
+  target.setUTCDate(Math.min(targetDay, maxDay))
+  return new Date(target.getTime() - 7 * 3600000)
 }
 
 /**
@@ -89,7 +88,7 @@ export function computeMembershipEndDateKey(startDateStr, months = 1) {
   const [y, m, d] = String(startDateStr).split('-').map(Number)
   if (!y || !m || !d) return ''
   const count = Math.max(1, Math.round(Number(months) || 1))
-  const dt = addCalendarMonths(new Date(y, m - 1, d), count)
+  const dt = addCalendarMonths(`${startDateStr}T00:00:00+07:00`, count)
   return getLocalDateKey(dt.toISOString())
 }
 

@@ -308,56 +308,8 @@ export const trashRepo = {
   },
 
   async runClientRetentionCleanup(lastCleanupAt) {
-    try {
-      if (
-        lastCleanupAt &&
-        Date.now() - new Date(lastCleanupAt).getTime() < CLEANUP_THROTTLE_MS
-      ) {
-        return { skipped: true }
-      }
-
-      const now = new Date()
-      const oneYearAgo = addCalendarMonths(now, -12)
-      oneYearAgo.setMinutes(oneYearAgo.getMinutes() - 5)
-      const oneYearAgoIso = oneYearAgo.toISOString()
-
-      const threeMonthsAgo = addCalendarMonths(now, -3)
-      threeMonthsAgo.setMinutes(threeMonthsAgo.getMinutes() - 5)
-      const threeMonthsAgoIso = threeMonthsAgo.toISOString()
-
-      await Promise.all([
-        supabase.from('members').delete().lt('end_date', oneYearAgoIso),
-        supabase
-          .from('transactions')
-          .delete()
-          .not('deleted_at', 'is', null)
-          .lt('deleted_at', threeMonthsAgoIso),
-        supabase
-          .from('visits')
-          .delete()
-          .not('deleted_at', 'is', null)
-          .lt('deleted_at', threeMonthsAgoIso),
-        supabase
-          .from('ledger_entries')
-          .delete()
-          .not('deleted_at', 'is', null)
-          .lt('deleted_at', threeMonthsAgoIso),
-        supabase
-          .from('member_visits')
-          .delete()
-          .not('deleted_at', 'is', null)
-          .lt('deleted_at', threeMonthsAgoIso),
-        supabase
-          .from('deletion_requests')
-          .delete()
-          .in('status', ['approved', 'rejected'])
-          .lt('created_at', threeMonthsAgoIso),
-      ])
-
-      await supabase.rpc('touch_retention_cleanup')
-      return { skipped: false }
-    } catch {
-      return { skipped: true }
-    }
+    if (lastCleanupAt && Date.now() - Date.parse(lastCleanupAt) < CLEANUP_THROTTLE_MS) return
+    const { error } = await supabase.rpc('run_retention_cleanup')
+    if (error) throw new Error(error.message)
   },
 }

@@ -1,7 +1,6 @@
 import { uploadWebpToR2 } from '../lib/mediaClient'
 import { fetchAllRows, supabase } from '../lib/supabase'
 import {
-  addCalendarMonths,
   formatStaffName,
   getLocalDateKey,
   getMemberStatus,
@@ -135,7 +134,7 @@ export const memberRepo = {
     notes = '',
     photoWebp = null,
     startDate,
-    endDate,
+    requestId,
     months = 1,
     paymentMethod,
     qrisProofWebp = null,
@@ -143,9 +142,6 @@ export const memberRepo = {
   }) {
     const durationMonths = Math.max(1, Math.round(Number(months) || 1))
     const startIso = startDate ? new Date(startDate).toISOString() : new Date().toISOString()
-    const endIso = endDate
-      ? new Date(endDate).toISOString()
-      : addCalendarMonths(startIso, durationMonths).toISOString()
 
     const [photoUrl, qrisProofUrl] = await Promise.all([
       photoWebp ? uploadWebpToR2(photoWebp, 'members') : Promise.resolve(null),
@@ -160,7 +156,7 @@ export const memberRepo = {
       p_notes: notes.trim(),
       p_photo_url: photoUrl,
       p_start_date: startIso,
-      p_end_date: endIso,
+      p_request_id: requestId,
       p_months: durationMonths,
       p_payment_method: paymentMethod,
       p_qris_proof_url: qrisProofUrl,
@@ -184,7 +180,7 @@ export const memberRepo = {
   async renew({
     memberId,
     startDate,
-    endDate,
+    requestId,
     months = 1,
     paymentMethod,
     qrisProofWebp = null,
@@ -193,9 +189,6 @@ export const memberRepo = {
   }) {
     const durationMonths = Math.max(1, Math.round(Number(months) || 1))
     const startIso = startDate ? new Date(startDate).toISOString() : new Date().toISOString()
-    const endIso = endDate
-      ? new Date(endDate).toISOString()
-      : addCalendarMonths(startIso, durationMonths).toISOString()
 
     const qrisProofUrl =
       paymentMethod === 'QRIS' && qrisProofWebp
@@ -205,7 +198,7 @@ export const memberRepo = {
     const { data, error } = await supabase.rpc('renew_member_atomic', {
       p_member_id: memberId,
       p_start_date: startIso,
-      p_end_date: endIso,
+      p_request_id: requestId,
       p_months: durationMonths,
       p_payment_method: paymentMethod,
       p_qris_proof_url: qrisProofUrl,
@@ -217,8 +210,7 @@ export const memberRepo = {
       throw new Error(error?.message || 'Gagal memperpanjang membership.')
     }
 
-    const fullMember = await this.getById(memberId)
-    return { member: fullMember, transaction: mapTransaction(data.transaction) }
+    return { member: mapMemberRow(data.member), transaction: mapTransaction(data.transaction) }
   },
 
   async correctPeriodWithin24h({ memberId, months, startDate, endDate }) {
@@ -232,7 +224,6 @@ export const memberRepo = {
     })
 
     if (error) throw new Error(error.message || 'Gagal mengubah masa aktif member.')
-    return await this.getById(memberId)
   },
 
   async updateDetails(memberId, { name, phone, notes }) {
@@ -252,14 +243,7 @@ export const memberRepo = {
   },
 
   async deleteMember(memberId) {
-    // Clean up initial Membership transaction first while <24h member row still exists for policy verification
-    const { error: txErr } = await supabase
-      .from('transactions')
-      .delete()
-      .eq('member_id', memberId)
-    if (txErr) throw new Error(txErr.message || 'Gagal menghapus transaksi member baru.')
-
-    const { error } = await supabase.from('members').delete().eq('id', memberId)
+    const { error } = await supabase.rpc('delete_new_member_atomic', { p_member_id: memberId })
     if (error) throw new Error(error.message || 'Gagal menghapus member.')
     return true
   },

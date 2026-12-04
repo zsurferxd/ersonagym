@@ -19,15 +19,8 @@ export function useTodayKey() {
     const scheduleNextMidnight = () => {
       if (timerId) clearTimeout(timerId)
       const now = new Date()
-      const nextMidnight = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        now.getDate() + 1,
-        0,
-        0,
-        1
-      )
-      const delay = Math.max(1000, nextMidnight.getTime() - now.getTime())
+      const midnight = Date.parse(`${getLocalDateKey(now)}T00:00:00+07:00`)
+      const delay = midnight + 86400000 - now.getTime() + 100
       timerId = setTimeout(() => {
         syncToday()
         scheduleNextMidnight()

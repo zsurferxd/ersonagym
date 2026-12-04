@@ -203,6 +203,7 @@ export default function OperationalApp() {
           const nextSettings = await settingsRepo.getSettings()
           if (!currentSilent) {
             await trashRepo.runClientRetentionCleanup(nextSettings.lastRetentionCleanupAt)
+              .catch((err) => console.error('Pembersihan retensi gagal:', err.message))
           }
 
           const [
@@ -602,13 +603,14 @@ export default function OperationalApp() {
       ? draftTransaction
       : { ...draftTransaction, createdAt: new Date().toISOString() }
     const initialCardUrl = member?.cardToken ? getPublicMemberCardUrl(member.cardToken) : ''
+    const requestId = crypto.randomUUID()
 
     setReceiptState({
       transaction: previewTx,
       defaultWhatsappPhone,
       memberCardUrl: initialCardUrl,
       onConfirm: async () => {
-        const res = await onConfirm()
+        const res = await onConfirm(requestId)
         const savedCardUrl = res.member?.cardToken
           ? getPublicMemberCardUrl(res.member.cardToken)
           : initialCardUrl

@@ -114,8 +114,8 @@ export function MemberDetailModal({
     try {
       await onCorrectPeriod(member.id, {
         months: periodForm.months,
-        startDate: `${periodForm.startDate}T00:00:00`,
-        endDate: `${correctedEndKey}T23:59:59`,
+        startDate: `${periodForm.startDate}T00:00:00+07:00`,
+        endDate: `${correctedEndKey}T23:59:59+07:00`,
       })
       setEditingPeriod(false)
       setFeedback({
@@ -458,7 +458,7 @@ export function MemberDetailModal({
                   <div>
                     <p className="text-xs font-semibold text-abyssal mb-1">Berakhir Baru</p>
                     <p className="min-h-[38px] flex items-center rounded border border-border-subtle bg-white px-2.5 font-mono text-xs font-semibold text-abyssal">
-                      {formatDate(`${correctedEndKey}T00:00:00`)}
+                      {formatDate(correctedEndKey)}
                     </p>
                   </div>
                 </div>

@@ -36,15 +36,15 @@ function mapShift(row) {
 }
 
 export function isEarlyShiftCloseTime(now = new Date()) {
-  const hours = now.getHours()
-  const minutes = now.getMinutes()
+  const hours = (now.getUTCHours() + 7) % 24
+  const minutes = now.getUTCMinutes()
   return hours < 17 || (hours === 17 && minutes < 30)
 }
 
 export const shiftRepo = {
-  async ensureActiveShift(cashierName = 'Staff Costa Gym') {
-    const { data, error } = await supabase.rpc('ensure_active_shift', {
-      p_cashier_name: cashierName,
+  async openShift(openingCash) {
+    const { data, error } = await supabase.rpc('open_cash_shift', {
+      p_opening_cash: openingCash,
     })
     if (error || !data) {
       throw new Error(error?.message || 'Gagal menyiapkan shift aktif.')
@@ -62,8 +62,7 @@ export const shiftRepo = {
       .maybeSingle()
 
     if (error) throw new Error(error.message || 'Gagal memeriksa shift aktif.')
-    if (data) return mapShift(data)
-    return this.ensureActiveShift()
+    return mapShift(data)
   },
 
   async getClosedShifts() {

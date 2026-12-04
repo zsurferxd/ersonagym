@@ -105,7 +105,7 @@ export const posRepo = {
     return (data || []).map(mapTransaction)
   },
 
-  async createSale({ customerName, paymentMethod, qrisProofWebp = null, items = [], discountAmount = 0 }) {
+  async createSale({ requestId, customerName, paymentMethod, qrisProofWebp = null, items = [], discountAmount = 0 }) {
     const qrisProofUrl =
       paymentMethod === 'QRIS' && qrisProofWebp
         ? await uploadWebpToR2(qrisProofWebp, 'qris')
@@ -117,6 +117,7 @@ export const posRepo = {
     }))
 
     const { data, error } = await supabase.rpc('create_pos_sale_atomic', {
+      p_request_id: requestId,
       p_customer_name: String(customerName || '').trim() || 'Pelanggan Kasir',
       p_payment_method: paymentMethod,
       p_qris_proof_url: qrisProofUrl,
@@ -132,17 +133,11 @@ export const posRepo = {
 
   async attachQrisProof(txId, qrisProofWebp) {
     const qrisProofUrl = qrisProofWebp ? await uploadWebpToR2(qrisProofWebp, 'qris') : null
-    const { data, error } = await supabase
-      .from('transactions')
-      .update({ qris_proof_url: qrisProofUrl })
-      .eq('id', txId)
-      .select(
-        'id, receipt_no, category, customer_name, member_id, visit_id, shift_id, payment_method, qris_proof_url, items, discount_amount, total_amount, recorded_by, recorded_by_name, created_at'
-      )
-      .single()
+    const { error } = await supabase.rpc('attach_payment_proof', {
+      p_id: txId, p_is_visit: false, p_url: qrisProofUrl,
+    })
 
     if (error) throw new Error(error.message || 'Gagal menyimpan bukti QRIS.')
-    return mapTransaction(data)
   },
 
   computeRevenueSummary(transactions = [], ledgerEntries = [], startKey, endKey) {
@@ -186,8 +181,8 @@ export const posRepo = {
       (e) => e.type === 'income' && inDateRange(e.createdAt, startKey, endKey)
     )
 
-    const start = new Date(`${startKey}T00:00:00`)
-    const end = new Date(`${endKey}T00:00:00`)
+    const start = new Date(startKey)
+    const end = new Date(endKey)
     const totalDays = Math.max(1, Math.round((end - start) / (1000 * 60 * 60 * 24)) + 1)
 
     if (totalDays > 14) {
@@ -197,7 +192,7 @@ export const posRepo = {
       while (cursor <= end) {
         const bucketStart = new Date(cursor)
         const bucketEnd = new Date(cursor)
-        bucketEnd.setDate(bucketEnd.getDate() + 6)
+        bucketEnd.setUTCDate(bucketEnd.getUTCDate() + 6)
         if (bucketEnd > end) bucketEnd.setTime(end.getTime())
 
         const bStartKey = getLocalDateKey(bucketStart.toISOString())
@@ -212,18 +207,18 @@ export const posRepo = {
         weeks.push({
           key: `${bStartKey}_${bEndKey}`,
           label: `Mg ${weekNum}`,
-          tooltip: `${bucketStart.getDate()}-${bucketEnd.getDate()}`,
+          tooltip: `${bucketStart.getUTCDate()}-${bucketEnd.getUTCDate()}`,
           total: txTotal + manualTotal,
         })
 
-        cursor.setDate(cursor.getDate() + 7)
+        cursor.setUTCDate(cursor.getUTCDate() + 7)
         weekNum += 1
       }
       return weeks
     }
 
     const days = []
-    const labelFmt = new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short' })
+    const labelFmt = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short' })
     const cursor = new Date(start)
     while (cursor <= end) {
       const key = getLocalDateKey(cursor.toISOString())
@@ -240,7 +235,7 @@ export const posRepo = {
         tooltip: labelFmt.format(cursor),
         total: txTotal + manualTotal,
       })
-      cursor.setDate(cursor.getDate() + 1)
+      cursor.setUTCDate(cursor.getUTCDate() + 1)
     }
 
     return days

@@ -210,8 +210,9 @@ export function PosPage({
         totalAmount: finalTotal,
         items: previewItems,
       },
-      onConfirm: async () => {
+      onConfirm: async (requestId) => {
         const tx = await posRepo.createSale({
+          requestId,
           customerName: customerSnapshot,
           paymentMethod,
           qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,

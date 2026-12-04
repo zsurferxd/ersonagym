@@ -45,25 +45,9 @@ export const ledgerRepo = {
   },
 
   async addEntry({ type, title, category, amount, date, notes = '', paymentMethod = 'Tunai' }) {
-    let createdAt = new Date().toISOString()
-    if (date) {
-      const now = new Date()
-      const [y, m, d] = String(date).split('-').map(Number)
-      if (y && m && d) {
-        createdAt = new Date(
-          y,
-          m - 1,
-          d,
-          now.getHours(),
-          now.getMinutes(),
-          now.getSeconds()
-        ).toISOString()
-      }
-    }
-
-    const {
-      data: { user },
-    } = await supabase.auth.getUser()
+    const now = new Date()
+    const wibTime = new Date(now.getTime() + 7 * 3600000).toISOString().slice(11, 23)
+    const createdAt = date ? `${date}T${wibTime}+07:00` : now.toISOString()
 
     const { data, error } = await supabase
       .from('ledger_entries')
@@ -74,7 +58,6 @@ export const ledgerRepo = {
         amount: Math.max(0, Math.round(Number(amount) || 0)),
         payment_method: paymentMethod,
         notes: notes.trim(),
-        recorded_by: user?.id || null,
         created_at: createdAt,
       })
       .select(

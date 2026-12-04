@@ -253,7 +253,6 @@ export function MembersPage({
   const handleCreateSubmit = (e) => {
     e.preventDefault()
     const monthsCount = Math.max(1, Number(newForm.months) || 1)
-    const calculatedEnd = computeMembershipEndDateKey(newForm.startDate, monthsCount)
     const grossTotal = monthsCount * monthlyPrice
     const discountAmount = Math.min(
       grossTotal,
@@ -278,14 +277,14 @@ export function MembersPage({
           },
         ],
       },
-      onConfirm: async () => {
+      onConfirm: async (requestId) => {
         const res = await memberRepo.create({
+          requestId,
           name: newForm.name.trim(),
           phone: newForm.phone.trim(),
           notes: newForm.notes.trim(),
           photoWebp: newForm.photoWebp,
-          startDate: `${newForm.startDate}T00:00:00`,
-          endDate: `${calculatedEnd}T23:59:59`,
+          startDate: `${newForm.startDate}T00:00:00+07:00`,
           months: monthsCount,
           paymentMethod: newForm.paymentMethod,
           qrisProofWebp: newForm.paymentMethod === 'QRIS' ? newForm.qrisProofWebp : null,
@@ -319,7 +318,6 @@ export function MembersPage({
     if (!activeRenewMember) return
     const target = activeRenewMember
     const monthsCount = Math.max(1, Number(renewForm.months) || 1)
-    const calculatedEnd = computeMembershipEndDateKey(renewForm.startDate, monthsCount)
     const grossTotal = monthsCount * monthlyPrice
     const discountAmount = Math.min(
       grossTotal,
@@ -346,11 +344,11 @@ export function MembersPage({
           },
         ],
       },
-      onConfirm: async () => {
+      onConfirm: async (requestId) => {
         const res = await memberRepo.renew({
+          requestId,
           memberId: target.id,
-          startDate: `${renewForm.startDate}T00:00:00`,
-          endDate: `${calculatedEnd}T23:59:59`,
+          startDate: `${renewForm.startDate}T00:00:00+07:00`,
           months: monthsCount,
           paymentMethod: renewForm.paymentMethod,
           qrisProofWebp: renewForm.paymentMethod === 'QRIS' ? renewForm.qrisProofWebp : null,
@@ -536,6 +534,7 @@ export function MembersPage({
                   id={`${formId}-start`}
                   type="date"
                   value={newForm.startDate}
+                  required
                   onChange={(e) => setNewForm((p) => ({ ...p, startDate: e.target.value }))}
                   className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
                 />
@@ -1199,6 +1198,8 @@ export function MembersPage({
                     id={`${formId}-rstart`}
                     type="date"
                     value={renewForm.startDate}
+                    required
+                    min={getLocalDateKey(activeRenewMember.endDate)}
                     onChange={(e) => setRenewForm((p) => ({ ...p, startDate: e.target.value }))}
                     className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
                   />
@@ -1279,9 +1280,9 @@ export function MembersPage({
                     Disimpan sebagai Data Periode Baru Terpisah:
                   </p>
                   <p className="font-mono text-abyssal mt-0.5">
-                    {formatDate(`${renewForm.startDate}T00:00:00`)} -{' '}
+                    {formatDate(renewForm.startDate)} -{' '}
                     {formatDate(
-                      `${computeMembershipEndDateKey(renewForm.startDate, renewForm.months)}T00:00:00`
+                      computeMembershipEndDateKey(renewForm.startDate, renewForm.months)
                     )}{' '}
                     ({renewForm.months} Bulan)
                   </p>

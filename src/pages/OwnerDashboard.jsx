@@ -15,26 +15,14 @@ import {
   formatDateTime,
   formatRupiah,
   getLocalDateKey,
+  reportStartKey,
   isWithinOneHour,
 } from '../utils/formatters'
 import { t } from '../utils/i18n'
 import { useTodayKey } from '../utils/useTodayKey'
 
 function getPresetDates(preset, todayKey) {
-  const [y, m, d] = String(todayKey || getLocalDateKey(new Date().toISOString()))
-    .split('-')
-    .map(Number)
-  const baseDate = new Date(y, m - 1, d)
-  if (preset === 'today') {
-    return { startKey: todayKey, endKey: todayKey }
-  }
-  if (preset === 'last7Days') {
-    const start = new Date(baseDate)
-    start.setDate(start.getDate() - 6)
-    return { startKey: getLocalDateKey(start.toISOString()), endKey: todayKey }
-  }
-  const monthStart = new Date(baseDate.getFullYear(), baseDate.getMonth(), 1)
-  return { startKey: getLocalDateKey(monthStart.toISOString()), endKey: todayKey }
+  return { startKey: reportStartKey(preset, todayKey), endKey: todayKey }
 }
 
 const TEMPLATE_SNIPPETS = [

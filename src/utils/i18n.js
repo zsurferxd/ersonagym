@@ -182,7 +182,7 @@ const DICT = {
   receipt: 'Struk',
   // Shift
   shiftHoursBanner: 'Jam Operasional Shift: 07:00 - 18:00',
-  activeShiftBadge: 'Shift Berjalan (Otomatis)',
+  activeShiftBadge: 'Shift Berjalan',
   drawerRecap: 'Rekap Shift Berjalan',
   targetDrawer: 'Target Tunai Disetor',
   closeCashier: 'Tutup Shift',

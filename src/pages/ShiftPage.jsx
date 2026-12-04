@@ -13,6 +13,8 @@ export function ShiftPage({
   onRefresh,
 }) {
   const formId = useId()
+  const [openingCash, setOpeningCash] = useState('')
+  const [openingBusy, setOpeningBusy] = useState(false)
   const [actualCash, setActualCash] = useState('')
   const [closingNotes, setClosingNotes] = useState('')
   const [showConfirmClose, setShowConfirmClose] = useState(false)
@@ -47,6 +49,22 @@ export function ShiftPage({
   const isEarlyClose = isEarlyShiftCloseTime(nowTick)
   const canViewHistory = hasStaffPermission(profile, 'view_shift_history')
 
+  const handleOpenShift = async (event) => {
+    event.preventDefault()
+    setOpeningBusy(true)
+    setError('')
+    setClosedSuccessMsg('')
+    try {
+      await shiftRepo.openShift(Number(openingCash))
+      setOpeningCash('')
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal membuka shift.')
+    } finally {
+      setOpeningBusy(false)
+    }
+  }
+
   const handleConfirmCloseShift = async () => {
     if (!activeShift || !summary) return
     setClosingBusy(true)
@@ -64,7 +82,7 @@ export function ShiftPage({
       setActualCash('')
       setClosingNotes('')
       setClosedSuccessMsg(
-        'Laporan penutupan shift tersimpan. Perhitungan shift berikutnya otomatis dimulai dari sekarang.'
+        'Laporan penutupan shift tersimpan.'
       )
     } catch (err) {
       setError(err.message || 'Gagal menutup shift.')
@@ -94,9 +112,18 @@ export function ShiftPage({
       ) : null}
 
       {!activeShift ? (
-        <div className="rounded-lg border border-border-subtle bg-surface p-8 text-center text-sm text-ink-muted">
-          {t(lang, 'loadingData')}
-        </div>
+        <form onSubmit={handleOpenShift} className="max-w-md space-y-3 rounded-lg border border-border-subtle bg-surface p-5">
+          <h2 className="text-lg font-bold text-abyssal">Buka shift</h2>
+          <label htmlFor={`${formId}-opening`} className="block text-sm font-semibold">
+            Kas awal di laci (Rp)
+          </label>
+          <input id={`${formId}-opening`} type="number" min="0" max="2147483647" step="1" required
+            value={openingCash} onChange={(e) => setOpeningCash(e.target.value)}
+            className="min-h-[44px] w-full rounded-md border border-border-subtle px-3 font-mono" />
+          <button disabled={openingBusy} className="min-h-[44px] rounded-md bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60">
+            {openingBusy ? t(lang, 'saving') : 'Buka shift'}
+          </button>
+        </form>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
           {/* Active Continuous Shift Summary */}
@@ -113,10 +140,7 @@ export function ShiftPage({
                 </div>
                 <h2 className="text-lg font-bold text-abyssal mt-2">{t(lang, 'drawerRecap')}</h2>
                 <p className="font-mono text-xs text-ink-muted mt-0.5">
-                  {canViewHistory && closedShifts.length === 0
-                    ? 'Mulai perhitungan shift'
-                    : 'Dihitung sejak penutupan terakhir'}
-                  : {formatDateTime(activeShift.openedAt)}
+                  {formatDateTime(activeShift.openedAt)} · Kas awal: {formatRupiah(activeShift.openingCash)}
                 </p>
               </div>
               <span className="font-mono text-xs font-semibold text-abyssal tabular-nums">

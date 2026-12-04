@@ -3,29 +3,16 @@ import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { MediaImage } from '../components/MediaImage'
 import { QrisProofUpload } from '../components/QrisProofUpload'
 import { visitRepo } from '../repositories/visitRepo'
-import { formatDateTime, formatRupiah, getLocalDateKey, isWithinOneHour } from '../utils/formatters'
+import { formatDateTime, formatRupiah, reportStartKey, isWithinOneHour } from '../utils/formatters'
 import { t } from '../utils/i18n'
 import { useHistoryBack } from '../utils/useHistoryBack'
 import { useTodayKey } from '../utils/useTodayKey'
 
 function getRangeKeys(preset, customStart, customEnd, todayKey) {
-  const [y, m, d] = String(todayKey || getLocalDateKey(new Date().toISOString()))
-    .split('-')
-    .map(Number)
-  const baseDate = new Date(y, m - 1, d)
-  if (preset === 'last7Days') {
-    const start = new Date(baseDate)
-    start.setDate(start.getDate() - 6)
-    return { startKey: getLocalDateKey(start.toISOString()), endKey: todayKey }
-  }
-  if (preset === 'monthThis') {
-    const start = new Date(baseDate.getFullYear(), baseDate.getMonth(), 1)
-    return { startKey: getLocalDateKey(start.toISOString()), endKey: todayKey }
-  }
   if (preset === 'customRange') {
     return { startKey: customStart || todayKey, endKey: customEnd || todayKey }
   }
-  return { startKey: todayKey, endKey: todayKey }
+  return { startKey: reportStartKey(preset, todayKey), endKey: todayKey }
 }
 
 export function VisitorsPage({
@@ -137,8 +124,9 @@ export function VisitorsPage({
         totalAmount: finalTotal,
         items: [{ name: 'Tiket Harian Gym', qty: count, price: unitPrice }],
       },
-      onConfirm: async () => {
+      onConfirm: async (requestId) => {
         const res = await visitRepo.createWalkIn({
+          requestId,
           visitorName: labelName,
           qty: count,
           paymentMethod,

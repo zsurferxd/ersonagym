@@ -55,7 +55,7 @@ export const visitRepo = {
     )
   },
 
-  async createWalkIn({ visitorName, qty = 1, paymentMethod, qrisProofWebp = null, discountAmount = 0 }) {
+  async createWalkIn({ requestId, visitorName, qty = 1, paymentMethod, qrisProofWebp = null, discountAmount = 0 }) {
     const count = Math.max(1, Math.round(Number(qty) || 1))
     const labelName = visitorName?.trim() || 'Pengunjung Harian'
 
@@ -65,6 +65,7 @@ export const visitRepo = {
         : null
 
     const { data, error } = await supabase.rpc('create_walkin_atomic', {
+      p_request_id: requestId,
       p_visitor_name: labelName,
       p_qty: count,
       p_payment_method: paymentMethod,
@@ -84,16 +85,10 @@ export const visitRepo = {
 
   async attachQrisProof(visitId, qrisProofWebp) {
     const qrisProofUrl = qrisProofWebp ? await uploadWebpToR2(qrisProofWebp, 'qris') : null
-    const { data, error } = await supabase
-      .from('visits')
-      .update({ qris_proof_url: qrisProofUrl })
-      .eq('id', visitId)
-      .select(
-        'id, visitor_name, qty, unit_price, discount_amount, total_amount, payment_method, qris_proof_url, visited_at, shift_id, recorded_by, recorded_by_name'
-      )
-      .single()
+    const { error } = await supabase.rpc('attach_payment_proof', {
+      p_id: visitId, p_is_visit: true, p_url: qrisProofUrl,
+    })
 
     if (error) throw new Error(error.message || 'Gagal menyimpan bukti QRIS.')
-    return mapVisit(data)
   },
 }
