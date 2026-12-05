@@ -27,10 +27,8 @@ export function LoginPage({ onSignIn, lang = 'id' }) {
   }
 
   return (
-    <div className="min-h-screen bg-canvas flex flex-col justify-between px-4 py-8">
-      <div className="max-w-md w-full mx-auto" />
-
-      <main className="w-full max-w-md mx-auto">
+    <div className="fixed inset-0 flex flex-col items-center gap-4 overflow-y-auto overscroll-y-none bg-canvas px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-[calc(1rem+env(safe-area-inset-top))]">
+      <main className="mt-auto w-full max-w-md shrink-0">
         <div className="rounded-lg border border-border-subtle bg-surface overflow-hidden shadow-xs">
           <div className="bg-abyssal px-6 py-5 text-white border-b border-abyssal-soft">
             <div className="flex items-center justify-between gap-3">
@@ -43,7 +41,7 @@ export function LoginPage({ onSignIn, lang = 'id' }) {
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="p-6 space-y-5">
+          <form onSubmit={handleSubmit} className="space-y-4 p-4 sm:space-y-5 sm:p-6">
             <div>
               <h1 className="text-xl font-bold tracking-tight text-abyssal">
                 {t(lang, 'loginTitle')}
@@ -69,12 +67,11 @@ export function LoginPage({ onSignIn, lang = 'id' }) {
                 type="text"
                 name="username"
                 autoComplete="username"
-                autoFocus
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Username"
-                className="w-full min-h-[44px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal focus:border-brand-primary focus:outline-none"
+                className="w-full min-h-11 rounded-md border border-border-subtle bg-surface px-3 text-base text-abyssal focus:border-brand-primary sm:text-sm"
               />
             </div>
 
@@ -91,7 +88,7 @@ export function LoginPage({ onSignIn, lang = 'id' }) {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Password"
-                className="w-full min-h-[44px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal focus:border-brand-primary focus:outline-none"
+                className="w-full min-h-11 rounded-md border border-border-subtle bg-surface px-3 text-base text-abyssal focus:border-brand-primary sm:text-sm"
               />
             </div>
 
@@ -106,8 +103,14 @@ export function LoginPage({ onSignIn, lang = 'id' }) {
         </div>
       </main>
 
-      <footer className="max-w-md w-full mx-auto text-center text-xs text-ink-muted">
-        Sistem Operasional Costa Gym
+      <footer className="mb-auto shrink-0 text-center text-xs text-ink-muted">
+        <p>Sistem Operasional Costa Gym</p>
+        <p>
+          Dikembangkan oleh{' '}
+          <a href="https://ersona.site" className="inline-flex min-h-11 items-center font-semibold text-brand-primary-hover underline hover:text-abyssal">
+            ersona.site
+          </a>
+        </p>
       </footer>
     </div>
   )

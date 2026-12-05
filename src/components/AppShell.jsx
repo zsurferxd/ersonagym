@@ -169,7 +169,7 @@ export function AppShell({
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
         {/* Mobile Header */}
-        <header className="flex items-center justify-between gap-3 border-b border-abyssal-soft bg-abyssal px-4 pb-3 pt-[calc(.75rem+env(safe-area-inset-top))] text-white lg:hidden">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-abyssal-soft bg-abyssal px-4 pb-3 pt-[calc(.75rem+env(safe-area-inset-top))] text-white lg:hidden">
           <div className="min-w-0">
             <h1 className="text-lg font-extrabold leading-tight">{currentTabTitle}</h1>
             <p className="mt-0.5 truncate text-xs text-slate-300">
