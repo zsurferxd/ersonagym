@@ -13,6 +13,7 @@ do $$
 declare s public.shifts; m jsonb; r jsonb; walkin jsonb; item uuid; sale public.transactions;
   member_key uuid:=gen_random_uuid(); renew_key uuid:=gen_random_uuid(); walkin_key uuid:=gen_random_uuid();
   sale_key uuid:=gen_random_uuid(); starts timestamptz:=now(); renewed timestamptz; mid uuid; before_delete uuid;
+  custom_key uuid:=gen_random_uuid(); custom_end timestamptz:=starts+interval '45 days'; custom jsonb;
 begin
   assert not has_table_privilege(current_user,'public.shifts','UPDATE');
   assert not has_table_privilege(current_user,'public.transactions','DELETE');
@@ -49,6 +50,39 @@ begin
   r := public.renew_member_atomic(mid,renewed,null,1,'Transfer',null,'',5000,renew_key);
   assert (r#>>'{transaction,total_amount}')::int=170000 and r#>>'{member,id}'=mid::text;
   assert public.renew_member_atomic(mid,renewed,null,1,'Transfer',null,'',5000,renew_key)#>>'{period,id}'=r#>>'{period,id}';
+  custom := public.create_member_atomic(custom_end,'Custom','0800000002','',null,starts,
+    'Tunai',null,20000,custom_key);
+  assert (custom#>>'{member,start_date}')::timestamptz=starts;
+  assert (custom#>>'{member,end_date}')::timestamptz=custom_end;
+  assert (custom#>>'{period,end_date}')::timestamptz=custom_end;
+  assert (custom#>>'{period,months}')::int=1;
+  assert (custom#>>'{transaction,total_amount}')::int=155000;
+  assert (custom#>>'{transaction,discount_amount}')::int=20000;
+  assert public.create_member_atomic(custom_end,'Custom','0800000002','',null,starts,
+    'Tunai',null,20000,custom_key)#>>'{transaction,id}'=custom#>>'{transaction,id}';
+  begin
+    perform public.create_member_atomic(custom_end+interval '1 day','Custom','0800000002','',null,starts,
+      'Tunai',null,20000,custom_key);
+    raise exception 'ID pembayaran untuk tanggal berbeda seharusnya ditolak';
+  exception when raise_exception then
+    assert sqlerrm like 'ID pembayaran sudah digunakan%';
+  end;
+  begin
+    perform public.create_member_atomic(p_custom_end_date=>starts-interval '1 day',p_name=>'Custom',
+      p_phone=>'0800000002',p_start_date=>starts);
+    raise exception 'Rentang terbalik seharusnya ditolak';
+  exception when raise_exception then
+    assert sqlerrm like 'Tanggal berakhir tidak boleh lebih awal%';
+  end;
+  perform public.delete_new_member_atomic((custom#>>'{member,id}')::uuid);
+  begin
+    custom := public.create_member_atomic(p_custom_end_date=>starts+interval '2 days',p_name=>'Custom',
+      p_phone=>'0800000002',p_start_date=>starts+interval '1 day');
+    perform public.record_member_visit_by_token(custom#>>'{member,card_token}');
+    raise exception 'Check-in sebelum tanggal mulai seharusnya ditolak';
+  exception when raise_exception then
+    assert sqlerrm = 'Masa aktif member belum dimulai.';
+  end;
   m := public.create_member_atomic('Hapus','0800000001');
   before_delete := (m#>>'{member,id}')::uuid;
   perform public.delete_new_member_atomic(before_delete);

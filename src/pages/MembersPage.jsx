@@ -71,6 +71,7 @@ export function MembersPage({
     photoWebp: null,
     months: 1,
     startDate: todayKey,
+    endDate: '',
     paymentMethod: 'Tunai',
     discount: '',
     qrisProofWebp: null,
@@ -96,6 +97,13 @@ export function MembersPage({
 
   const canEditMembers = hasStaffPermission(profile, 'edit_members')
   const monthlyPrice = settings?.memberMonthlyPrice ?? 175000
+  const isCustomDuration = newForm.months === 'custom'
+  const newMemberBillableMonths = isCustomDuration ? 1 : newForm.months
+  const newMemberGross = newMemberBillableMonths * monthlyPrice
+  const newMemberDiscount = Math.min(newMemberGross, Number(newForm.discount) || 0)
+  const newMemberEndDate = isCustomDuration
+    ? newForm.endDate
+    : computeMembershipEndDateKey(newForm.startDate, newForm.months)
 
   const [deleteVisitTarget, setDeleteVisitTarget] = useState(null)
   const [statusMessage, setStatusMessage] = useState('')
@@ -280,13 +288,6 @@ export function MembersPage({
 
   const handleCreateSubmit = (e) => {
     e.preventDefault()
-    const monthsCount = Math.max(1, Number(newForm.months) || 1)
-    const grossTotal = monthsCount * monthlyPrice
-    const discountAmount = Math.min(
-      grossTotal,
-      Math.max(0, Math.round(Number(newForm.discount) || 0))
-    )
-    const finalTotal = Math.max(0, grossTotal - discountAmount)
 
     onPreviewReceipt({
       defaultWhatsappPhone: newForm.phone,
@@ -295,12 +296,12 @@ export function MembersPage({
         category: 'Membership',
         customerName: newForm.name.trim(),
         paymentMethod: newForm.paymentMethod,
-        discountAmount,
-        totalAmount: finalTotal,
+        discountAmount: newMemberDiscount,
+        totalAmount: newMemberGross - newMemberDiscount,
         items: [
           {
-            name: `Membership Baru (${monthsCount} Bulan)`,
-            qty: monthsCount,
+            name: `Membership Baru (${newMemberBillableMonths} Bulan)`,
+            qty: newMemberBillableMonths,
             price: monthlyPrice,
           },
         ],
@@ -313,12 +314,13 @@ export function MembersPage({
           notes: newForm.notes.trim(),
           photoWebp: newForm.photoWebp,
           startDate: `${newForm.startDate}T00:00:00+07:00`,
-          months: monthsCount,
+          endDate: isCustomDuration ? `${newMemberEndDate}T23:59:59+07:00` : null,
+          months: newMemberBillableMonths,
           paymentMethod: newForm.paymentMethod,
           qrisProofWebp: ['QRIS', 'Transfer'].includes(newForm.paymentMethod)
             ? newForm.qrisProofWebp
             : null,
-          discountAmount,
+          discountAmount: newMemberDiscount,
         })
         const today = getLocalDateKey(new Date().toISOString())
         setNewForm({
@@ -328,6 +330,7 @@ export function MembersPage({
           photoWebp: null,
           months: 1,
           startDate: today,
+          endDate: '',
           paymentMethod: 'Tunai',
           discount: '',
           qrisProofWebp: null,
@@ -563,7 +566,10 @@ export function MembersPage({
                 <select
                   id={`${formId}-months`}
                   value={newForm.months}
-                  onChange={(e) => setNewForm((p) => ({ ...p, months: Number(e.target.value) }))}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    setNewForm((p) => ({ ...p, months: value === 'custom' ? value : Number(value) }))
+                  }}
                   className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-medium text-abyssal"
                 >
                   {[1, 2, 3, 6, 12].map((m) => (
@@ -571,7 +577,11 @@ export function MembersPage({
                       {m} {t(lang, 'months')}
                     </option>
                   ))}
+                  <option value="custom">Custom</option>
                 </select>
+                {isCustomDuration ? (
+                  <p className="mt-1 text-xs text-ink-muted">Tarif 1 bulan. Diskon bisa diisi manual.</p>
+                ) : null}
               </div>
 
               <div>
@@ -587,6 +597,23 @@ export function MembersPage({
                   className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
                 />
               </div>
+
+              {isCustomDuration ? (
+                <div>
+                  <label htmlFor={`${formId}-end`} className="block text-xs font-semibold text-abyssal mb-1">
+                    {t(lang, 'activeUntil')}
+                  </label>
+                  <input
+                    id={`${formId}-end`}
+                    type="date"
+                    value={newForm.endDate}
+                    min={newForm.startDate}
+                    required
+                    onChange={(e) => setNewForm((p) => ({ ...p, endDate: e.target.value }))}
+                    className="w-full min-w-0 min-h-[44px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                  />
+                </div>
+              ) : null}
 
               <div>
                 <label htmlFor={`${formId}-pay`} className="block text-xs font-semibold text-abyssal mb-1">
@@ -620,7 +647,7 @@ export function MembersPage({
                   id={`${formId}-discount`}
                   type="number"
                   min={0}
-                  max={newForm.months * monthlyPrice}
+                  max={newMemberGross}
                   step={1}
                   value={newForm.discount}
                   onChange={(e) =>
@@ -658,27 +685,19 @@ export function MembersPage({
               <div className="text-xs text-ink-muted">
                 {t(lang, 'endsOn')}:{' '}
                 <span className="font-mono font-semibold text-abyssal">
-                  {computeMembershipEndDateKey(newForm.startDate, newForm.months)}
+                  {newMemberEndDate || '-'}
                 </span>
               </div>
               <div className="flex items-center gap-4">
                 <div className="text-right">
-                  {Number(newForm.discount || 0) > 0 ? (
+                  {newMemberDiscount > 0 ? (
                     <p className="font-mono text-[11px] text-emerald-700 tabular-nums">
                       Diskon -
-                      {formatRupiah(
-                        Math.min(newForm.months * monthlyPrice, Number(newForm.discount) || 0)
-                      )}
+                      {formatRupiah(newMemberDiscount)}
                     </p>
                   ) : null}
                   <span className="font-mono text-base font-extrabold text-abyssal tabular-nums">
-                    {formatRupiah(
-                      Math.max(
-                        0,
-                        newForm.months * monthlyPrice -
-                          Math.min(newForm.months * monthlyPrice, Number(newForm.discount) || 0)
-                      )
-                    )}
+                    {formatRupiah(newMemberGross - newMemberDiscount)}
                   </span>
                 </div>
                 <button
@@ -1296,7 +1315,7 @@ export function MembersPage({
                       ? 'bg-red-50 text-[#B91C1C] border border-red-200'
                       : activeRenewMember.status === 'hampir_habis'
                         ? 'bg-[#FEF3C7] text-[#92400E] border border-amber-300'
-                        : 'bg-[#F0FDF4] text-[#15803D] border border-emerald-200'
+                      : 'bg-[#F0FDF4] text-[#15803D] border border-emerald-200'
                   }`}
                 >
                   {activeRenewMember.status === 'expired'

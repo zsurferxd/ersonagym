@@ -102,7 +102,7 @@ const DICT = {
   remove: 'Hapus',
   // Members
   searchMemberPlaceholder: 'Cari nama, kode CST, nomor HP, atau catatan...',
-  addMember: 'Tambah Member',
+  addMember: 'Tambah Member Baru',
   addLegacyMember: 'Tambah Member Lama',
   legacyMemberTitle: 'Tambah Member Lama (Migrasi)',
   legacyMemberHint:
