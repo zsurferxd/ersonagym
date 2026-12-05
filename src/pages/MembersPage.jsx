@@ -484,17 +484,19 @@ export function MembersPage({
           >
             {showNewForm ? t(lang, 'cancel') : `+ ${t(lang, 'addMember')}`}
           </button>
-          <button
-            type="button"
-            onClick={() => {
-              setShowNewForm(false)
-              setLegacyError('')
-              setShowLegacyForm((prev) => !prev)
-            }}
-            className="min-h-[42px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
-          >
-            {showLegacyForm ? t(lang, 'cancel') : `+ ${t(lang, 'addLegacyMember')}`}
-          </button>
+          {canEditMembers ? (
+            <button
+              type="button"
+              onClick={() => {
+                setShowNewForm(false)
+                setLegacyError('')
+                setShowLegacyForm((prev) => !prev)
+              }}
+              className="min-h-[42px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+            >
+              {showLegacyForm ? t(lang, 'cancel') : `+ ${t(lang, 'addLegacyMember')}`}
+            </button>
+          ) : null}
         </div>
       </div>
 
