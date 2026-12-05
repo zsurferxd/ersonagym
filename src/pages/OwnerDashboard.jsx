@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { StaffManagementSection } from '../components/StaffManagementSection'
-import { hasStaffPermission } from '../repositories/authRepo'
+import { canDirectDeleteHistory, hasStaffPermission } from '../repositories/authRepo'
 import { ledgerRepo } from '../repositories/ledgerRepo'
 import { posRepo } from '../repositories/posRepo'
 import {
@@ -16,7 +16,6 @@ import {
   formatRupiah,
   getLocalDateKey,
   reportStartKey,
-  isWithinOneHour,
 } from '../utils/formatters'
 import { t } from '../utils/i18n'
 import { useTodayKey } from '../utils/useTodayKey'
@@ -714,7 +713,7 @@ export function OwnerDashboard({
                     </thead>
                     <tbody className="divide-y divide-border-subtle text-xs">
                       {(showAllLedgerRows ? combinedRows : combinedRows.slice(0, 80)).map((row) => {
-                        const canDirectTxDelete = isOwner || isWithinOneHour(row.createdAt)
+                        const canDirectTxDelete = canDirectDeleteHistory(profile, row.createdAt)
                         return (
                           <tr key={`${row.kind}-${row.id}`} className="hover:bg-canvas/60">
                             <td className="py-3 px-4 font-mono text-ink-muted tabular-nums whitespace-nowrap">
@@ -968,7 +967,7 @@ export function OwnerDashboard({
 
       <DeleteOrRequestModal
         item={deleteTxTarget}
-        isOwner={isOwner}
+        profile={profile}
         onClose={() => setDeleteTxTarget(null)}
         onSuccess={async (msg) => {
           setActionFeedback(msg)

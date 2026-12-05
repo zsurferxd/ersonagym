@@ -1241,7 +1241,7 @@ export function DataPage({
 
       <DeleteOrRequestModal
         item={deleteTarget}
-        isOwner
+        profile={profile}
         onClose={() => setDeleteTarget(null)}
         onSuccess={async (msg) => {
           setFeedback({ type: 'success', text: msg })

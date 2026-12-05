@@ -2,8 +2,9 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { MediaImage } from '../components/MediaImage'
 import { QrisProofUpload } from '../components/QrisProofUpload'
+import { canDirectDeleteHistory } from '../repositories/authRepo'
 import { visitRepo } from '../repositories/visitRepo'
-import { formatDateTime, formatRupiah, reportStartKey, isWithinOneHour } from '../utils/formatters'
+import { formatDateTime, formatRupiah, reportStartKey } from '../utils/formatters'
 import { t } from '../utils/i18n'
 import { useHistoryBack } from '../utils/useHistoryBack'
 import { useTodayKey } from '../utils/useTodayKey'
@@ -60,7 +61,6 @@ export function VisitorsPage({
   )
   useHistoryBack(Boolean(deleteTarget), () => setDeleteTarget(null), 'visitor-delete')
 
-  const isOwner = profile?.role === 'owner'
 
   useEffect(() => {
     if (!activeVisitProofModal) return undefined
@@ -437,12 +437,12 @@ export function VisitorsPage({
                             })
                           }
                           className={`min-h-[30px] rounded border px-2.5 text-[11px] font-semibold ${
-                            isOwner || isWithinOneHour(v.visitedAt)
+                            canDirectDeleteHistory(profile, v.visitedAt)
                               ? 'border-red-200 bg-surface text-signal-danger hover:bg-red-50'
                               : 'border-amber-300 bg-[#FEF3C7] text-[#92400E] hover:bg-amber-200'
                           }`}
                         >
-                          {isOwner || isWithinOneHour(v.visitedAt) ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
+                          {canDirectDeleteHistory(profile, v.visitedAt) ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
                         </button>
                       </div>
                     </td>
@@ -532,7 +532,7 @@ export function VisitorsPage({
 
       <DeleteOrRequestModal
         item={deleteTarget}
-        isOwner={isOwner}
+        profile={profile}
         onClose={() => setDeleteTarget(null)}
         onSuccess={async (msg) => {
           setStatusMessage(msg)

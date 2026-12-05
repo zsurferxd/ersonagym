@@ -2,8 +2,9 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { MediaImage } from '../components/MediaImage'
 import { QrisProofUpload } from '../components/QrisProofUpload'
+import { canDirectDeleteHistory } from '../repositories/authRepo'
 import { posRepo } from '../repositories/posRepo'
-import { formatDateTime, formatRupiah, getLocalDateKey, isWithinOneHour } from '../utils/formatters'
+import { formatDateTime, formatRupiah, getLocalDateKey } from '../utils/formatters'
 import { t } from '../utils/i18n'
 import { useHistoryBack } from '../utils/useHistoryBack'
 
@@ -60,7 +61,6 @@ export function PosPage({
   const [statusMessage, setStatusMessage] = useState('')
   const [error, setError] = useState('')
 
-  const isOwner = profile?.role === 'owner'
 
   useEffect(() => {
     if (!activeTxProofModal) return undefined
@@ -761,12 +761,12 @@ export function PosPage({
                             })
                           }
                           className={`min-h-[30px] rounded border px-2.5 text-[11px] font-semibold ${
-                            isOwner || isWithinOneHour(tx.createdAt)
+                            canDirectDeleteHistory(profile, tx.createdAt)
                               ? 'border-red-200 bg-surface text-signal-danger hover:bg-red-50'
                               : 'border-amber-300 bg-[#FEF3C7] text-[#92400E] hover:bg-amber-200'
                           }`}
                         >
-                          {isOwner || isWithinOneHour(tx.createdAt) ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
+                          {canDirectDeleteHistory(profile, tx.createdAt) ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
                         </button>
                       </div>
                     </td>
@@ -872,7 +872,7 @@ export function PosPage({
 
       <DeleteOrRequestModal
         item={deleteTarget}
-        isOwner={isOwner}
+        profile={profile}
         onClose={() => setDeleteTarget(null)}
         onSuccess={async (msg) => {
           setStatusMessage(msg)

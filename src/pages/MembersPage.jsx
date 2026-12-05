@@ -3,7 +3,7 @@ import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { MemberDetailModal } from '../components/MemberDetailModal'
 import { QrCheckInModal } from '../components/QrCheckInModal'
 import { QrisProofUpload } from '../components/QrisProofUpload'
-import { hasStaffPermission } from '../repositories/authRepo'
+import { canDirectDeleteHistory, hasStaffPermission } from '../repositories/authRepo'
 import { memberRepo } from '../repositories/memberRepo'
 import {
   buildWhatsAppUrl,
@@ -13,7 +13,6 @@ import {
   formatDateTime,
   formatRupiah,
   getLocalDateKey,
-  isWithinOneHour,
 } from '../utils/formatters'
 import { t } from '../utils/i18n'
 import { useHistoryBack } from '../utils/useHistoryBack'
@@ -86,7 +85,6 @@ export function MembersPage({
   const canEditMembers = hasStaffPermission(profile, 'edit_members')
   const monthlyPrice = settings?.memberMonthlyPrice ?? 175000
 
-  const isOwner = profile?.role === 'owner'
   const [deleteVisitTarget, setDeleteVisitTarget] = useState(null)
   const [statusMessage, setStatusMessage] = useState('')
   const [activitySearch, setActivitySearch] = useState('')
@@ -707,7 +705,7 @@ export function MembersPage({
                     ? filteredMemberVisits
                     : filteredMemberVisits.slice(0, 80)
                   ).map((item) => {
-                    const directDelete = isOwner || isWithinOneHour(item.visitedAt)
+                    const directDelete = canDirectDeleteHistory(profile, item.visitedAt)
                     return (
                       <tr key={item.id} className="hover:bg-canvas/60">
                         <td className="py-3 px-4 font-mono text-ink-muted tabular-nums whitespace-nowrap">
@@ -1370,7 +1368,7 @@ export function MembersPage({
 
       <DeleteOrRequestModal
         item={deleteVisitTarget}
-        isOwner={isOwner}
+        profile={profile}
         onClose={() => setDeleteVisitTarget(null)}
         onSuccess={async (msg) => {
           setStatusMessage(msg)

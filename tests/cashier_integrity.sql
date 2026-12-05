@@ -61,5 +61,30 @@ begin
   assert not exists(select from public.shifts where status='open');
   assert public.run_retention_cleanup();
   assert not public.run_retention_cleanup();
+  assert public.staff_soft_delete_recent_item('transaction', sale.id, 'Salah input');
+  assert exists(select from public.transactions where id=sale.id and deleted_at is not null);
+end $$;
+
+reset role;
+update public.profiles set permissions = permissions || '{"edit_transactions":false}'::jsonb
+where id = '3b2cc6c4-6e90-4d83-98b7-000000000001';
+set local role authenticated;
+do $$
+declare target uuid;
+begin
+  assert not has_function_privilege(current_user,
+    'private.staff_soft_delete_recent_item(text,uuid,text)', 'execute');
+  select id into strict target from public.transactions
+  where category = 'Tiket Harian' and deleted_at is null;
+  begin
+    perform public.staff_soft_delete_recent_item('transaction', target, 'Salah input');
+    raise exception 'Hapus langsung seharusnya ditolak';
+  exception when raise_exception then
+    assert sqlerrm like 'Izin edit transaksi diperlukan%';
+  end;
+  assert exists(select from public.transactions where id=target and deleted_at is null);
+  insert into public.deletion_requests(target_type, target_id, target_summary, reason, status)
+    values ('transaction', target, 'Tiket Harian', 'Salah input', 'pending');
+  assert exists(select from public.deletion_requests where target_id=target and status='pending');
 end $$;
 rollback;

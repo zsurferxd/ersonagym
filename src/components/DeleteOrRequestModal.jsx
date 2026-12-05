@@ -1,8 +1,9 @@
 import { useEffect, useId, useState } from 'react'
+import { canDirectDeleteHistory } from '../repositories/authRepo'
 import { trashRepo } from '../repositories/trashRepo'
-import { formatRupiah, isWithinOneHour } from '../utils/formatters'
+import { formatRupiah } from '../utils/formatters'
 
-function DeleteOrRequestDialog({ item, isOwner, onClose, onSuccess }) {
+function DeleteOrRequestDialog({ item, profile, onClose, onSuccess }) {
   const inputId = useId()
   const [reason, setReason] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -16,14 +17,15 @@ function DeleteOrRequestDialog({ item, isOwner, onClose, onSuccess }) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [submitting, onClose])
 
-  const canDirectDelete = isOwner || isWithinOneHour(item?.occurredAt)
+  const isOwner = profile?.role === 'owner'
+  const canDirectDelete = canDirectDeleteHistory(profile, item.occurredAt)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
     setSubmitting(true)
     try {
-      if (isOwner) {
+      if (isOwner && canDirectDelete) {
         await trashRepo.ownerSoftDelete({
           targetType: item.targetType,
           targetId: item.targetId,
@@ -79,7 +81,7 @@ function DeleteOrRequestDialog({ item, isOwner, onClose, onSuccess }) {
                 ? 'Laporan keuangan otomatis menyesuaikan dan data dapat dipulihkan dari Tong Sampah.'
                 : canDirectDelete
                   ? 'Data baru dibuat kurang dari 1 jam sehingga dapat langsung dihapus.'
-                  : 'Data sudah lebih dari 1 jam. Penghapusan harus disetujui Owner.'}
+                  : 'Penghapusan harus disetujui Owner.'}
             </p>
           </div>
           <button
@@ -162,7 +164,7 @@ function DeleteOrRequestDialog({ item, isOwner, onClose, onSuccess }) {
  */
 export function DeleteOrRequestModal({
   item,
-  isOwner = false,
+  profile,
   onClose,
   onSuccess,
 }) {
@@ -172,7 +174,7 @@ export function DeleteOrRequestModal({
     <DeleteOrRequestDialog
       key={`${item.targetType}-${item.targetId}-${item.occurredAt || ''}`}
       item={item}
-      isOwner={isOwner}
+      profile={profile}
       onClose={onClose}
       onSuccess={onSuccess}
     />

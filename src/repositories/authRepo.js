@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase'
+import { isWithinOneHour } from '../utils/formatters'
 
 const STAFF_EMAIL_DOMAIN = 'costagym.local'
 
@@ -25,6 +26,11 @@ export function hasStaffPermission(profile, permKey) {
   if (!profile || !profile.isActive) return false
   if (profile.role === 'owner') return true
   return Boolean(profile.permissions?.[permKey])
+}
+
+export function canDirectDeleteHistory(profile, occurredAt) {
+  return hasStaffPermission(profile, 'edit_transactions') &&
+    (profile.role === 'owner' || isWithinOneHour(occurredAt))
 }
 
 function mapProfile(row) {
