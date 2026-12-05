@@ -643,7 +643,8 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
         </div>
       ) : null}
 
-      {createPortal(
+      {tab === 'report'
+        ? createPortal(
         <div id="stock-report-print-sheet" className="hidden font-sans text-abyssal">
           <div className="text-center border-b border-slate-400 pb-2 mb-3">
             <p className="text-base font-extrabold tracking-[0.14em] uppercase">COSTA GYM</p>
@@ -682,7 +683,8 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
           </table>
         </div>,
         document.body
-      )}
+      )
+        : null}
     </div>
   )
 }
