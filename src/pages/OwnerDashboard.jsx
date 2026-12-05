@@ -455,11 +455,10 @@ export function OwnerDashboard({
               key={tab.id}
               type="button"
               onClick={() => setDashboardSection(tab.id)}
-              className={`min-h-[40px] rounded-md px-4 text-xs sm:text-sm font-semibold transition-colors ${
-                active
-                  ? 'bg-brand-primary text-white'
-                  : 'bg-canvas text-ink-muted hover:bg-surface-muted hover:text-abyssal'
-              }`}
+              className={`min-h-[40px] rounded-md px-4 text-xs sm:text-sm font-semibold transition-colors ${active
+                ? 'bg-brand-primary text-white'
+                : 'bg-canvas text-ink-muted hover:bg-surface-muted hover:text-abyssal'
+                }`}
             >
               {tab.label}
             </button>
@@ -495,11 +494,10 @@ export function OwnerDashboard({
                   key={key}
                   type="button"
                   onClick={() => setPreset(key)}
-                  className={`min-h-[38px] rounded-md px-3 text-xs font-semibold transition-colors ${
-                    preset === key
-                      ? 'bg-abyssal text-white'
-                      : 'bg-canvas text-ink-muted hover:text-abyssal hover:bg-surface-muted'
-                  }`}
+                  className={`min-h-[38px] rounded-md px-3 text-xs font-semibold transition-colors ${preset === key
+                    ? 'bg-abyssal text-white'
+                    : 'bg-canvas text-ink-muted hover:text-abyssal hover:bg-surface-muted'
+                    }`}
                 >
                   {t(lang, key)}
                 </button>
@@ -652,11 +650,10 @@ export function OwnerDashboard({
                           {bar.total > 0 ? Math.round(bar.total / 1000) + 'k' : '0'}
                         </span>
                         <div
-                          className={`w-full max-w-[36px] rounded-t transition-colors ${
-                            bar.total > 0
-                              ? 'bg-abyssal group-hover:bg-brand-primary'
-                              : 'bg-surface-muted'
-                          }`}
+                          className={`w-full max-w-[36px] rounded-t transition-colors ${bar.total > 0
+                            ? 'bg-abyssal group-hover:bg-brand-primary'
+                            : 'bg-surface-muted'
+                            }`}
                           style={{ height: `${bar.total > 0 ? pct : 3}%` }}
                         />
                         <span className="font-mono text-[11px] font-medium text-ink-muted">
@@ -681,9 +678,8 @@ export function OwnerDashboard({
                       setLedgerType('expense')
                       setLedgerCategory('Operasional')
                     }}
-                    className={`min-h-[32px] rounded px-3 text-xs font-semibold ${
-                      ledgerType === 'expense' ? 'bg-abyssal text-white' : 'text-ink-muted'
-                    }`}
+                    className={`min-h-[32px] rounded px-3 text-xs font-semibold ${ledgerType === 'expense' ? 'bg-abyssal text-white' : 'text-ink-muted'
+                      }`}
                   >
                     {t(lang, 'expense')}
                   </button>
@@ -693,9 +689,8 @@ export function OwnerDashboard({
                       setLedgerType('income')
                       setLedgerCategory('Lainnya')
                     }}
-                    className={`min-h-[32px] rounded px-3 text-xs font-semibold ${
-                      ledgerType === 'income' ? 'bg-brand-primary text-white' : 'text-ink-muted'
-                    }`}
+                    className={`min-h-[32px] rounded px-3 text-xs font-semibold ${ledgerType === 'income' ? 'bg-brand-primary text-white' : 'text-ink-muted'
+                      }`}
                   >
                     {t(lang, 'income')}
                   </button>
@@ -823,11 +818,10 @@ export function OwnerDashboard({
                       key={f.id}
                       type="button"
                       onClick={() => setTxFilter(f.id)}
-                      className={`min-h-[32px] rounded px-2.5 text-xs font-semibold ${
-                        txFilter === f.id
-                          ? 'bg-abyssal text-white'
-                          : 'bg-canvas text-ink-muted hover:text-abyssal'
-                      }`}
+                      className={`min-h-[32px] rounded px-2.5 text-xs font-semibold ${txFilter === f.id
+                        ? 'bg-abyssal text-white'
+                        : 'bg-canvas text-ink-muted hover:text-abyssal'
+                        }`}
                     >
                       {f.label}
                     </button>
@@ -870,11 +864,10 @@ export function OwnerDashboard({
                               {row.recordedByName || 'Staf Costa Gym'}
                             </td>
                             <td
-                              className={`py-3 px-4 text-right font-mono font-bold tabular-nums whitespace-nowrap ${
-                                row.type === 'expense'
-                                  ? 'text-signal-danger'
-                                  : 'text-signal-success'
-                              }`}
+                              className={`py-3 px-4 text-right font-mono font-bold tabular-nums whitespace-nowrap ${row.type === 'expense'
+                                ? 'text-signal-danger'
+                                : 'text-signal-success'
+                                }`}
                             >
                               {row.type === 'expense' ? '-' : '+'}
                               {formatRupiah(row.amount)}
@@ -893,11 +886,10 @@ export function OwnerDashboard({
                                       occurredAt: row.createdAt,
                                     })
                                   }
-                                  className={`min-h-[30px] rounded border px-2.5 text-[11px] font-semibold ${
-                                    canDirectTxDelete
-                                      ? 'border-red-200 bg-surface text-signal-danger hover:bg-red-50'
-                                      : 'border-amber-300 bg-[#FEF3C7] text-[#92400E] hover:bg-amber-200'
-                                  }`}
+                                  className={`min-h-[30px] rounded border px-2.5 text-[11px] font-semibold ${canDirectTxDelete
+                                    ? 'border-red-200 bg-surface text-signal-danger hover:bg-red-50'
+                                    : 'border-amber-300 bg-[#FEF3C7] text-[#92400E] hover:bg-amber-200'
+                                    }`}
                                 >
                                   {canDirectTxDelete ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
                                 </button>
@@ -1159,11 +1151,10 @@ export function OwnerDashboard({
                               disabled={!canManagePricing}
                               aria-pressed={active}
                               onClick={() => toggleScheduleDay(schedule.id, day.value)}
-                              className={`min-h-[32px] rounded px-2.5 text-[11px] font-semibold disabled:opacity-60 ${
-                                active
-                                  ? 'bg-abyssal text-white'
-                                  : 'bg-surface text-ink-muted border border-border-subtle'
-                              }`}
+                              className={`min-h-[32px] rounded px-2.5 text-[11px] font-semibold disabled:opacity-60 ${active
+                                ? 'bg-abyssal text-white'
+                                : 'bg-surface text-ink-muted border border-border-subtle'
+                                }`}
                             >
                               {day.label}
                             </button>
@@ -1219,7 +1210,7 @@ export function OwnerDashboard({
 
               <div className="space-y-2">
                 <p className="text-xs font-semibold text-abyssal">
-                  Override Tanggal Tertentu (Hari Libur)
+                  Tanggal khusus
                 </p>
                 {pricingConfig.overrides.length === 0 ? (
                   <p className="text-xs text-ink-muted">
