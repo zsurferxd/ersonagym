@@ -10,7 +10,7 @@ import { mapTransaction } from './posRepo'
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const MEMBER_SELECT =
-  'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, membership_history, created_by, created_by_name, created_at, member_visits(id, visited_at, method, recorded_by_name, deleted_at), membership_periods(id, member_id, action_type, months, start_date, end_date, price_per_month, discount_amount, total_amount, payment_method, transaction_id, recorded_by_name, notes, created_at)'
+  'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, custom_registration, membership_history, created_by, created_by_name, created_at, member_visits(id, visited_at, method, recorded_by_name, deleted_at), membership_periods(id, member_id, action_type, months, start_date, end_date, price_per_month, discount_amount, total_amount, payment_method, transaction_id, recorded_by_name, notes, created_at)'
 
 export function canModifyNewMember(member) {
   if (!member?.createdAt) return false
@@ -72,7 +72,8 @@ function mapMemberRow(row) {
     visitHistory,
     visitCount: visitHistory.length,
     lastVisitAt: visitHistory[0]?.visitedAt || null,
-    status: getMemberStatus(row.end_date),
+    customRegistration: row.custom_registration,
+    status: getMemberStatus(row.end_date, row.membership_history?.[0]?.startDate || row.start_date),
     createdBy: row.created_by || null,
     createdByName: row.created_by_name || '',
     createdAt: row.created_at,
@@ -124,7 +125,7 @@ export const memberRepo = {
       name: data.name,
       startDate: data.start_date,
       endDate: data.end_date,
-      status: getMemberStatus(data.end_date),
+      status: getMemberStatus(data.end_date, data.first_start || data.start_date),
     }
   },
 

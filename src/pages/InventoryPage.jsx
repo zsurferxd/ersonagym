@@ -468,7 +468,7 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
                         </td>
                         <td className="py-3 px-4">
                           <span className="rounded border border-border-subtle bg-canvas px-2 py-0.5 font-semibold text-abyssal">
-                            {MOVE_LABEL[movement.type] || movement.type}
+                            {movement.saleReversal ? (movement.qty > 0 ? 'Pembatalan penjualan' : 'Pemulihan penjualan') : MOVE_LABEL[movement.type] || movement.type}
                           </span>
                         </td>
                         <td

@@ -26,7 +26,7 @@ export function MemberCard({ member, lang = 'id' }) {
           cls: 'bg-[#FEF3C7] text-[#92400E] border border-amber-300',
         }
       : {
-          label: 'AKTIF',
+          label: member.status === 'belum_aktif' ? 'BELUM AKTIF' : 'AKTIF',
           cls: 'bg-[#F0FDF4] text-[#15803D] border border-emerald-200',
         }
 

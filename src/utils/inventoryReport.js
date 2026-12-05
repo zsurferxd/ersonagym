@@ -29,6 +29,7 @@ export function computeStockReport(items = [], movements = [], startKey, endKey)
       if (m.type === 'in') masuk += m.qty
       else if (m.type === 'out') keluar += m.qty
       else if (m.type === 'sale') penjualan += m.qty
+      else if (m.saleReversal) penjualan -= m.qty
       else opname += m.qty
     })
 

@@ -22,6 +22,7 @@ function mapMovement(row) {
     id: row.id,
     itemId: row.item_id,
     type: row.type,
+    saleReversal: row.sale_reversal,
     qty: Number(row.qty) || 0,
     unitCost: Number(row.unit_cost) || 0,
     note: row.note || '',
@@ -52,7 +53,7 @@ export const inventoryRepo = {
       supabase
         .from('inventory_movements')
         .select(
-          'id, item_id, type, qty, unit_cost, note, ref_transaction_id, recorded_by_name, created_at'
+          'id, item_id, type, qty, unit_cost, note, ref_transaction_id, recorded_by_name, created_at, sale_reversal'
         )
         .order('created_at', { ascending: false })
         .order('id', { ascending: true })

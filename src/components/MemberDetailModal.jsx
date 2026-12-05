@@ -42,6 +42,7 @@ export function MemberDetailModal({
   const [editingPeriod, setEditingPeriod] = useState(false)
   const [periodForm, setPeriodForm] = useState(() => ({
     months: member?.membershipPeriods?.[0]?.months || 1,
+    endDate: member?.endDate ? getLocalDateKey(member.endDate) : '',
     startDate: member?.startDate
       ? getLocalDateKey(member.startDate)
       : getLocalDateKey(new Date().toISOString()),
@@ -66,7 +67,9 @@ export function MemberDetailModal({
 
   const publicCardUrl = getPublicMemberCardUrl(member.cardToken)
   const within24h = canModifyNewMember(member)
-  const correctedEndKey = computeMembershipEndDateKey(periodForm.startDate, periodForm.months)
+  const dateOnly = member.customRegistration || member.membershipHistory?.[0]?.note === 'Member lama (migrasi sistem)'
+  const canCorrect = canEditMembers && within24h && !member.membershipPeriods?.some(p => p.actionType === 'renew')
+  const correctedEndKey = dateOnly ? periodForm.endDate : computeMembershipEndDateKey(periodForm.startDate, periodForm.months)
 
   const handleCopy = async () => {
     try {
@@ -329,7 +332,7 @@ export function MemberDetailModal({
                   {editingProfile ? t(lang, 'cancel') : t(lang, 'editBtn')}
                 </button>
               ) : null}
-              {canEditMembers && within24h ? (
+              {canCorrect ? (
                 <button
                   type="button"
                   onClick={() => setEditingPeriod((prev) => !prev)}
@@ -464,21 +467,21 @@ export function MemberDetailModal({
               </div>
             )}
 
-            {editingPeriod && canEditMembers && within24h ? (
+            {editingPeriod && canCorrect ? (
               <form
                 onSubmit={handleSavePeriodCorrection}
                 className="rounded-md border border-amber-300 bg-[#FEF3C7]/60 p-4 space-y-3"
               >
                 <div>
                   <p className="text-xs font-bold text-[#92400E]">
-                    Koreksi Salah Pilih Masa Aktif (Khusus Member Baru &lt; 24 Jam)
+                    Koreksi masa aktif (24 jam pertama)
                   </p>
                   <p className="text-[11px] text-[#92400E] mt-0.5">
-                    Perubahan ini langsung memperbaiki masa aktif dan nominal transaksi pendaftaran awal.
+                    {dateOnly ? 'Hanya tanggal yang berubah. Tidak ada perubahan pembayaran.' : 'Perubahan ini memperbaiki masa aktif dan nominal transaksi pendaftaran awal.'}
                   </p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
+                  {!dateOnly && <div>
                     <label
                       htmlFor={`${formId}-corr-months`}
                       className="block text-xs font-semibold text-abyssal mb-1"
@@ -499,7 +502,7 @@ export function MemberDetailModal({
                         </option>
                       ))}
                     </select>
-                  </div>
+                  </div>}
                   <div>
                     <label
                       htmlFor={`${formId}-corr-start`}
@@ -517,10 +520,14 @@ export function MemberDetailModal({
                     />
                   </div>
                   <div>
-                    <p className="text-xs font-semibold text-abyssal mb-1">Berakhir Baru</p>
+                    {dateOnly ? <label className="block text-xs font-semibold text-abyssal">Aktif Sampai
+                      <input required type="date" value={periodForm.endDate} min={periodForm.startDate}
+                        onChange={e => setPeriodForm(p => ({ ...p, endDate: e.target.value }))}
+                        className="mt-1 w-full min-h-[38px] rounded border border-border-subtle bg-white px-2.5" />
+                    </label> : <><p className="text-xs font-semibold text-abyssal mb-1">Berakhir Baru</p>
                     <p className="min-h-[38px] flex items-center rounded border border-border-subtle bg-white px-2.5 font-mono text-xs font-semibold text-abyssal">
                       {formatDate(correctedEndKey)}
-                    </p>
+                    </p></>}
                   </div>
                 </div>
                 <div className="flex justify-end gap-2">
@@ -674,7 +681,7 @@ export function MemberDetailModal({
                   )
                 ) : (
                   <p className="rounded-md border border-border-subtle bg-canvas px-3 py-2 text-[11px] text-ink-muted">
-                    Member melewati 1x24 jam: opsi hapus dan pengurangan masa aktif terkunci (otomatis terhapus bila tidak aktif 1 tahun). Nama, nomor HP, foto, dan perpanjangan tetap dapat diubah.
+                Batas 24 jam untuk menghapus atau mengoreksi periode awal telah lewat. Member tetap tersimpan dan bisa diperpanjang.
                   </p>
                 )}
               </div>

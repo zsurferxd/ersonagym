@@ -74,6 +74,9 @@ begin
   exception when raise_exception then
     assert sqlerrm like 'Tanggal berakhir tidak boleh lebih awal%';
   end;
+  perform public.correct_new_member_period((custom#>>'{member,id}')::uuid,1,starts,custom_end+interval '2 days');
+  assert exists(select from public.membership_periods where member_id=(custom#>>'{member,id}')::uuid
+    and end_date=custom_end+interval '2 days' and total_amount=155000 and discount_amount=20000);
   perform public.delete_new_member_atomic((custom#>>'{member,id}')::uuid);
   begin
     custom := public.create_member_atomic(p_custom_end_date=>starts+interval '2 days',p_name=>'Custom',
@@ -93,7 +96,11 @@ begin
   s := public.close_active_shift(s.id,394000);
   assert s.expected_cash=394000 and s.variance=0 and s.qris_total=55000 and s.transfer_total=170000;
   assert not exists(select from public.shifts where status='open');
+  custom:=public.import_legacy_member('Arsip','0800000003','',starts-interval '3 years',starts-interval '2 years');
+  perform public.correct_new_member_period((custom->>'id')::uuid,1,starts-interval '4 years',starts-interval '2 years');
+  assert not exists(select from public.transactions where member_id=(custom->>'id')::uuid);
   assert public.run_retention_cleanup();
+  assert exists(select from public.members where id=(custom->>'id')::uuid and start_date=starts-interval '4 years');
   assert not public.run_retention_cleanup();
   assert public.staff_soft_delete_recent_item('transaction', sale.id, 'Salah input');
   assert exists(select from public.transactions where id=sale.id and deleted_at is not null);
@@ -138,5 +145,30 @@ begin
   assert public.staff_soft_delete_recent_item('transaction', target.id);
   assert exists(select from public.transactions where id=target.id and deleted_at is not null);
   assert exists(select from public.visits where id=target.visit_id and deleted_at is not null);
+end $$;
+reset role;
+update public.profiles set role='owner' where id=auth.uid();
+insert into public.shifts(cashier_user_id,cashier_name,shift_label,time_range,opened_at,status,opening_cash)
+values(auth.uid(),'Test','Shift','Test',now()-interval '2 days','open',0);
+set local role authenticated;
+do $$
+declare inv jsonb; sale public.transactions; iid uuid;
+begin
+  assert public.close_stale_shifts()=0;
+  assert (public.ensure_active_shift()).opened_at<now()-interval '1 day';
+  inv:=public.inventory_create_item('Air','botol',2,0,0,1000); iid:=(inv->>'id')::uuid;
+  sale:=public.create_pos_sale_atomic(p_items=>jsonb_build_array(jsonb_build_object('id',inv->>'pos_item_id','qty',2)));
+  perform public.staff_soft_delete_recent_item('transaction',sale.id,'Salah');
+  assert (select stock=2 from public.inventory_items where id=iid);
+  perform public.inventory_record_movement(iid,'out',1);
+  begin
+    perform public.owner_restore_deleted_item('transaction',sale.id);
+    raise exception 'Pemulihan harus gagal';
+  exception when raise_exception then assert sqlerrm like 'Stok % tidak cukup:%'; end;
+  assert (select stock=1 from public.inventory_items where id=iid);
+  assert exists(select from public.transactions where id=sale.id and deleted_at is not null);
+  perform public.inventory_record_movement(iid,'in',1);
+  perform public.owner_restore_deleted_item('transaction',sale.id);
+  assert (select stock=0 from public.inventory_items where id=iid);
 end $$;
 rollback;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { computeMembershipEndDateKey, daysRemaining, getLocalDateKey, msUntilNextWibMidnight, reportStartKey } from '../src/utils/formatters.js'
+import { computeMembershipEndDateKey, daysRemaining, getLocalDateKey, getMemberStatus, reportStartKey } from '../src/utils/formatters.js'
 
 test('tengah malam dan rentang laporan mengikuti WIB', () => {
   assert.equal(getLocalDateKey('2026-12-31T16:59:59Z'), '2026-12-31')
@@ -16,7 +16,7 @@ test('masa aktif mengikuti kalender WIB termasuk tahun kabisat', () => {
   assert.equal(computeMembershipEndDateKey('2026-12-31', 2), '2027-02-28')
 })
 
-test('auto tutup shift menunggu tengah malam WIB', () => {
-  assert.equal(msUntilNextWibMidnight(Date.parse('2026-12-05T16:59:00Z')), 62000)
-  assert.equal(msUntilNextWibMidnight(Date.parse('2026-12-05T17:00:00Z')), 86400000 + 2000)
+test('status berubah pada tanggal mulai WIB', () => {
+  assert.equal(getMemberStatus('2027-01-01', '2026-12-06', '2026-12-05T16:59:59Z'), 'belum_aktif')
+  assert.equal(getMemberStatus('2027-01-01', '2026-12-06', '2026-12-05T17:00:00Z'), 'aktif')
 })

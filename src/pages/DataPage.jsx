@@ -156,6 +156,7 @@ export function DataPage({
     const statusLabels = {
       aktif: 'Status: Aktif',
       hampir_habis: 'Status: Hampir Habis (<= 7 Hari)',
+      belum_aktif: 'Status: Belum Aktif',
       expired: 'Status: Expired',
     }
     return groupByKey(filteredMembers, (m) => ({
@@ -1221,6 +1222,10 @@ export function DataPage({
           }}
           onUpdateMember={async (id, payload) => {
             await memberRepo.updateDetails(id, payload)
+            await onRefresh()
+          }}
+          onUpdatePhone={async (id, phone) => {
+            await memberRepo.updatePhone(id, phone)
             await onRefresh()
           }}
           onCorrectPeriod={async (id, payload) => {

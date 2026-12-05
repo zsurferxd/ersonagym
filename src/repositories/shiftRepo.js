@@ -138,12 +138,6 @@ export const shiftRepo = {
     }
   },
 
-  async closeStaleShifts() {
-    const { data, error } = await supabase.rpc('close_stale_shifts')
-    if (error) throw new Error(error.message || 'Gagal menutup shift otomatis.')
-    return Number(data) || 0
-  },
-
   async closeActiveShift({ shiftId, actualCash, notes = '' }) {
     const actual = Math.max(0, Math.round(Number(actualCash) || 0))
     const { data, error } = await supabase.rpc('close_active_shift', {

@@ -24,7 +24,6 @@ import {
 import { shiftRepo } from './repositories/shiftRepo'
 import { trashRepo } from './repositories/trashRepo'
 import { visitRepo } from './repositories/visitRepo'
-import { msUntilNextWibMidnight } from './utils/formatters'
 import { getPublicMemberCardUrl, resolveAppRoute } from './utils/domainRouter'
 import { t } from './utils/i18n'
 import { useHistoryBack } from './utils/useHistoryBack'
@@ -386,25 +385,6 @@ export default function OperationalApp() {
       supabase.removeChannel(channel)
     }
   }, [routeInfo.route, profile, loadOperationalData])
-
-  // Close the active shift once the clock passes 00:00 WIB (server also does
-  // this on the next transaction, so a sleeping tab cannot skip it).
-  useEffect(() => {
-    if (routeInfo.route !== 'admin_app' || !profile?.id) return undefined
-
-    let timer
-    const closeStaleAndSchedule = async () => {
-      try {
-        const closed = await shiftRepo.closeStaleShifts()
-        if (closed > 0) await refreshAll()
-      } catch (err) {
-        console.error('Auto tutup shift gagal:', err.message)
-      }
-      timer = setTimeout(closeStaleAndSchedule, msUntilNextWibMidnight())
-    }
-    timer = setTimeout(closeStaleAndSchedule, msUntilNextWibMidnight())
-    return () => clearTimeout(timer)
-  }, [routeInfo.route, profile, refreshAll])
 
   const handleSignIn = async (username, password) => {
     const res = await authRepo.signInWithUsername(username, password)

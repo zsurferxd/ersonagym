@@ -329,7 +329,7 @@ export function QrCheckInModal({ members = [], lang = 'id', onClose, onRecordVis
                         ? t(lang, 'expired')
                         : m.status === 'hampir_habis'
                           ? t(lang, 'expiringSoon')
-                          : t(lang, 'active')}
+                          : m.status === 'belum_aktif' ? 'Belum Aktif' : t(lang, 'active')}
                     </span>
                   </button>
                 ))}

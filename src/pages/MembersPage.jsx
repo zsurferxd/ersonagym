@@ -199,6 +199,7 @@ export function MembersPage({
       if (statusFilter === 'active' && m.status !== 'aktif') return false
       if (statusFilter === 'expiring' && m.status !== 'hampir_habis') return false
       if (statusFilter === 'expired' && m.status !== 'expired') return false
+      if (statusFilter === 'belum_aktif' && m.status !== 'belum_aktif') return false
       if (!q) return true
       return (
         m.name.toLowerCase().includes(q) ||
@@ -1101,6 +1102,7 @@ export function MembersPage({
               {[
                 { id: 'all', label: t(lang, 'all') },
                 { id: 'active', label: t(lang, 'active') },
+                { id: 'belum_aktif', label: 'Belum Aktif' },
                 { id: 'expiring', label: t(lang, 'expiringSoon') },
                 { id: 'expired', label: t(lang, 'expired') },
               ].map((tab) => (
@@ -1220,7 +1222,7 @@ export function MembersPage({
                               ? t(lang, 'expired')
                               : m.status === 'hampir_habis'
                                 ? t(lang, 'expiringSoon')
-                                : t(lang, 'active')}
+                                : m.status === 'belum_aktif' ? 'Belum Aktif' : t(lang, 'active')}
                           </span>
                         </td>
                         <td className="py-3.5 px-4 text-ink-muted">
@@ -1322,7 +1324,7 @@ export function MembersPage({
                     ? t(lang, 'expired')
                     : activeRenewMember.status === 'hampir_habis'
                       ? t(lang, 'expiringSoon')
-                      : t(lang, 'active')}
+                      : activeRenewMember.status === 'belum_aktif' ? 'Belum Aktif' : t(lang, 'active')}
                 </span>
               </div>
 

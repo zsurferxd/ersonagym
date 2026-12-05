@@ -49,8 +49,9 @@ export function daysRemaining(endDateIso, now = new Date()) {
   return (Date.parse(getLocalDateKey(endDateIso)) - Date.parse(getLocalDateKey(now))) / 86400000
 }
 
-export function getMemberStatus(endDateIso) {
-  const days = daysRemaining(endDateIso)
+export function getMemberStatus(endDateIso, firstStart, now = new Date()) {
+  if (firstStart && daysRemaining(firstStart, now) > 0) return 'belum_aktif'
+  const days = daysRemaining(endDateIso, now)
   if (days < 0) return 'expired'
   if (days <= 7) return 'hampir_habis'
   return 'aktif'
@@ -64,13 +65,6 @@ export function reportStartKey(preset, today) {
   if (preset === 'last7Days') return new Date(Date.parse(today) - 6 * 86400000).toISOString().slice(0, 10)
   if (preset === 'monthThis') return `${today.slice(0, 7)}-01`
   return today
-}
-
-/** Milliseconds until 00:00 WIB (plus 2s) so the shift can auto-close. */
-export function msUntilNextWibMidnight(now = Date.now()) {
-  const wib = now + 7 * 3600000
-  const dayMs = 86400000
-  return Math.floor(wib / dayMs) * dayMs + dayMs - wib + 2000
 }
 
 /**
