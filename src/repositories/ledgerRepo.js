@@ -1,3 +1,4 @@
+import { uploadWebpToR2 } from '../lib/mediaClient'
 import { fetchAllRows, supabase } from '../lib/supabase'
 import { formatStaffName, getLocalDateKey } from '../utils/formatters'
 
@@ -10,20 +11,22 @@ function mapLedger(row) {
     amount: Number(row.amount) || 0,
     paymentMethod: row.payment_method || 'Tunai',
     notes: row.notes || '',
+    receiptUrl: row.receipt_url || null,
     recordedBy: row.recorded_by || null,
     recordedByName: formatStaffName(row.recorded_by_name),
     createdAt: row.created_at,
   }
 }
 
+const LEDGER_COLUMNS =
+  'id, type, title, category, amount, payment_method, notes, receipt_url, recorded_by, recorded_by_name, created_at'
+
 export const ledgerRepo = {
   async getAll() {
     const { data, error } = await fetchAllRows((from, to) =>
       supabase
         .from('ledger_entries')
-        .select(
-          'id, type, title, category, amount, payment_method, notes, recorded_by, recorded_by_name, created_at'
-        )
+        .select(LEDGER_COLUMNS)
         .is('deleted_at', null)
         .order('created_at', { ascending: false })
         .order('id', { ascending: true })
@@ -44,10 +47,21 @@ export const ledgerRepo = {
     })
   },
 
-  async addEntry({ type, title, category, amount, date, notes = '', paymentMethod = 'Tunai' }) {
+  async addEntry({
+    type,
+    title,
+    category,
+    amount,
+    date,
+    notes = '',
+    paymentMethod = 'Tunai',
+    receiptWebp = null,
+  }) {
     const now = new Date()
     const wibTime = new Date(now.getTime() + 7 * 3600000).toISOString().slice(11, 23)
     const createdAt = date ? `${date}T${wibTime}+07:00` : now.toISOString()
+    const receiptUrl =
+      type === 'expense' && receiptWebp ? await uploadWebpToR2(receiptWebp, 'receipts') : null
 
     const { data, error } = await supabase
       .from('ledger_entries')
@@ -59,10 +73,9 @@ export const ledgerRepo = {
         payment_method: paymentMethod,
         notes: notes.trim(),
         created_at: createdAt,
+        receipt_url: receiptUrl,
       })
-      .select(
-        'id, type, title, category, amount, payment_method, notes, recorded_by, recorded_by_name, created_at'
-      )
+      .select(LEDGER_COLUMNS)
       .single()
 
     if (error) throw new Error(error.message || 'Gagal menyimpan catatan keuangan.')

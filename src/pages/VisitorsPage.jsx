@@ -3,6 +3,7 @@ import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { QrisProofViewer } from '../components/QrisProofViewer'
 import { QrisProofUpload } from '../components/QrisProofUpload'
 import { canDirectDeleteHistory } from '../repositories/authRepo'
+import { resolveDayPricing } from '../repositories/settingsRepo'
 import { visitRepo } from '../repositories/visitRepo'
 import { formatDateTime, formatRupiah, reportStartKey } from '../utils/formatters'
 import { t } from '../utils/i18n'
@@ -29,6 +30,7 @@ export function VisitorsPage({
   const prevTodayRef = useRef(todayKey)
   const [visitorName, setVisitorName] = useState('')
   const [qty, setQty] = useState(1)
+  const [categoryQty, setCategoryQty] = useState({})
   const [discountInput, setDiscountInput] = useState('')
   const [paymentMethod, setPaymentMethod] = useState('Tunai')
   const [qrisProofWebp, setQrisProofWebp] = useState(null)
@@ -72,8 +74,30 @@ export function VisitorsPage({
   }, [activeVisitProofModal, savingProof])
 
   const unitPrice = settings?.walkinPrice ?? 30000
+  const pricing = useMemo(
+    () => resolveDayPricing(settings?.pricingConfig, todayKey),
+    [settings?.pricingConfig, todayKey]
+  )
+  const categories = pricing.categories
+  const hasCategories = categories.length > 0
+  const qtyFor = (id, index) =>
+    categoryQty[id] !== undefined ? categoryQty[id] : index === 0 ? 1 : 0
+  const setQtyFor = (id, raw) => {
+    const next = Math.max(0, Math.min(50, Math.round(Number(raw) || 0)))
+    setCategoryQty((prev) => ({ ...prev, [id]: next }))
+  }
+  const breakdown = categories
+    .map((cat, index) => ({
+      categoryId: cat.id,
+      name: cat.name,
+      qty: qtyFor(cat.id, index),
+      price: pricing.prices[cat.id] ?? unitPrice,
+    }))
+    .filter((line) => line.qty > 0)
   const integerQty = Math.max(1, Math.round(Number(qty) || 1))
-  const grossTotal = integerQty * unitPrice
+  const categoryQtyTotal = breakdown.reduce((sum, line) => sum + line.qty, 0)
+  const categoryGross = breakdown.reduce((sum, line) => sum + line.qty * line.price, 0)
+  const grossTotal = hasCategories ? categoryGross : integerQty * unitPrice
   const discountAmount = Math.min(
     grossTotal,
     Math.max(0, Math.round(Number(discountInput) || 0))
@@ -108,11 +132,18 @@ export function VisitorsPage({
     e.preventDefault()
     setError('')
     setStatusMessage('')
-    const count = Math.max(1, Math.round(Number(qty) || 1))
+    const count = hasCategories ? categoryQtyTotal : integerQty
+    if (count < 1) {
+      setError('Pilih minimal satu kategori pengunjung.')
+      return
+    }
     const labelName = visitorName.trim() || 'Pengunjung Harian'
-    const gross = count * unitPrice
+    const gross = hasCategories ? categoryGross : integerQty * unitPrice
     const discount = Math.min(gross, Math.max(0, Math.round(Number(discountInput) || 0)))
     const finalTotal = Math.max(0, gross - discount)
+    const receiptItems = hasCategories
+      ? breakdown.map((line) => ({ name: line.name, qty: line.qty, price: line.price }))
+      : [{ name: 'Tiket Harian Gym', qty: integerQty, price: unitPrice }]
 
     onPreviewReceipt({
       draftTransaction: {
@@ -122,19 +153,23 @@ export function VisitorsPage({
         paymentMethod,
         discountAmount: discount,
         totalAmount: finalTotal,
-        items: [{ name: 'Tiket Harian Gym', qty: count, price: unitPrice }],
+        items: receiptItems,
       },
       onConfirm: async (requestId) => {
         const res = await visitRepo.createWalkIn({
           requestId,
           visitorName: labelName,
           qty: count,
+          breakdown: hasCategories
+            ? breakdown.map((line) => ({ categoryId: line.categoryId, qty: line.qty }))
+            : null,
           paymentMethod,
           qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,
           discountAmount: discount,
         })
         setVisitorName('')
         setQty(1)
+        setCategoryQty({})
         setDiscountInput('')
         setPaymentMethod('Tunai')
         setQrisProofWebp(null)
@@ -168,7 +203,11 @@ export function VisitorsPage({
         <div className="flex items-center justify-between border-b border-border-subtle pb-3">
           <h2 className="text-base font-bold text-abyssal">{t(lang, 'recordDailyVisitor')}</h2>
           <span className="font-mono text-xs font-semibold text-brand-primary-hover tabular-nums">
-            {formatRupiah(unitPrice)} {t(lang, 'perPerson')}
+            {hasCategories
+              ? pricing.override
+                ? 'Tarif khusus'
+                : pricing.schedule?.name || 'Tarif harian'
+              : `${formatRupiah(unitPrice)} ${t(lang, 'perPerson')}`}
           </span>
         </div>
 
@@ -193,7 +232,36 @@ export function VisitorsPage({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          {hasCategories ? (
+            <div className="space-y-2">
+              {categories.map((cat, index) => (
+                <div
+                  key={cat.id}
+                  className="flex items-center justify-between gap-3 rounded-md border border-border-subtle bg-canvas px-3 py-2"
+                >
+                  <div>
+                    <p className="text-sm font-semibold text-abyssal">{cat.name}</p>
+                    <p className="font-mono text-[11px] text-ink-muted tabular-nums">
+                      {formatRupiah(pricing.prices[cat.id] ?? unitPrice)} / orang
+                    </p>
+                  </div>
+                  <input
+                    type="number"
+                    min={0}
+                    max={50}
+                    step={1}
+                    aria-label={`Jumlah ${cat.name}`}
+                    value={qtyFor(cat.id, index)}
+                    onChange={(e) => setQtyFor(cat.id, e.target.value)}
+                    className="w-20 min-h-[38px] rounded-md border border-border-subtle bg-surface px-2 text-center font-mono text-sm text-abyssal"
+                  />
+                </div>
+              ))}
+              <p className="text-right text-[11px] font-semibold text-ink-muted">
+                {categoryQtyTotal} orang
+              </p>
+            </div>
+          ) : (
             <div>
               <label htmlFor={`${formId}-qty`} className="block text-xs font-semibold text-abyssal mb-1">
                 {t(lang, 'qty')}
@@ -210,25 +278,25 @@ export function VisitorsPage({
                 className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
               />
             </div>
+          )}
 
-            <div>
-              <label htmlFor={`${formId}-pay`} className="block text-xs font-semibold text-abyssal mb-1">
-                {t(lang, 'paymentMethod')}
-              </label>
-              <select
-                id={`${formId}-pay`}
-                value={paymentMethod}
-                onChange={(e) => {
-                  setPaymentMethod(e.target.value)
-                  if (e.target.value !== 'QRIS') setQrisProofWebp(null)
-                }}
-                className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-medium text-abyssal"
-              >
-                <option value="Tunai">{t(lang, 'cash')}</option>
-                <option value="QRIS">QRIS</option>
-                <option value="Transfer">Transfer</option>
-              </select>
-            </div>
+          <div>
+            <label htmlFor={`${formId}-pay`} className="block text-xs font-semibold text-abyssal mb-1">
+              {t(lang, 'paymentMethod')}
+            </label>
+            <select
+              id={`${formId}-pay`}
+              value={paymentMethod}
+              onChange={(e) => {
+                setPaymentMethod(e.target.value)
+                if (e.target.value !== 'QRIS') setQrisProofWebp(null)
+              }}
+              className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-medium text-abyssal"
+            >
+              <option value="Tunai">{t(lang, 'cash')}</option>
+              <option value="QRIS">QRIS</option>
+              <option value="Transfer">Transfer</option>
+            </select>
           </div>
 
           {paymentMethod === 'QRIS' ? (
@@ -389,7 +457,14 @@ export function VisitorsPage({
                     <td className="py-3 px-4 font-mono text-ink-muted tabular-nums whitespace-nowrap">
                       {formatDateTime(v.visitedAt)}
                     </td>
-                    <td className="py-3 px-4 font-semibold text-abyssal">{v.visitorName}</td>
+                    <td className="py-3 px-4 font-semibold text-abyssal">
+                      {v.visitorName}
+                      {v.items?.length ? (
+                        <p className="font-normal text-[11px] text-ink-muted">
+                          {v.items.map((line) => `${line.qty} ${line.name}`).join(' · ')}
+                        </p>
+                      ) : null}
+                    </td>
                     <td className="py-3 px-4 font-mono text-abyssal tabular-nums">{v.qty}</td>
                     <td className="py-3 px-4 font-mono font-bold text-abyssal tabular-nums">
                       <div>{formatRupiah(v.totalAmount)}</div>

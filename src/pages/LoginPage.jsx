@@ -6,6 +6,7 @@ export function LoginPage({ onSignIn, lang = 'id' }) {
   const passwordId = useId()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
+  const [showPassword, setShowPassword] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
 
@@ -79,17 +80,32 @@ export function LoginPage({ onSignIn, lang = 'id' }) {
               <label htmlFor={passwordId} className="block text-xs font-semibold text-abyssal">
                 {t(lang, 'password')}
               </label>
-              <input
-                id={passwordId}
-                type="password"
-                name="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
-                className="w-full min-h-11 rounded-md border border-border-subtle bg-surface px-3 text-base text-abyssal focus:border-brand-primary sm:text-sm"
-              />
+              <div className="relative">
+                <input
+                  id={passwordId}
+                  type={showPassword ? 'text' : 'password'}
+                  name="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Password"
+                  className="w-full min-h-11 rounded-md border border-border-subtle bg-surface pl-3 pr-12 text-base text-abyssal focus:border-brand-primary sm:text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={t(lang, showPassword ? 'hidePassword' : 'showPassword')}
+                  aria-pressed={showPassword}
+                  className="absolute right-1 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded text-ink-muted hover:text-abyssal"
+                >
+                  <svg className="h-5 w-5" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+                    <path d="M1.8 10S4.8 4.8 10 4.8 18.2 10 18.2 10 15.2 15.2 10 15.2 1.8 10 1.8 10Z" />
+                    <circle cx="10" cy="10" r="2.6" />
+                    {showPassword ? <path d="M3 3l14 14" /> : null}
+                  </svg>
+                </button>
+              </div>
             </div>
 
             <button

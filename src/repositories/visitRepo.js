@@ -11,6 +11,7 @@ function mapVisit(row) {
     unitPrice: row.unit_price,
     discountAmount: Number(row.discount_amount) || 0,
     totalAmount: row.total_amount,
+    items: Array.isArray(row.items) ? row.items : [],
     paymentMethod: row.payment_method,
     qrisProofUrl: row.qris_proof_url || null,
     visitedAt: row.visited_at,
@@ -29,7 +30,7 @@ export const visitRepo = {
       supabase
         .from('visits')
         .select(
-          'id, visitor_name, qty, unit_price, discount_amount, total_amount, payment_method, qris_proof_url, visited_at, shift_id, recorded_by, recorded_by_name'
+          'id, visitor_name, qty, unit_price, discount_amount, total_amount, items, payment_method, qris_proof_url, visited_at, shift_id, recorded_by, recorded_by_name'
         )
         .is('deleted_at', null)
         .order('visited_at', { ascending: false })
@@ -55,7 +56,7 @@ export const visitRepo = {
     )
   },
 
-  async createWalkIn({ requestId, visitorName, qty = 1, paymentMethod, qrisProofWebp = null, discountAmount = 0 }) {
+  async createWalkIn({ requestId, visitorName, qty = 1, breakdown = null, paymentMethod, qrisProofWebp = null, discountAmount = 0 }) {
     const count = Math.max(1, Math.round(Number(qty) || 1))
     const labelName = visitorName?.trim() || 'Pengunjung Harian'
 
@@ -71,6 +72,7 @@ export const visitRepo = {
       p_payment_method: paymentMethod,
       p_qris_proof_url: qrisProofUrl,
       p_discount: Math.max(0, Math.round(Number(discountAmount) || 0)),
+      p_breakdown: Array.isArray(breakdown) && breakdown.length > 0 ? breakdown : null,
     })
 
     if (error || !data?.visit || !data?.transaction) {

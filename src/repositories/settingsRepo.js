@@ -1,4 +1,7 @@
 import { supabase } from '../lib/supabase'
+import { normalizePricingConfig } from '../utils/pricing'
+
+export { DEFAULT_PRICING_CONFIG, resolveDayPricing } from '../utils/pricing'
 
 const DEFAULT_PRICING = {
   WALKIN_PRICE: 30000,
@@ -73,6 +76,7 @@ function mapSettingsRow(data) {
         ? data.member_monthly_price
         : DEFAULT_PRICING.MEMBER_MONTHLY_PRICE,
     waReceiptTemplate: data?.wa_receipt_template || DEFAULT_WA_RECEIPT_TEMPLATE,
+    pricingConfig: normalizePricingConfig(data?.pricing_config),
     lastRetentionCleanupAt: data?.last_retention_cleanup_at || null,
     updatedAt: data?.updated_at || null,
   }
@@ -83,7 +87,7 @@ export const settingsRepo = {
     const { data, error } = await supabase
       .from('settings')
       .select(
-        'business_name, walkin_price, member_monthly_price, wa_receipt_template, last_retention_cleanup_at, updated_at'
+        'business_name, walkin_price, member_monthly_price, wa_receipt_template, pricing_config, last_retention_cleanup_at, updated_at'
       )
       .eq('id', 1)
       .single()
@@ -95,12 +99,16 @@ export const settingsRepo = {
     return mapSettingsRow(data)
   },
 
-  async updatePricing({ walkinPrice, memberMonthlyPrice, waReceiptTemplate }) {
+  async updatePricing({ walkinPrice, memberMonthlyPrice, waReceiptTemplate, pricingConfig }) {
     const nextWalkin = Math.max(0, Math.round(Number(walkinPrice) || 0))
     const nextMember = Math.max(0, Math.round(Number(memberMonthlyPrice) || 0))
     const payload = {
       walkin_price: nextWalkin,
       member_monthly_price: nextMember,
+    }
+
+    if (pricingConfig) {
+      payload.pricing_config = normalizePricingConfig(pricingConfig)
     }
 
     if (typeof waReceiptTemplate === 'string') {
@@ -112,7 +120,7 @@ export const settingsRepo = {
       .update(payload)
       .eq('id', 1)
       .select(
-        'business_name, walkin_price, member_monthly_price, wa_receipt_template, last_retention_cleanup_at, updated_at'
+        'business_name, walkin_price, member_monthly_price, wa_receipt_template, pricing_config, last_retention_cleanup_at, updated_at'
       )
       .single()
 
@@ -134,7 +142,7 @@ export const settingsRepo = {
       .update({ wa_receipt_template: cleanTemplate })
       .eq('id', 1)
       .select(
-        'business_name, walkin_price, member_monthly_price, wa_receipt_template, last_retention_cleanup_at, updated_at'
+        'business_name, walkin_price, member_monthly_price, wa_receipt_template, pricing_config, last_retention_cleanup_at, updated_at'
       )
       .single()
 

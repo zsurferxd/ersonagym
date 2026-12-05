@@ -12,6 +12,7 @@ export function PosPage({
   lang = 'id',
   profile,
   catalog = [],
+  inventoryItems = [],
   transactions = [],
   onRefresh,
   onPreviewReceipt,
@@ -97,6 +98,15 @@ export function PosPage({
       .filter(Boolean)
   }, [cart, catalog])
 
+  const stockByPosItem = useMemo(() => {
+    const map = new Map()
+    inventoryItems.forEach((item) => {
+      if (item.posItemId && item.isActive) map.set(item.posItemId, item)
+    })
+    return map
+  }, [inventoryItems])
+  const stockFor = (id) => stockByPosItem.get(id)?.stock
+
   const cartTotal = useMemo(
     () => resolvedCart.reduce((sum, item) => sum + item.price * item.qty, 0),
     [resolvedCart]
@@ -108,6 +118,15 @@ export function PosPage({
   const finalCartTotal = Math.max(0, cartTotal - discountAmount)
 
   const addToCart = (item) => {
+    const stock = stockFor(item.id)
+    const currentQty = cart.find((c) => c.id === item.id)?.qty || 0
+    if (stock !== undefined && currentQty + 1 > stock) {
+      setError(
+        stock <= 0 ? `Stok ${item.name} habis.` : `Stok ${item.name} hanya ${stock}.`
+      )
+      return
+    }
+    setError('')
     setCart((prev) => {
       const idx = prev.findIndex((c) => c.id === item.id)
       if (idx >= 0) {
@@ -118,6 +137,13 @@ export function PosPage({
   }
 
   const updateCartQty = (id, delta) => {
+    const stock = stockFor(id)
+    const currentQty = cart.find((c) => c.id === id)?.qty || 0
+    if (delta > 0 && stock !== undefined && currentQty + delta > stock) {
+      setError(`Stok hanya ${stock}.`)
+      return
+    }
+    setError('')
     setCart((prev) =>
       prev
         .map((c) => (c.id === id ? { ...c, qty: c.qty + delta } : c))
@@ -485,8 +511,9 @@ export function PosPage({
                   <button
                     key={item.id}
                     type="button"
+                    disabled={stockFor(item.id) !== undefined && stockFor(item.id) <= 0}
                     onClick={() => addToCart(item)}
-                    className="rounded-md border border-border-subtle bg-canvas p-3.5 text-left hover:border-brand-primary hover:bg-brand-tint transition-colors flex flex-col justify-between gap-2 min-h-[92px]"
+                    className="rounded-md border border-border-subtle bg-canvas p-3.5 text-left hover:border-brand-primary hover:bg-brand-tint transition-colors flex flex-col justify-between gap-2 min-h-[92px] disabled:cursor-not-allowed disabled:opacity-55"
                   >
                     <div>
                       <span className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
@@ -496,9 +523,20 @@ export function PosPage({
                         {item.name}
                       </p>
                     </div>
-                    <p className="font-mono text-xs font-bold text-brand-primary-hover tabular-nums">
-                      {formatRupiah(item.price)}
-                    </p>
+                    <div>
+                      <p className="font-mono text-xs font-bold text-brand-primary-hover tabular-nums">
+                        {formatRupiah(item.price)}
+                      </p>
+                      {stockFor(item.id) !== undefined ? (
+                        <p
+                          className={`font-mono text-[10px] tabular-nums ${
+                            stockFor(item.id) <= 0 ? 'text-signal-danger' : 'text-ink-muted'
+                          }`}
+                        >
+                          Stok: {stockFor(item.id)}
+                        </p>
+                      ) : null}
+                    </div>
                   </button>
                 )
               )}

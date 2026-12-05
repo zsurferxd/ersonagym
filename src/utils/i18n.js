@@ -3,7 +3,10 @@ const DICT = {
   navVisitors: 'Pengunjung',
   navMembers: 'Member',
   navPos: 'Kasir',
+  navInventory: 'Stok',
   navShift: 'Shift',
+  showPassword: 'Tampilkan password',
+  hidePassword: 'Sembunyikan password',
   shiftNotOpen: 'Shift Berjalan',
   menu: 'Menu',
   // Auth & Karyawan

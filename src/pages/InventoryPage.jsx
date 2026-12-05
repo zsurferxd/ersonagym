@@ -1,0 +1,679 @@
+import { useId, useMemo, useState } from 'react'
+import { inventoryRepo } from '../repositories/inventoryRepo'
+import { formatDateTime, formatRupiah, reportStartKey } from '../utils/formatters'
+import { t } from '../utils/i18n'
+import { useHistoryBack } from '../utils/useHistoryBack'
+import { useTodayKey } from '../utils/useTodayKey'
+
+const MOVE_LABEL = {
+  in: 'Masuk',
+  out: 'Keluar',
+  sale: 'Penjualan Kasir',
+  adjustment: 'Stok Opname',
+}
+
+function formatQty(value) {
+  return Number(value || 0).toLocaleString('id-ID', { maximumFractionDigits: 2 })
+}
+
+function signedLabel(movement) {
+  if (movement.type === 'in') return `+${formatQty(movement.qty)}`
+  if (movement.type === 'out' || movement.type === 'sale') return `-${formatQty(movement.qty)}`
+  return `${movement.qty > 0 ? '+' : ''}${formatQty(movement.qty)}`
+}
+
+export function InventoryPage({ lang = 'id', items = [], movements = [], onRefresh }) {
+  const formId = useId()
+  const todayKey = useTodayKey()
+  const [tab, setTab] = useState('stock')
+  const [error, setError] = useState('')
+  const [statusMessage, setStatusMessage] = useState('')
+
+  const [preset, setPreset] = useState('monthThis')
+  const [customStart, setCustomStart] = useState(() => reportStartKey('monthThis', todayKey))
+  const [customEnd, setCustomEnd] = useState(() => todayKey)
+
+  const [showAdd, setShowAdd] = useState(false)
+  const [addForm, setAddForm] = useState({
+    name: '',
+    unit: 'pcs',
+    stock: '',
+    minStock: '',
+    costPrice: '',
+    sellPrice: '',
+  })
+  const [savingAdd, setSavingAdd] = useState(false)
+
+  const [moveTarget, setMoveTarget] = useState(null)
+  const [moveType, setMoveType] = useState('in')
+  const [moveQty, setMoveQty] = useState('')
+  const [moveCost, setMoveCost] = useState('')
+  const [moveNote, setMoveNote] = useState('')
+  const [savingMove, setSavingMove] = useState(false)
+  const [busyItemId, setBusyItemId] = useState(null)
+
+  useHistoryBack(Boolean(moveTarget), () => setMoveTarget(null), 'inventory-move')
+
+  const { startKey, endKey } = useMemo(() => {
+    if (preset === 'customRange') {
+      return { startKey: customStart || todayKey, endKey: customEnd || todayKey }
+    }
+    return { startKey: reportStartKey(preset, todayKey), endKey: todayKey }
+  }, [preset, customStart, customEnd, todayKey])
+
+  const activeItems = useMemo(() => items.filter((i) => i.isActive), [items])
+  const lowStockCount = useMemo(
+    () => activeItems.filter((i) => i.stock <= i.minStock).length,
+    [activeItems]
+  )
+  const movementsInRange = useMemo(
+    () => inventoryRepo.getMovementsInRange(movements, startKey, endKey),
+    [movements, startKey, endKey]
+  )
+  const itemNameById = useMemo(
+    () => new Map(items.map((item) => [item.id, item])),
+    [items]
+  )
+  const report = useMemo(
+    () => inventoryRepo.computeStockReport(items, movements, startKey, endKey),
+    [items, movements, startKey, endKey]
+  )
+  const reportValue = useMemo(
+    () => report.reduce((sum, row) => sum + row.closing * row.costPrice, 0),
+    [report]
+  )
+
+  const resetMessages = () => {
+    setError('')
+    setStatusMessage('')
+  }
+
+  const handleAdd = async (e) => {
+    e.preventDefault()
+    resetMessages()
+    if (!addForm.name.trim()) return
+    setSavingAdd(true)
+    try {
+      await inventoryRepo.createItem({
+        name: addForm.name.trim(),
+        unit: addForm.unit.trim() || 'pcs',
+        stock: addForm.stock,
+        minStock: addForm.minStock,
+        costPrice: addForm.costPrice,
+        sellPrice: addForm.sellPrice,
+      })
+      setAddForm({ name: '', unit: 'pcs', stock: '', minStock: '', costPrice: '', sellPrice: '' })
+      setShowAdd(false)
+      setStatusMessage('Barang baru ditambahkan dan otomatis muncul di menu kasir.')
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal menambah barang.')
+    } finally {
+      setSavingAdd(false)
+    }
+  }
+
+  const openMove = (item, type) => {
+    resetMessages()
+    setMoveTarget(item)
+    setMoveType(type)
+    setMoveQty(type === 'opname' ? String(item.stock) : '')
+    setMoveCost(type === 'in' ? String(item.costPrice || '') : '')
+    setMoveNote('')
+  }
+
+  const handleSaveMove = async (e) => {
+    e.preventDefault()
+    if (!moveTarget) return
+    resetMessages()
+    setSavingMove(true)
+    try {
+      await inventoryRepo.recordMovement({
+        itemId: moveTarget.id,
+        type: moveType,
+        qty: moveQty,
+        unitCost: moveType === 'in' ? moveCost : 0,
+        note: moveNote.trim(),
+      })
+      setMoveTarget(null)
+      setStatusMessage('Mutasi stok tersimpan.')
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal menyimpan mutasi stok.')
+    } finally {
+      setSavingMove(false)
+    }
+  }
+
+  const handleToggleActive = async (item) => {
+    resetMessages()
+    setBusyItemId(item.id)
+    try {
+      await inventoryRepo.setActive(item.id, !item.isActive)
+      setStatusMessage(
+        item.isActive
+          ? `"${item.name}" dinonaktifkan dan hilang dari menu kasir.`
+          : `"${item.name}" diaktifkan kembali.`
+      )
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal memperbarui status barang.')
+    } finally {
+      setBusyItemId(null)
+    }
+  }
+
+  const rangeBar = (
+    <div className="flex flex-wrap items-center gap-2">
+      {['today', 'last7Days', 'monthThis', 'customRange'].map((key) => (
+        <button
+          key={key}
+          type="button"
+          onClick={() => setPreset(key)}
+          className={`min-h-[34px] rounded px-2.5 text-xs font-semibold ${
+            preset === key ? 'bg-abyssal text-white' : 'bg-canvas text-ink-muted hover:text-abyssal'
+          }`}
+        >
+          {t(lang, key)}
+        </button>
+      ))}
+      {preset === 'customRange' ? (
+        <span className="flex flex-wrap items-center gap-1.5">
+          <input
+            type="date"
+            aria-label="Tanggal mulai"
+            value={customStart}
+            onChange={(e) => setCustomStart(e.target.value)}
+            className="min-h-[34px] rounded border border-border-subtle bg-white px-2 font-mono text-xs text-abyssal"
+          />
+          <span className="text-xs text-ink-muted">{t(lang, 'to')}</span>
+          <input
+            type="date"
+            aria-label="Tanggal akhir"
+            value={customEnd}
+            onChange={(e) => setCustomEnd(e.target.value)}
+            className="min-h-[34px] rounded border border-border-subtle bg-white px-2 font-mono text-xs text-abyssal"
+          />
+        </span>
+      ) : (
+        <span className="font-mono text-[11px] text-ink-muted tabular-nums">
+          {startKey} - {endKey}
+        </span>
+      )}
+    </div>
+  )
+
+  return (
+    <div className="space-y-6">
+      {error ? (
+        <div className="rounded border border-red-200 bg-red-50 px-4 py-2.5 text-xs font-semibold text-signal-danger">
+          {error}
+        </div>
+      ) : null}
+      {statusMessage ? (
+        <div
+          role="status"
+          className="rounded border border-emerald-200 bg-[#F0FDF4] px-4 py-2.5 text-xs font-semibold text-signal-success"
+        >
+          {statusMessage}
+        </div>
+      ) : null}
+
+      <nav className="flex flex-wrap items-center gap-2 rounded-lg border border-border-subtle bg-surface p-2">
+        {[
+          { id: 'stock', label: 'Daftar Stok' },
+          { id: 'history', label: 'Riwayat Stok' },
+          { id: 'report', label: 'Laporan Stok' },
+        ].map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setTab(item.id)}
+            className={`min-h-[40px] rounded-md px-4 text-xs sm:text-sm font-semibold ${
+              tab === item.id
+                ? 'bg-brand-primary text-white'
+                : 'bg-canvas text-ink-muted hover:bg-surface-muted hover:text-abyssal'
+            }`}
+          >
+            {item.label}
+          </button>
+        ))}
+        <span className="ml-auto font-mono text-[11px] text-ink-muted tabular-nums">
+          {activeItems.length} barang · {lowStockCount} perlu restock
+        </span>
+      </nav>
+
+      {tab === 'stock' ? (
+        <div className="space-y-6">
+          <section className="rounded-lg border border-border-subtle bg-surface p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-abyssal">Daftar Stok Barang</h2>
+                <p className="text-xs text-ink-muted mt-0.5">
+                  Barang yang ditambahkan di sini otomatis menjadi menu jualan di Kasir.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowAdd((v) => !v)}
+                className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+              >
+                {showAdd ? t(lang, 'cancel') : '+ Tambah Barang'}
+              </button>
+            </div>
+
+            {showAdd ? (
+              <form
+                onSubmit={handleAdd}
+                className="rounded-md border border-border-subtle bg-canvas p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3"
+              >
+                <div className="lg:col-span-2">
+                  <label htmlFor={`${formId}-name`} className="block text-xs font-semibold text-abyssal mb-1">
+                    Nama Barang
+                  </label>
+                  <input
+                    id={`${formId}-name`}
+                    type="text"
+                    required
+                    value={addForm.name}
+                    onChange={(e) => setAddForm((p) => ({ ...p, name: e.target.value }))}
+                    placeholder="Air mineral, suplemen..."
+                    className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-3 text-sm text-abyssal"
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`${formId}-unit`} className="block text-xs font-semibold text-abyssal mb-1">
+                    Satuan
+                  </label>
+                  <input
+                    id={`${formId}-unit`}
+                    type="text"
+                    value={addForm.unit}
+                    onChange={(e) => setAddForm((p) => ({ ...p, unit: e.target.value }))}
+                    className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-3 text-sm text-abyssal"
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`${formId}-stock`} className="block text-xs font-semibold text-abyssal mb-1">
+                    Stok Awal
+                  </label>
+                  <input
+                    id={`${formId}-stock`}
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={addForm.stock}
+                    onChange={(e) => setAddForm((p) => ({ ...p, stock: e.target.value }))}
+                    className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-3 font-mono text-sm text-abyssal"
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`${formId}-min`} className="block text-xs font-semibold text-abyssal mb-1">
+                    Stok Minimum
+                  </label>
+                  <input
+                    id={`${formId}-min`}
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={addForm.minStock}
+                    onChange={(e) => setAddForm((p) => ({ ...p, minStock: e.target.value }))}
+                    className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-3 font-mono text-sm text-abyssal"
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`${formId}-cost`} className="block text-xs font-semibold text-abyssal mb-1">
+                    Harga Beli (Rp)
+                  </label>
+                  <input
+                    id={`${formId}-cost`}
+                    type="number"
+                    min={0}
+                    value={addForm.costPrice}
+                    onChange={(e) => setAddForm((p) => ({ ...p, costPrice: e.target.value }))}
+                    className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-3 font-mono text-sm text-abyssal"
+                  />
+                </div>
+                <div>
+                  <label htmlFor={`${formId}-sell`} className="block text-xs font-semibold text-abyssal mb-1">
+                    Harga Jual (Rp)
+                  </label>
+                  <input
+                    id={`${formId}-sell`}
+                    type="number"
+                    min={0}
+                    value={addForm.sellPrice}
+                    onChange={(e) => setAddForm((p) => ({ ...p, sellPrice: e.target.value }))}
+                    className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-3 font-mono text-sm text-abyssal"
+                  />
+                </div>
+                <div className="sm:col-span-2 lg:col-span-6 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={savingAdd}
+                    className="min-h-[38px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                  >
+                    {savingAdd ? t(lang, 'saving') : 'Simpan Barang'}
+                  </button>
+                </div>
+              </form>
+            ) : null}
+
+            {items.length === 0 ? (
+              <p className="py-10 text-center text-sm text-ink-muted">
+                Belum ada barang. Tambahkan barang untuk mulai mencatat stok.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                      <th className="py-3 px-4">Barang</th>
+                      <th className="py-3 px-4 text-right">Stok</th>
+                      <th className="py-3 px-4 text-right">Min.</th>
+                      <th className="py-3 px-4 text-right">Harga Beli</th>
+                      <th className="py-3 px-4 text-right">Harga Jual</th>
+                      <th className="py-3 px-4">Status</th>
+                      <th className="py-3 px-4 text-right">{t(lang, 'actions')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border-subtle text-xs">
+                    {items.map((item) => {
+                      const low = item.stock <= item.minStock
+                      return (
+                        <tr key={item.id} className={item.isActive ? 'hover:bg-canvas/60' : 'opacity-60'}>
+                          <td className="py-3 px-4">
+                            <p className="font-semibold text-abyssal">{item.name}</p>
+                            <p className="text-[11px] text-ink-muted">{item.unit}</p>
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono font-bold tabular-nums">
+                            <span className={low ? 'text-signal-danger' : 'text-abyssal'}>
+                              {formatQty(item.stock)}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono text-ink-muted tabular-nums">
+                            {formatQty(item.minStock)}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono text-ink-muted tabular-nums">
+                            {formatRupiah(item.costPrice)}
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono text-abyssal tabular-nums">
+                            {formatRupiah(item.sellPrice)}
+                          </td>
+                          <td className="py-3 px-4">
+                            <span
+                              className={`rounded px-2 py-0.5 text-[10px] font-bold ${
+                                !item.isActive
+                                  ? 'bg-canvas text-ink-muted'
+                                  : low
+                                    ? 'bg-red-100 text-[#B91C1C]'
+                                    : 'bg-[#F0FDF4] text-[#15803D]'
+                              }`}
+                            >
+                              {!item.isActive ? 'Nonaktif' : low ? 'Restock' : 'Aman'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                            <div className="inline-flex flex-wrap justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => openMove(item, 'in')}
+                                className="min-h-[30px] rounded border border-brand-border bg-brand-tint px-2.5 text-[11px] font-semibold text-brand-primary-hover"
+                              >
+                                Masuk
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openMove(item, 'out')}
+                                className="min-h-[30px] rounded border border-border-subtle bg-surface px-2.5 text-[11px] font-semibold text-abyssal"
+                              >
+                                Keluar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openMove(item, 'opname')}
+                                className="min-h-[30px] rounded border border-border-subtle bg-surface px-2.5 text-[11px] font-semibold text-abyssal"
+                              >
+                                Opname
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyItemId === item.id}
+                                onClick={() => handleToggleActive(item)}
+                                className="min-h-[30px] rounded border border-red-200 bg-surface px-2.5 text-[11px] font-semibold text-signal-danger disabled:opacity-60"
+                              >
+                                {item.isActive ? 'Nonaktifkan' : 'Aktifkan'}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+      ) : null}
+
+      {tab === 'history' ? (
+        <section className="rounded-lg border border-border-subtle bg-surface overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
+            <h2 className="text-base font-bold text-abyssal">Riwayat Pemasukan &amp; Pengeluaran Stok</h2>
+            {rangeBar}
+          </div>
+          {movementsInRange.length === 0 ? (
+            <p className="p-8 text-center text-sm text-ink-muted">
+              Belum ada mutasi stok pada rentang ini.
+            </p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                    <th className="py-3 px-4">{t(lang, 'time')}</th>
+                    <th className="py-3 px-4">Barang</th>
+                    <th className="py-3 px-4">Jenis</th>
+                    <th className="py-3 px-4 text-right">Jumlah</th>
+                    <th className="py-3 px-4">Catatan</th>
+                    <th className="py-3 px-4">Dicatat Oleh</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border-subtle text-xs">
+                  {movementsInRange.slice(0, 300).map((movement) => {
+                    const item = itemNameById.get(movement.itemId)
+                    return (
+                      <tr key={movement.id} className="hover:bg-canvas/60">
+                        <td className="py-3 px-4 font-mono text-ink-muted tabular-nums whitespace-nowrap">
+                          {formatDateTime(movement.createdAt)}
+                        </td>
+                        <td className="py-3 px-4 font-semibold text-abyssal">
+                          {item?.name || '-'}
+                        </td>
+                        <td className="py-3 px-4">
+                          <span className="rounded border border-border-subtle bg-canvas px-2 py-0.5 font-semibold text-abyssal">
+                            {MOVE_LABEL[movement.type] || movement.type}
+                          </span>
+                        </td>
+                        <td
+                          className={`py-3 px-4 text-right font-mono font-bold tabular-nums ${
+                            movement.type === 'in' || (movement.type === 'adjustment' && movement.qty > 0)
+                              ? 'text-signal-success'
+                              : 'text-signal-danger'
+                          }`}
+                        >
+                          {signedLabel(movement)} {item?.unit || ''}
+                        </td>
+                        <td className="py-3 px-4 text-ink-muted">{movement.note || '-'}</td>
+                        <td className="py-3 px-4 text-ink-muted">
+                          {movement.recordedByName || 'Staf Costa Gym'}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ) : null}
+
+      {tab === 'report' ? (
+        <section className="rounded-lg border border-border-subtle bg-surface overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
+            <div>
+              <h2 className="text-base font-bold text-abyssal">Laporan Stok</h2>
+              <p className="text-xs text-ink-muted mt-0.5">
+                Nilai stok akhir: <span className="font-mono font-semibold">{formatRupiah(reportValue)}</span>
+              </p>
+            </div>
+            {rangeBar}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                  <th className="py-3 px-4">Barang</th>
+                  <th className="py-3 px-4 text-right">Awal</th>
+                  <th className="py-3 px-4 text-right">Masuk</th>
+                  <th className="py-3 px-4 text-right">Keluar</th>
+                  <th className="py-3 px-4 text-right">Terjual</th>
+                  <th className="py-3 px-4 text-right">Opname</th>
+                  <th className="py-3 px-4 text-right">Akhir</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border-subtle text-xs">
+                {report.map((row) => (
+                  <tr key={row.id} className="hover:bg-canvas/60">
+                    <td className="py-3 px-4">
+                      <p className="font-semibold text-abyssal">{row.name}</p>
+                      <p className="text-[11px] text-ink-muted">{row.unit}</p>
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono tabular-nums text-ink-muted">
+                      {formatQty(row.opening)}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono tabular-nums text-signal-success">
+                      +{formatQty(row.masuk)}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono tabular-nums text-signal-danger">
+                      -{formatQty(row.keluar)}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono tabular-nums text-signal-danger">
+                      -{formatQty(row.penjualan)}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono tabular-nums text-ink-muted">
+                      {row.opname > 0 ? '+' : ''}
+                      {formatQty(row.opname)}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono font-bold tabular-nums text-abyssal">
+                      {formatQty(row.closing)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+
+      {moveTarget ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label={t(lang, 'close')}
+            onClick={savingMove ? undefined : () => setMoveTarget(null)}
+            className="fixed inset-0 bg-abyssal/50 cursor-default"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="relative z-10 w-full max-w-sm rounded-lg border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+              <div>
+                <h3 className="text-base font-bold text-abyssal">
+                  {moveType === 'in' ? 'Stok Masuk' : moveType === 'out' ? 'Stok Keluar' : 'Stok Opname'}
+                </h3>
+                <p className="text-xs text-ink-muted mt-0.5">{moveTarget.name}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMoveTarget(null)}
+                aria-label={t(lang, 'close')}
+                className="min-h-[34px] min-w-[34px] rounded border border-border-subtle text-sm font-bold text-ink-muted"
+              >
+                ×
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveMove} className="space-y-3">
+              <div>
+                <label htmlFor={`${formId}-move-qty`} className="block text-xs font-semibold text-abyssal mb-1">
+                  {moveType === 'opname' ? 'Stok Fisik Hasil Hitung' : 'Jumlah'}
+                </label>
+                <input
+                  id={`${formId}-move-qty`}
+                  type="number"
+                  min={0}
+                  step="any"
+                  required
+                  value={moveQty}
+                  onChange={(e) => setMoveQty(e.target.value)}
+                  className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                />
+              </div>
+
+              {moveType === 'in' ? (
+                <div>
+                  <label htmlFor={`${formId}-move-cost`} className="block text-xs font-semibold text-abyssal mb-1">
+                    Harga Beli per {moveTarget.unit} (Rp)
+                  </label>
+                  <input
+                    id={`${formId}-move-cost`}
+                    type="number"
+                    min={0}
+                    value={moveCost}
+                    onChange={(e) => setMoveCost(e.target.value)}
+                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                  />
+                </div>
+              ) : null}
+
+              <div>
+                <label htmlFor={`${formId}-move-note`} className="block text-xs font-semibold text-abyssal mb-1">
+                  Catatan
+                </label>
+                <input
+                  id={`${formId}-move-note`}
+                  type="text"
+                  value={moveNote}
+                  onChange={(e) => setMoveNote(e.target.value)}
+                  placeholder={moveType === 'in' ? 'Belanja supplier...' : 'Rusak, hilang, koreksi...'}
+                  className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+                />
+              </div>
+
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMoveTarget(null)}
+                  className="min-h-[40px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal"
+                >
+                  {t(lang, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingMove}
+                  className="min-h-[40px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                >
+                  {savingMove ? t(lang, 'saving') : 'Simpan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  )
+}

@@ -59,7 +59,10 @@ export async function uploadWebpToR2(input, folder = 'qris') {
 
 export function isProtectedQrisMediaUrl(url) {
   if (typeof url !== 'string') return false
-  return url.startsWith(`${MEDIA_WORKER_URL}/media/qris/`)
+  return (
+    url.startsWith(`${MEDIA_WORKER_URL}/media/qris/`) ||
+    url.startsWith(`${MEDIA_WORKER_URL}/media/receipts/`)
+  )
 }
 
 export async function fetchProtectedMediaBlobUrl(url) {
@@ -71,7 +74,7 @@ export async function fetchProtectedMediaBlobUrl(url) {
     },
   })
   if (!res.ok) {
-    throw new Error('Gagal memuat gambar bukti QRIS.')
+    throw new Error('Gagal memuat gambar bukti.')
   }
   const blob = await res.blob()
   return URL.createObjectURL(blob)

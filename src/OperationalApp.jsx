@@ -4,6 +4,7 @@ import { MemberCheckInPage } from './components/MemberCheckInPage'
 import { ReceiptModal } from './components/ReceiptModal'
 import { supabase } from './lib/supabase'
 import { DataPage } from './pages/DataPage'
+import { InventoryPage } from './pages/InventoryPage'
 import { LoginPage } from './pages/LoginPage'
 import { MembersPage } from './pages/MembersPage'
 import { OwnerDashboard } from './pages/OwnerDashboard'
@@ -11,10 +12,15 @@ import { PosPage } from './pages/PosPage'
 import { ShiftPage } from './pages/ShiftPage'
 import { VisitorsPage } from './pages/VisitorsPage'
 import { authRepo, hasStaffPermission } from './repositories/authRepo'
+import { inventoryRepo } from './repositories/inventoryRepo'
 import { ledgerRepo } from './repositories/ledgerRepo'
 import { memberRepo } from './repositories/memberRepo'
 import { posRepo } from './repositories/posRepo'
-import { DEFAULT_WA_RECEIPT_TEMPLATE, settingsRepo } from './repositories/settingsRepo'
+import {
+  DEFAULT_PRICING_CONFIG,
+  DEFAULT_WA_RECEIPT_TEMPLATE,
+  settingsRepo,
+} from './repositories/settingsRepo'
 import { shiftRepo } from './repositories/shiftRepo'
 import { trashRepo } from './repositories/trashRepo'
 import { visitRepo } from './repositories/visitRepo'
@@ -26,7 +32,7 @@ import {
   playScanBeep,
 } from './utils/scannerService'
 
-const VALID_TABS = ['dashboard', 'visitors', 'members', 'pos', 'shift', 'data']
+const VALID_TABS = ['dashboard', 'visitors', 'members', 'pos', 'inventory', 'shift', 'data']
 
 function getInitialTabFromUrl() {
   if (typeof window === 'undefined') return 'dashboard'
@@ -49,6 +55,7 @@ export default function OperationalApp() {
     walkinPrice: 30000,
     memberMonthlyPrice: 175000,
     waReceiptTemplate: DEFAULT_WA_RECEIPT_TEMPLATE,
+    pricingConfig: DEFAULT_PRICING_CONFIG,
     lastRetentionCleanupAt: null,
     language: lang,
   })
@@ -56,6 +63,8 @@ export default function OperationalApp() {
   const [visits, setVisits] = useState([])
   const [transactions, setTransactions] = useState([])
   const [catalog, setCatalog] = useState([])
+  const [inventoryItems, setInventoryItems] = useState([])
+  const [inventoryMovements, setInventoryMovements] = useState([])
   const [ledgerEntries, setLedgerEntries] = useState([])
   const [activeShift, setActiveShift] = useState(null)
   const [closedShifts, setClosedShifts] = useState([])
@@ -200,6 +209,8 @@ export default function OperationalApp() {
             nextVisits,
             nextTransactions,
             nextCatalog,
+            nextInventoryItems,
+            nextInventoryMovements,
             nextLedger,
             nextActiveShift,
             nextClosedShifts,
@@ -210,6 +221,8 @@ export default function OperationalApp() {
             visitRepo.getAll(),
             posRepo.getTransactions(),
             posRepo.getCatalog(),
+            inventoryRepo.getItems(),
+            inventoryRepo.getMovements(),
             allowDashboard ? ledgerRepo.getAll() : Promise.resolve([]),
             shiftRepo.getActiveShift(),
             allowShiftArchive ? shiftRepo.getClosedShifts() : Promise.resolve([]),
@@ -234,6 +247,8 @@ export default function OperationalApp() {
           setVisits(nextVisits)
           setTransactions(nextTransactions)
           setCatalog(nextCatalog)
+          setInventoryItems(nextInventoryItems)
+          setInventoryMovements(nextInventoryMovements)
           setLedgerEntries(nextLedger)
           setActiveShift(nextActiveShift)
           setClosedShifts(nextClosedShifts)
@@ -303,6 +318,9 @@ export default function OperationalApp() {
         setMembers([])
         setVisits([])
         setTransactions([])
+        setCatalog([])
+        setInventoryItems([])
+        setInventoryMovements([])
         setLedgerEntries([])
         setActiveShift(null)
         setClosedShifts([])
@@ -666,10 +684,19 @@ export default function OperationalApp() {
             lang={lang}
             profile={profile}
             catalog={catalog}
+            inventoryItems={inventoryItems}
             transactions={transactions}
             onRefresh={refreshAll}
             onPreviewReceipt={handlePreviewReceipt}
             onOpenSavedReceipt={handleOpenSavedReceipt}
+          />
+        ) : effectiveTab === 'inventory' ? (
+          <InventoryPage
+            lang={lang}
+            profile={profile}
+            items={inventoryItems}
+            movements={inventoryMovements}
+            onRefresh={refreshAll}
           />
         ) : (
           <ShiftPage

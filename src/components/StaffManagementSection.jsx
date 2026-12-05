@@ -18,6 +18,24 @@ const EMPTY_CREATE_FORM = {
   permissions: normalizePermissions('kasir', {}),
 }
 
+function PasswordToggle({ visible, onToggle, label }) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={label}
+      aria-pressed={visible}
+      className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded text-ink-muted hover:text-abyssal"
+    >
+      <svg className="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+        <path d="M1.8 10S4.8 4.8 10 4.8 18.2 10 18.2 10 15.2 15.2 10 15.2 1.8 10 1.8 10Z" />
+        <circle cx="10" cy="10" r="2.6" />
+        {visible ? <path d="M3 3l14 14" /> : null}
+      </svg>
+    </button>
+  )
+}
+
 export function StaffManagementSection({ currentProfile, lang = 'id' }) {
   const formPrefix = useId()
   const [staffList, setStaffList] = useState([])
@@ -31,6 +49,8 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
   const [creating, setCreating] = useState(false)
   const [editingStaff, setEditingStaff] = useState(null)
   const [editPassword, setEditPassword] = useState('')
+  const [showCreatePassword, setShowCreatePassword] = useState(false)
+  const [showEditPassword, setShowEditPassword] = useState(false)
   const [savingEdit, setSavingEdit] = useState(false)
   const [confirmDeleteUser, setConfirmDeleteUser] = useState(null)
   const [deleting, setDeleting] = useState(false)
@@ -245,16 +265,23 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
               >
                 {t(lang, 'password')}
               </label>
-              <input
-                id={`${formPrefix}-password`}
-                type="password"
-                required
-                minLength={6}
-                value={createForm.password}
-                onChange={(e) => setCreateForm((prev) => ({ ...prev, password: e.target.value }))}
-                placeholder="Min. 6 karakter"
-                className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
-              />
+              <div className="relative">
+                <input
+                  id={`${formPrefix}-password`}
+                  type={showCreatePassword ? 'text' : 'password'}
+                  required
+                  minLength={6}
+                  value={createForm.password}
+                  onChange={(e) => setCreateForm((prev) => ({ ...prev, password: e.target.value }))}
+                  placeholder="Min. 6 karakter"
+                  className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface pl-3 pr-10 text-sm text-abyssal"
+                />
+                <PasswordToggle
+                  visible={showCreatePassword}
+                  onToggle={() => setShowCreatePassword((v) => !v)}
+                  label={t(lang, showCreatePassword ? 'hidePassword' : 'showPassword')}
+                />
+              </div>
             </div>
 
             <div>
@@ -574,15 +601,22 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
                   >
                     {t(lang, 'newPasswordOptional')}
                   </label>
-                  <input
-                    id={`${formPrefix}-edit-pass`}
-                    type="password"
-                    minLength={6}
-                    value={editPassword}
-                    onChange={(e) => setEditPassword(e.target.value)}
-                    placeholder="Kosongkan jika tetap"
-                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
-                  />
+                  <div className="relative">
+                    <input
+                      id={`${formPrefix}-edit-pass`}
+                      type={showEditPassword ? 'text' : 'password'}
+                      minLength={6}
+                      value={editPassword}
+                      onChange={(e) => setEditPassword(e.target.value)}
+                      placeholder="Kosongkan jika tetap"
+                      className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface pl-3 pr-10 text-sm text-abyssal"
+                    />
+                    <PasswordToggle
+                      visible={showEditPassword}
+                      onToggle={() => setShowEditPassword((v) => !v)}
+                      label={t(lang, showEditPassword ? 'hidePassword' : 'showPassword')}
+                    />
+                  </div>
                 </div>
               </div>
 

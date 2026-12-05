@@ -1,6 +1,6 @@
 const MAX_BYTES = 5 * 1024 * 1024
-const VALID_FOLDERS = new Set(['members', 'qris'])
-const KEY_PATTERN = /^(members|qris)\/[a-f0-9-]{36}\.webp$/i
+const VALID_FOLDERS = new Set(['members', 'qris', 'receipts'])
+const KEY_PATTERN = /^(members|qris|receipts)\/[a-f0-9-]{36}\.webp$/i
 
 function resolveCorsHeaders(request, env, allowPublicRead = false) {
   const origin = request.headers.get('Origin') || ''
@@ -124,7 +124,7 @@ export default {
 
         const folder = url.searchParams.get('folder') || 'qris'
         if (!VALID_FOLDERS.has(folder)) {
-          return jsonResponse(request, env, { error: 'Folder harus members atau qris' }, 400)
+          return jsonResponse(request, env, { error: 'Folder harus members, qris, atau receipts' }, 400)
         }
 
         const contentType = (request.headers.get('Content-Type') || '').toLowerCase()
@@ -206,7 +206,7 @@ export default {
         }
 
         if (request.method === 'GET') {
-          if (folder === 'qris') {
+          if (folder === 'qris' || folder === 'receipts') {
             const auth = await verifySupabaseStaff(request, env)
             if (!auth.ok) {
               return jsonResponse(request, env, { error: auth.error }, auth.status)

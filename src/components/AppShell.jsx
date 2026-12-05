@@ -50,6 +50,14 @@ function NavIcon({ tab }) {
       </svg>
     )
   }
+  if (tab === 'inventory') {
+    return (
+      <svg className={cls} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75">
+        <path d="M3 6.5 10 3l7 3.5v7L10 17l-7-3.5z" />
+        <path d="M3 6.5 10 10l7-3.5M10 10v7" />
+      </svg>
+    )
+  }
   return (
     <svg className={cls} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75">
       <circle cx="10" cy="10" r="7" />
@@ -79,6 +87,7 @@ export function AppShell({
     { id: 'visitors', label: t(lang, 'navVisitors'), shortLabel: 'Tamu' },
     { id: 'members', label: t(lang, 'navMembers') },
     { id: 'pos', label: t(lang, 'navPos') },
+    { id: 'inventory', label: t(lang, 'navInventory') },
     { id: 'shift', label: t(lang, 'navShift') },
     ...(isOwner
       ? [

@@ -1,10 +1,13 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
+import { QrisProofUpload } from '../components/QrisProofUpload'
+import { QrisProofViewer } from '../components/QrisProofViewer'
 import { StaffManagementSection } from '../components/StaffManagementSection'
 import { canDirectDeleteHistory, hasStaffPermission } from '../repositories/authRepo'
 import { ledgerRepo } from '../repositories/ledgerRepo'
 import { posRepo } from '../repositories/posRepo'
 import {
+  DEFAULT_PRICING_CONFIG,
   DEFAULT_WA_RECEIPT_TEMPLATE,
   formatWaReceiptMessage,
   settingsRepo,
@@ -35,6 +38,16 @@ const TEMPLATE_SNIPPETS = [
   { label: '+ Link Kartu Member', token: '{link_kartu}' },
 ]
 
+const DAY_OPTIONS = [
+  { value: 1, label: 'Sen' },
+  { value: 2, label: 'Sel' },
+  { value: 3, label: 'Rab' },
+  { value: 4, label: 'Kam' },
+  { value: 5, label: 'Jum' },
+  { value: 6, label: 'Sab' },
+  { value: 0, label: 'Min' },
+]
+
 export function OwnerDashboard({
   lang = 'id',
   profile,
@@ -62,6 +75,8 @@ export function OwnerDashboard({
   const [ledgerCategory, setLedgerCategory] = useState('Operasional')
   const [ledgerAmount, setLedgerAmount] = useState('')
   const [ledgerDate, setLedgerDate] = useState(() => todayKey)
+  const [ledgerReceiptWebp, setLedgerReceiptWebp] = useState(null)
+  const [activeReceiptUrl, setActiveReceiptUrl] = useState(null)
   const [savingLedger, setSavingLedger] = useState(false)
   const [ledgerFeedback, setLedgerFeedback] = useState('')
 
@@ -79,6 +94,11 @@ export function OwnerDashboard({
     pricingDraft?.member ?? String(settings?.memberMonthlyPrice ?? 175000)
   const [savingPricing, setSavingPricing] = useState(false)
   const [pricingSavedMsg, setPricingSavedMsg] = useState('')
+
+  const [pricingConfigDraft, setPricingConfigDraft] = useState(null)
+  const pricingConfig = pricingConfigDraft ?? settings?.pricingConfig ?? DEFAULT_PRICING_CONFIG
+  const [savingPricingConfig, setSavingPricingConfig] = useState(false)
+  const [pricingConfigSavedMsg, setPricingConfigSavedMsg] = useState('')
 
   const waTextareaRef = useRef(null)
   const [waTemplateDraft, setWaTemplateDraft] = useState(null)
@@ -160,6 +180,7 @@ export function OwnerDashboard({
       type: e.type,
       amount: e.amount,
       paymentMethod: e.paymentMethod,
+      receiptUrl: e.receiptUrl || null,
       recordedByName: e.recordedByName || '',
     }))
 
@@ -199,9 +220,11 @@ export function OwnerDashboard({
         category: ledgerCategory.trim() || (ledgerType === 'expense' ? 'Operasional' : 'Lainnya'),
         amount: amt,
         date: ledgerDate,
+        receiptWebp: ledgerType === 'expense' ? ledgerReceiptWebp : null,
       })
       setLedgerTitle('')
       setLedgerAmount('')
+      setLedgerReceiptWebp(null)
       setLedgerFeedback(
         ledgerType === 'expense' ? 'Pengeluaran tersimpan.' : 'Pemasukan manual tersimpan.'
       )
@@ -232,6 +255,135 @@ export function OwnerDashboard({
     } finally {
       setSavingPricing(false)
     }
+  }
+
+  const handleSavePricingConfig = async (e) => {
+    e.preventDefault()
+    if (!canManagePricing) return
+    setSavingPricingConfig(true)
+    setPricingConfigSavedMsg('')
+    setActionError('')
+    try {
+      await settingsRepo.updatePricing({
+        walkinPrice: Number(walkinPriceInput) || 0,
+        memberMonthlyPrice: Number(memberPriceInput) || 0,
+        pricingConfig,
+      })
+      setPricingConfigDraft(null)
+      setPricingConfigSavedMsg('Kategori & jadwal tarif berhasil disimpan.')
+      await onRefresh()
+    } catch (err) {
+      setActionError(err.message || 'Gagal memperbarui jadwal tarif.')
+    } finally {
+      setSavingPricingConfig(false)
+    }
+  }
+
+  const updatePricingConfig = (updater) => {
+    setPricingConfigDraft((prev) => {
+      const base = prev ?? settings?.pricingConfig ?? DEFAULT_PRICING_CONFIG
+      return updater({
+        categories: [...base.categories],
+        schedules: base.schedules.map((s) => ({ ...s, days: [...s.days], prices: { ...s.prices } })),
+        overrides: base.overrides.map((o) => ({ ...o })),
+      })
+    })
+  }
+
+  const addCategory = () => {
+    updatePricingConfig((config) => ({
+      ...config,
+      categories: [
+        ...config.categories,
+        { id: `cat_${Date.now().toString(36)}`, name: 'Kategori Baru' },
+      ],
+    }))
+  }
+
+  const renameCategory = (id, name) => {
+    updatePricingConfig((config) => ({
+      ...config,
+      categories: config.categories.map((c) => (c.id === id ? { ...c, name } : c)),
+    }))
+  }
+
+  const removeCategory = (id) => {
+    updatePricingConfig((config) => ({
+      ...config,
+      categories: config.categories.filter((c) => c.id !== id),
+      schedules: config.schedules.map((s) => {
+        const prices = { ...s.prices }
+        delete prices[id]
+        return { ...s, prices }
+      }),
+    }))
+  }
+
+  const addSchedule = () => {
+    updatePricingConfig((config) => ({
+      ...config,
+      schedules: [
+        ...config.schedules,
+        { id: `sched_${Date.now().toString(36)}`, name: 'Jadwal Baru', days: [], prices: {} },
+      ],
+    }))
+  }
+
+  const updateSchedule = (id, patch) => {
+    updatePricingConfig((config) => ({
+      ...config,
+      schedules: config.schedules.map((s) => (s.id === id ? { ...s, ...patch } : s)),
+    }))
+  }
+
+  const toggleScheduleDay = (id, day) => {
+    updatePricingConfig((config) => ({
+      ...config,
+      schedules: config.schedules.map((s) =>
+        s.id === id
+          ? {
+              ...s,
+              days: s.days.includes(day) ? s.days.filter((d) => d !== day) : [...s.days, day],
+            }
+          : s
+      ),
+    }))
+  }
+
+  const removeSchedule = (id) => {
+    updatePricingConfig((config) => ({
+      ...config,
+      schedules: config.schedules.filter((s) => s.id !== id),
+      overrides: config.overrides.filter((o) => o.scheduleId !== id),
+    }))
+  }
+
+  const addOverride = () => {
+    updatePricingConfig((config) => ({
+      ...config,
+      overrides: [
+        ...config.overrides,
+        {
+          date: todayKey,
+          scheduleId: config.schedules[0]?.id || '',
+          note: 'Hari libur / tarif khusus',
+        },
+      ],
+    }))
+  }
+
+  const updateOverride = (index, patch) => {
+    updatePricingConfig((config) => ({
+      ...config,
+      overrides: config.overrides.map((o, i) => (i === index ? { ...o, ...patch } : o)),
+    }))
+  }
+
+  const removeOverride = (index) => {
+    updatePricingConfig((config) => ({
+      ...config,
+      overrides: config.overrides.filter((_, i) => i !== index),
+    }))
   }
 
   const handleSaveWaTemplate = async (e) => {
@@ -649,6 +801,19 @@ export function OwnerDashboard({
                     className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
                   />
                 </div>
+                {ledgerType === 'expense' ? (
+                  <div className="sm:col-span-2 lg:col-span-4">
+                    <QrisProofUpload
+                      label="Foto Bukti / Nota Pengeluaran (opsional)"
+                      value={ledgerReceiptWebp}
+                      onChange={setLedgerReceiptWebp}
+                      lang={lang}
+                      idPrefix="ledger-receipt"
+                      compact
+                      zoomable
+                    />
+                  </div>
+                ) : null}
                 <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
                   <button
                     type="submit"
@@ -760,16 +925,29 @@ export function OwnerDashboard({
                                 >
                                   {canDirectTxDelete ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
                                 </button>
-                              ) : isOwner ? (
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteLedger(row)}
-                                  className="min-h-[30px] rounded border border-red-200 px-2.5 text-[11px] font-semibold text-signal-danger hover:bg-red-50"
-                                >
-                                  {t(lang, 'deleteBtn')}
-                                </button>
                               ) : (
-                                <span className="text-ink-muted">-</span>
+                                <div className="inline-flex items-center gap-1.5">
+                                  {row.receiptUrl ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setActiveReceiptUrl(row.receiptUrl)}
+                                      className="min-h-[30px] rounded border border-brand-border bg-brand-tint px-2.5 text-[11px] font-semibold text-brand-primary-hover"
+                                    >
+                                      Bukti
+                                    </button>
+                                  ) : null}
+                                  {isOwner ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteLedger(row)}
+                                      className="min-h-[30px] rounded border border-red-200 px-2.5 text-[11px] font-semibold text-signal-danger hover:bg-red-50"
+                                    >
+                                      {t(lang, 'deleteBtn')}
+                                    </button>
+                                  ) : !row.receiptUrl ? (
+                                    <span className="text-ink-muted">-</span>
+                                  ) : null}
+                                </div>
                               )}
                             </td>
                           </tr>
@@ -960,10 +1138,255 @@ export function OwnerDashboard({
               )}
             </form>
           </section>
+
+          <section className="xl:col-span-12 rounded-lg border border-border-subtle bg-surface p-6 space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-abyssal">
+                  Kategori Pengunjung &amp; Jadwal Tarif
+                </h2>
+                <p className="text-xs text-ink-muted mt-0.5">
+                  Tarif otomatis mengikuti hari. Tambahkan override untuk hari libur atau tarif
+                  khusus pada tanggal tertentu.
+                </p>
+              </div>
+              {canManagePricing ? (
+                <button
+                  type="button"
+                  onClick={() => setPricingConfigDraft(DEFAULT_PRICING_CONFIG)}
+                  className="min-h-[34px] rounded border border-border-subtle bg-canvas px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                >
+                  Reset ke Bawaan
+                </button>
+              ) : null}
+            </div>
+
+            {pricingConfigSavedMsg ? (
+              <p className="rounded border border-emerald-200 bg-[#F0FDF4] px-3 py-2 text-xs font-semibold text-signal-success">
+                {pricingConfigSavedMsg}
+              </p>
+            ) : null}
+
+            <form onSubmit={handleSavePricingConfig} className="space-y-5">
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-abyssal">Kategori Pengunjung</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                  {pricingConfig.categories.map((cat) => (
+                    <div key={cat.id} className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        aria-label="Nama kategori"
+                        disabled={!canManagePricing}
+                        value={cat.name}
+                        onChange={(e) => renameCategory(cat.id, e.target.value)}
+                        className="w-full min-h-[38px] rounded border border-border-subtle bg-surface px-3 text-sm text-abyssal disabled:bg-canvas"
+                      />
+                      {canManagePricing ? (
+                        <button
+                          type="button"
+                          onClick={() => removeCategory(cat.id)}
+                          aria-label={`Hapus kategori ${cat.name}`}
+                          className="min-h-[38px] min-w-[38px] rounded border border-red-200 text-sm font-bold text-signal-danger hover:bg-red-50"
+                        >
+                          ×
+                        </button>
+                      ) : null}
+                    </div>
+                  ))}
+                  {canManagePricing ? (
+                    <button
+                      type="button"
+                      onClick={addCategory}
+                      className="min-h-[38px] rounded border border-dashed border-border-subtle px-3 text-xs font-semibold text-abyssal hover:bg-canvas"
+                    >
+                      + Kategori
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="space-y-3">
+                <p className="text-xs font-semibold text-abyssal">Jadwal Tarif per Hari</p>
+                {pricingConfig.schedules.map((schedule) => (
+                  <div
+                    key={schedule.id}
+                    className="rounded-md border border-border-subtle bg-canvas p-3 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="text"
+                        aria-label="Nama jadwal"
+                        disabled={!canManagePricing}
+                        value={schedule.name}
+                        onChange={(e) => updateSchedule(schedule.id, { name: e.target.value })}
+                        className="w-44 min-h-[36px] rounded border border-border-subtle bg-surface px-3 text-sm font-semibold text-abyssal disabled:bg-canvas"
+                      />
+                      <div className="flex flex-wrap gap-1">
+                        {DAY_OPTIONS.map((day) => {
+                          const active = schedule.days.includes(day.value)
+                          return (
+                            <button
+                              key={day.value}
+                              type="button"
+                              disabled={!canManagePricing}
+                              aria-pressed={active}
+                              onClick={() => toggleScheduleDay(schedule.id, day.value)}
+                              className={`min-h-[32px] rounded px-2.5 text-[11px] font-semibold disabled:opacity-60 ${
+                                active
+                                  ? 'bg-abyssal text-white'
+                                  : 'bg-surface text-ink-muted border border-border-subtle'
+                              }`}
+                            >
+                              {day.label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                      {canManagePricing ? (
+                        <button
+                          type="button"
+                          onClick={() => removeSchedule(schedule.id)}
+                          className="ml-auto min-h-[32px] rounded border border-red-200 px-2.5 text-[11px] font-semibold text-signal-danger hover:bg-red-50"
+                        >
+                          Hapus
+                        </button>
+                      ) : null}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+                      {pricingConfig.categories.map((cat) => (
+                        <div key={cat.id}>
+                          <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                            {cat.name} (Rp)
+                          </label>
+                          <input
+                            type="number"
+                            min={0}
+                            disabled={!canManagePricing}
+                            value={schedule.prices[cat.id] ?? ''}
+                            onChange={(e) =>
+                              updateSchedule(schedule.id, {
+                                prices: {
+                                  ...schedule.prices,
+                                  [cat.id]: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                                },
+                              })
+                            }
+                            className="w-full min-h-[36px] rounded border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal disabled:bg-canvas"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                {canManagePricing ? (
+                  <button
+                    type="button"
+                    onClick={addSchedule}
+                    className="min-h-[36px] rounded border border-dashed border-border-subtle px-3 text-xs font-semibold text-abyssal hover:bg-canvas"
+                  >
+                    + Tambah Jadwal
+                  </button>
+                ) : null}
+              </div>
+
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-abyssal">
+                  Override Tanggal Tertentu (Hari Libur)
+                </p>
+                {pricingConfig.overrides.length === 0 ? (
+                  <p className="text-xs text-ink-muted">
+                    Belum ada override. Tarif mengikuti jadwal hari secara otomatis.
+                  </p>
+                ) : null}
+                {pricingConfig.overrides.map((override, index) => (
+                  <div key={index} className="flex flex-wrap items-end gap-2">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                        Tanggal
+                      </label>
+                      <input
+                        type="date"
+                        disabled={!canManagePricing}
+                        value={override.date}
+                        onChange={(e) => updateOverride(index, { date: e.target.value })}
+                        className="min-h-[36px] rounded border border-border-subtle bg-surface px-2.5 font-mono text-xs text-abyssal disabled:bg-canvas"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                        Pakai Jadwal
+                      </label>
+                      <select
+                        disabled={!canManagePricing}
+                        value={override.scheduleId}
+                        onChange={(e) => updateOverride(index, { scheduleId: e.target.value })}
+                        className="min-h-[36px] rounded border border-border-subtle bg-surface px-2.5 text-xs font-semibold text-abyssal disabled:bg-canvas"
+                      >
+                        {pricingConfig.schedules.map((schedule) => (
+                          <option key={schedule.id} value={schedule.id}>
+                            {schedule.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <input
+                      type="text"
+                      aria-label="Catatan override"
+                      disabled={!canManagePricing}
+                      value={override.note}
+                      onChange={(e) => updateOverride(index, { note: e.target.value })}
+                      placeholder="Catatan (mis. libur Natal)"
+                      className="flex-1 min-w-[150px] min-h-[36px] rounded border border-border-subtle bg-surface px-3 text-xs text-abyssal disabled:bg-canvas"
+                    />
+                    {canManagePricing ? (
+                      <button
+                        type="button"
+                        onClick={() => removeOverride(index)}
+                        className="min-h-[36px] rounded border border-red-200 px-2.5 text-[11px] font-semibold text-signal-danger hover:bg-red-50"
+                      >
+                        Hapus
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
+                {canManagePricing ? (
+                  <button
+                    type="button"
+                    onClick={addOverride}
+                    className="min-h-[36px] rounded border border-dashed border-border-subtle px-3 text-xs font-semibold text-abyssal hover:bg-canvas"
+                  >
+                    + Tambah Override
+                  </button>
+                ) : null}
+              </div>
+
+              {canManagePricing ? (
+                <button
+                  type="submit"
+                  disabled={savingPricingConfig}
+                  className="w-full min-h-[44px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                >
+                  {savingPricingConfig ? t(lang, 'saving') : 'Simpan Kategori & Jadwal'}
+                </button>
+              ) : (
+                <p className="text-xs text-ink-muted">
+                  Hanya Owner atau Staff berizin yang dapat mengubah kategori dan jadwal tarif.
+                </p>
+              )}
+            </form>
+          </section>
         </div>
       ) : (
         <StaffManagementSection currentProfile={profile} lang={lang} />
       )}
+
+      {activeReceiptUrl ? (
+        <QrisProofViewer
+          src={activeReceiptUrl}
+          title="Bukti Pengeluaran"
+          onClose={() => setActiveReceiptUrl(null)}
+        />
+      ) : null}
 
       <DeleteOrRequestModal
         item={deleteTxTarget}
