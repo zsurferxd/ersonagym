@@ -17,6 +17,43 @@ function getRangeKeys(preset, customStart, customEnd, todayKey) {
   return { startKey: reportStartKey(preset, todayKey), endKey: todayKey }
 }
 
+function QtyStepper({ id, value, min = 0, max = 50, onChange, label }) {
+  const current = Math.max(min, Math.min(max, Math.round(Number(value) || 0)))
+  const step = (delta) => onChange(String(Math.max(min, Math.min(max, current + delta))))
+  return (
+    <div className="flex items-stretch overflow-hidden rounded-md border border-border-subtle bg-surface">
+      <button
+        type="button"
+        aria-label={`Kurangi ${label}`}
+        onClick={() => step(-1)}
+        disabled={current <= min}
+        className="flex w-10 items-center justify-center text-xl font-bold text-abyssal hover:bg-brand-tint disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        −
+      </button>
+      <input
+        id={id}
+        type="text"
+        inputMode="numeric"
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value.replace(/[^\d]/g, ''))}
+        onFocus={(e) => e.target.select()}
+        className="w-12 border-x border-border-subtle bg-transparent py-2 text-center font-mono text-base text-abyssal outline-none"
+      />
+      <button
+        type="button"
+        aria-label={`Tambah ${label}`}
+        onClick={() => step(1)}
+        disabled={current >= max}
+        className="flex w-10 items-center justify-center text-xl font-bold text-abyssal hover:bg-brand-tint disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        +
+      </button>
+    </div>
+  )
+}
+
 export function VisitorsPage({
   lang = 'id',
   profile,
@@ -245,15 +282,12 @@ export function VisitorsPage({
                       {formatRupiah(pricing.prices[cat.id] ?? unitPrice)} / orang
                     </p>
                   </div>
-                  <input
-                    type="number"
+                  <QtyStepper
+                    value={qtyFor(cat.id, index)}
                     min={0}
                     max={50}
-                    step={1}
-                    aria-label={`Jumlah ${cat.name}`}
-                    value={qtyFor(cat.id, index)}
-                    onChange={(e) => setQtyFor(cat.id, e.target.value)}
-                    className="w-20 min-h-[38px] rounded-md border border-border-subtle bg-surface px-2 text-center font-mono text-sm text-abyssal"
+                    label={`jumlah ${cat.name}`}
+                    onChange={(raw) => setQtyFor(cat.id, raw)}
                   />
                 </div>
               ))}
@@ -266,16 +300,13 @@ export function VisitorsPage({
               <label htmlFor={`${formId}-qty`} className="block text-xs font-semibold text-abyssal mb-1">
                 {t(lang, 'qty')}
               </label>
-              <input
+              <QtyStepper
                 id={`${formId}-qty`}
-                type="number"
+                value={qty}
                 min={1}
                 max={50}
-                step={1}
-                value={qty}
-                onChange={(e) => setQty(e.target.value.replace(/[^\d]/g, ''))}
-                onBlur={() => setQty(Math.max(1, Math.round(Number(qty) || 1)))}
-                className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                label={t(lang, 'qty')}
+                onChange={setQty}
               />
             </div>
           )}
