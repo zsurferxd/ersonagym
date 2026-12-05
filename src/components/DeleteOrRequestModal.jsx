@@ -36,7 +36,7 @@ function DeleteOrRequestDialog({ item, profile, onClose, onSuccess }) {
         await trashRepo.staffSoftDeleteRecent({
           targetType: item.targetType,
           targetId: item.targetId,
-          reason: reason.trim() || 'Dihapus Staff (< 1 jam)',
+          reason: reason.trim(),
         })
         onSuccess('Data berhasil dihapus dan dipindahkan ke Tong Sampah.')
       } else {
@@ -80,8 +80,8 @@ function DeleteOrRequestDialog({ item, profile, onClose, onSuccess }) {
               {isOwner
                 ? 'Laporan keuangan otomatis menyesuaikan dan data dapat dipulihkan dari Tong Sampah.'
                 : canDirectDelete
-                  ? 'Data baru dibuat kurang dari 1 jam sehingga dapat langsung dihapus.'
-                  : 'Penghapusan harus disetujui Owner.'}
+                  ? 'Data dipindahkan ke Tong Sampah dan dapat dipulihkan oleh Owner.'
+                  : 'Batas hapus langsung 1 jam sudah lewat. Penghapusan harus disetujui Owner.'}
             </p>
           </div>
           <button

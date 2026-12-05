@@ -29,8 +29,8 @@ export function hasStaffPermission(profile, permKey) {
 }
 
 export function canDirectDeleteHistory(profile, occurredAt) {
-  return hasStaffPermission(profile, 'edit_transactions') &&
-    (profile.role === 'owner' || isWithinOneHour(occurredAt))
+  return Boolean(profile?.isActive) &&
+    (hasStaffPermission(profile, 'edit_transactions') || isWithinOneHour(occurredAt))
 }
 
 function mapProfile(row) {

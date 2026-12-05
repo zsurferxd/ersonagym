@@ -68,23 +68,41 @@ end $$;
 reset role;
 update public.profiles set permissions = permissions || '{"edit_transactions":false}'::jsonb
 where id = '3b2cc6c4-6e90-4d83-98b7-000000000001';
+update public.transactions set created_at = now() - interval '1 hour'
+where category = 'Tiket Harian';
 set local role authenticated;
 do $$
-declare target uuid;
+declare target uuid; checkin uuid;
 begin
-  assert not has_function_privilege(current_user,
-    'private.staff_soft_delete_recent_item(text,uuid,text)', 'execute');
+  checkin := (public.record_member_visit_by_token('CST-1000')#>>'{visit,id}')::uuid;
+  assert checkin is not null;
+  assert public.staff_soft_delete_recent_item('member_visit', checkin);
+  assert exists(select from public.member_visits where id=checkin and deleted_at is not null);
+
   select id into strict target from public.transactions
   where category = 'Tiket Harian' and deleted_at is null;
   begin
     perform public.staff_soft_delete_recent_item('transaction', target, 'Salah input');
     raise exception 'Hapus langsung seharusnya ditolak';
   exception when raise_exception then
-    assert sqlerrm like 'Izin edit transaksi diperlukan%';
+    assert sqlerrm like 'Batas hapus langsung 1 jam sudah lewat%';
   end;
   assert exists(select from public.transactions where id=target and deleted_at is null);
   insert into public.deletion_requests(target_type, target_id, target_summary, reason, status)
     values ('transaction', target, 'Tiket Harian', 'Salah input', 'pending');
   assert exists(select from public.deletion_requests where target_id=target and status='pending');
+end $$;
+
+reset role;
+update public.profiles set permissions = permissions || '{"edit_transactions":true}'::jsonb
+where id = '3b2cc6c4-6e90-4d83-98b7-000000000001';
+set local role authenticated;
+do $$
+declare target public.transactions;
+begin
+  select * into strict target from public.transactions where category = 'Tiket Harian';
+  assert public.staff_soft_delete_recent_item('transaction', target.id);
+  assert exists(select from public.transactions where id=target.id and deleted_at is not null);
+  assert exists(select from public.visits where id=target.visit_id and deleted_at is not null);
 end $$;
 rollback;
