@@ -68,10 +68,12 @@ export function resolveDayPricing(pricingConfig, dateKey) {
   const schedule = override
     ? config.schedules.find((s) => s.id === override.scheduleId) || null
     : config.schedules.find((s) => s.days.includes(weekday)) || null
+  const label = String(override?.note || '').trim() || schedule?.name || ''
   return {
     categories: config.categories,
     schedule,
     override,
+    label,
     prices: schedule?.prices || {},
   }
 }

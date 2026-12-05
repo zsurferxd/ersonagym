@@ -105,6 +105,10 @@ export function PosPage({
     })
     return map
   }, [inventoryItems])
+  const stockLinkedIds = useMemo(
+    () => new Set(inventoryItems.filter((item) => item.posItemId).map((item) => item.posItemId)),
+    [inventoryItems]
+  )
   const stockFor = (id) => stockByPosItem.get(id)?.stock
 
   const cartTotal = useMemo(
@@ -198,6 +202,10 @@ export function PosPage({
   }
 
   const handleDeactivateMenuItem = async (item) => {
+    if (stockLinkedIds.has(item.id)) {
+      setError(`Menu "${item.name}" terhubung ke stok. Nonaktifkan dari tab Stok.`)
+      return
+    }
     setMenuActionId(item.id)
     setError('')
     setStatusMessage('')
@@ -497,14 +505,20 @@ export function PosPage({
                       >
                         Edit
                       </button>
-                      <button
-                        type="button"
-                        disabled={menuActionId === item.id}
-                        onClick={() => handleDeactivateMenuItem(item)}
-                        className="flex-1 min-h-[30px] rounded border border-red-200 bg-surface px-2 text-[11px] font-semibold text-signal-danger hover:bg-red-50 disabled:opacity-60"
-                      >
-                        {menuActionId === item.id ? '...' : 'Nonaktifkan'}
-                      </button>
+                      {stockLinkedIds.has(item.id) ? (
+                        <span className="flex-1 min-h-[30px] rounded border border-border-subtle bg-canvas px-2 text-[11px] font-semibold text-ink-muted inline-flex items-center justify-center text-center">
+                          Kelola di Stok
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={menuActionId === item.id}
+                          onClick={() => handleDeactivateMenuItem(item)}
+                          className="flex-1 min-h-[30px] rounded border border-red-200 bg-surface px-2 text-[11px] font-semibold text-signal-danger hover:bg-red-50 disabled:opacity-60"
+                        >
+                          {menuActionId === item.id ? '...' : 'Nonaktifkan'}
+                        </button>
+                      )}
                     </div>
                   </div>
                 ) : (

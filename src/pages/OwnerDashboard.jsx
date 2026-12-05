@@ -88,12 +88,9 @@ export function OwnerDashboard({
     setCustomEnd((end) => (end === prevToday ? todayKey : end))
   }, [todayKey])
 
-  const [pricingDraft, setPricingDraft] = useState(null)
-  const walkinPriceInput = pricingDraft?.walkin ?? String(settings?.walkinPrice ?? 30000)
+  const [memberPriceDraft, setMemberPriceDraft] = useState(null)
   const memberPriceInput =
-    pricingDraft?.member ?? String(settings?.memberMonthlyPrice ?? 175000)
-  const [savingPricing, setSavingPricing] = useState(false)
-  const [pricingSavedMsg, setPricingSavedMsg] = useState('')
+    memberPriceDraft ?? String(settings?.memberMonthlyPrice ?? 175000)
 
   const [pricingConfigDraft, setPricingConfigDraft] = useState(null)
   const pricingConfig = pricingConfigDraft ?? settings?.pricingConfig ?? DEFAULT_PRICING_CONFIG
@@ -236,27 +233,6 @@ export function OwnerDashboard({
     }
   }
 
-  const handleSavePricing = async (e) => {
-    e.preventDefault()
-    if (!canManagePricing) return
-    setSavingPricing(true)
-    setPricingSavedMsg('')
-    setActionError('')
-    try {
-      await settingsRepo.updatePricing({
-        walkinPrice: Number(walkinPriceInput) || 0,
-        memberMonthlyPrice: Number(memberPriceInput) || 0,
-      })
-      setPricingDraft(null)
-      setPricingSavedMsg('Tarif berhasil disimpan.')
-      await onRefresh()
-    } catch (err) {
-      setActionError(err.message || 'Gagal memperbarui tarif.')
-    } finally {
-      setSavingPricing(false)
-    }
-  }
-
   const handleSavePricingConfig = async (e) => {
     e.preventDefault()
     if (!canManagePricing) return
@@ -265,11 +241,12 @@ export function OwnerDashboard({
     setActionError('')
     try {
       await settingsRepo.updatePricing({
-        walkinPrice: Number(walkinPriceInput) || 0,
+        walkinPrice: settings?.walkinPrice ?? 30000,
         memberMonthlyPrice: Number(memberPriceInput) || 0,
         pricingConfig,
       })
       setPricingConfigDraft(null)
+      setMemberPriceDraft(null)
       setPricingConfigSavedMsg('Kategori & jadwal tarif berhasil disimpan.')
       await onRefresh()
     } catch (err) {
@@ -337,17 +314,22 @@ export function OwnerDashboard({
   }
 
   const toggleScheduleDay = (id, day) => {
-    updatePricingConfig((config) => ({
-      ...config,
-      schedules: config.schedules.map((s) =>
-        s.id === id
-          ? {
+    updatePricingConfig((config) => {
+      const wasActive = Boolean(config.schedules.find((s) => s.id === id)?.days.includes(day))
+      return {
+        ...config,
+        // A weekday can belong to only one schedule; enabling it here clears it elsewhere.
+        schedules: config.schedules.map((s) => {
+          if (s.id === id) {
+            return {
               ...s,
-              days: s.days.includes(day) ? s.days.filter((d) => d !== day) : [...s.days, day],
+              days: wasActive ? s.days.filter((d) => d !== day) : [...s.days, day],
             }
-          : s
-      ),
-    }))
+          }
+          return wasActive ? s : { ...s, days: s.days.filter((d) => d !== day) }
+        }),
+      }
+    })
   }
 
   const removeSchedule = (id) => {
@@ -366,7 +348,7 @@ export function OwnerDashboard({
         {
           date: todayKey,
           scheduleId: config.schedules[0]?.id || '',
-          note: 'Hari libur / tarif khusus',
+          note: '',
         },
       ],
     }))
@@ -440,13 +422,7 @@ export function OwnerDashboard({
   }
 
   const updatePricingField = (field, val) => {
-    setPricingDraft((prev) => ({
-      walkin: field === 'walkin' ? val : (prev?.walkin ?? String(settings?.walkinPrice ?? 30000)),
-      member:
-        field === 'member'
-          ? val
-          : (prev?.member ?? String(settings?.memberMonthlyPrice ?? 175000)),
-    }))
+    if (field === 'member') setMemberPriceDraft(val)
   }
 
   const waPreviewText = useMemo(
@@ -979,76 +955,8 @@ export function OwnerDashboard({
         </div>
       ) : effectiveSection === 'pricing' ? (
         <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          {/* Kartu 1: Pengaturan Tarif (Terpisah) */}
-          <section className="xl:col-span-5 rounded-lg border border-border-subtle bg-surface p-6 space-y-4">
-            <div>
-              <h2 className="text-base font-bold text-abyssal">Pengaturan Tarif</h2>
-              <p className="text-xs text-ink-muted mt-0.5">
-                Atur harga tiket pengunjung harian dan iuran bulanan member Costa Gym.
-              </p>
-            </div>
-
-            {pricingSavedMsg ? (
-              <p className="rounded border border-emerald-200 bg-[#F0FDF4] px-3 py-2 text-xs font-semibold text-signal-success">
-                {pricingSavedMsg}
-              </p>
-            ) : null}
-
-            <form onSubmit={handleSavePricing} className="space-y-4">
-              <div>
-                <label
-                  htmlFor={`${formId}-walkin-price`}
-                  className="block text-xs font-semibold text-abyssal mb-1"
-                >
-                  {t(lang, 'dailyVisitorPrice')}
-                </label>
-                <input
-                  id={`${formId}-walkin-price`}
-                  type="number"
-                  min={0}
-                  disabled={!canManagePricing}
-                  value={walkinPriceInput}
-                  onChange={(e) => updatePricingField('walkin', e.target.value)}
-                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal disabled:bg-canvas"
-                />
-              </div>
-
-              <div>
-                <label
-                  htmlFor={`${formId}-member-price`}
-                  className="block text-xs font-semibold text-abyssal mb-1"
-                >
-                  {t(lang, 'memberMonthlyPrice')}
-                </label>
-                <input
-                  id={`${formId}-member-price`}
-                  type="number"
-                  min={0}
-                  disabled={!canManagePricing}
-                  value={memberPriceInput}
-                  onChange={(e) => updatePricingField('member', e.target.value)}
-                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal disabled:bg-canvas"
-                />
-              </div>
-
-              {canManagePricing ? (
-                <button
-                  type="submit"
-                  disabled={savingPricing}
-                  className="w-full min-h-[44px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
-                >
-                  {savingPricing ? t(lang, 'saving') : 'Simpan Tarif'}
-                </button>
-              ) : (
-                <p className="text-xs text-ink-muted">
-                  Hanya Owner atau Staff berizin yang dapat mengubah tarif.
-                </p>
-              )}
-            </form>
-          </section>
-
-          {/* Kartu 2: Template Pesan Struk WhatsApp (Terpisah & Simpel) */}
-          <section className="xl:col-span-7 rounded-lg border border-border-subtle bg-surface p-6 space-y-4">
+          {/* Template Pesan Struk WhatsApp */}
+          <section className="xl:col-span-12 rounded-lg border border-border-subtle bg-surface p-6 space-y-4">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <h2 className="text-base font-bold text-abyssal">Template Pesan Struk WhatsApp</h2>
@@ -1168,6 +1076,26 @@ export function OwnerDashboard({
             ) : null}
 
             <form onSubmit={handleSavePricingConfig} className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor={`${formId}-member-price`}
+                    className="block text-xs font-semibold text-abyssal mb-1"
+                  >
+                    {t(lang, 'memberMonthlyPrice')}
+                  </label>
+                  <input
+                    id={`${formId}-member-price`}
+                    type="number"
+                    min={0}
+                    disabled={!canManagePricing}
+                    value={memberPriceInput}
+                    onChange={(e) => updatePricingField('member', e.target.value)}
+                    className="w-full min-h-[38px] rounded border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal disabled:bg-canvas"
+                  />
+                </div>
+              </div>
+
               <div className="space-y-2">
                 <p className="text-xs font-semibold text-abyssal">Kategori Pengunjung</p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
@@ -1329,15 +1257,20 @@ export function OwnerDashboard({
                         ))}
                       </select>
                     </div>
-                    <input
-                      type="text"
-                      aria-label="Catatan override"
-                      disabled={!canManagePricing}
-                      value={override.note}
-                      onChange={(e) => updateOverride(index, { note: e.target.value })}
-                      placeholder="Catatan (mis. libur Natal)"
-                      className="flex-1 min-w-[150px] min-h-[36px] rounded border border-border-subtle bg-surface px-3 text-xs text-abyssal disabled:bg-canvas"
-                    />
+                    <div className="flex-1 min-w-[150px]">
+                      <label className="block text-[11px] font-semibold text-ink-muted mb-1">
+                        Nama Hari / Libur
+                      </label>
+                      <input
+                        type="text"
+                        aria-label="Nama hari atau libur"
+                        disabled={!canManagePricing}
+                        value={override.note}
+                        onChange={(e) => updateOverride(index, { note: e.target.value })}
+                        placeholder="Mis. Libur Natal"
+                        className="w-full min-h-[36px] rounded border border-border-subtle bg-surface px-3 text-xs text-abyssal disabled:bg-canvas"
+                      />
+                    </div>
                     {canManagePricing ? (
                       <button
                         type="button"

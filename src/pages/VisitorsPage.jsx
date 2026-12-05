@@ -240,11 +240,7 @@ export function VisitorsPage({
         <div className="flex items-center justify-between border-b border-border-subtle pb-3">
           <h2 className="text-base font-bold text-abyssal">{t(lang, 'recordDailyVisitor')}</h2>
           <span className="font-mono text-xs font-semibold text-brand-primary-hover tabular-nums">
-            {hasCategories
-              ? pricing.override
-                ? 'Tarif khusus'
-                : pricing.schedule?.name || 'Tarif harian'
-              : `${formatRupiah(unitPrice)} ${t(lang, 'perPerson')}`}
+            {hasCategories ? pricing.label : `${formatRupiah(unitPrice)} ${t(lang, 'perPerson')}`}
           </span>
         </div>
 

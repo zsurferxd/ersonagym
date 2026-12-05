@@ -62,25 +62,23 @@ export const inventoryRepo = {
     return (data || []).map(mapMovement)
   },
 
-  async createItem({ name, unit, stock, minStock, costPrice, sellPrice }) {
+  async createItem({ name, unit, stock, minStock, sellPrice }) {
     const { data, error } = await supabase.rpc('inventory_create_item', {
       p_name: name,
       p_unit: unit,
       p_stock: Math.max(0, Number(stock) || 0),
       p_min_stock: Math.max(0, Number(minStock) || 0),
-      p_cost_price: Math.max(0, Math.round(Number(costPrice) || 0)),
       p_sell_price: Math.max(0, Math.round(Number(sellPrice) || 0)),
     })
     if (error || !data) throw new Error(error?.message || 'Gagal menambah barang.')
     return mapItem(data)
   },
 
-  async recordMovement({ itemId, type, qty, unitCost = 0, note = '' }) {
+  async recordMovement({ itemId, type, qty, note = '' }) {
     const { data, error } = await supabase.rpc('inventory_record_movement', {
       p_item_id: itemId,
       p_type: type,
       p_qty: Number(qty) || 0,
-      p_unit_cost: Math.max(0, Math.round(Number(unitCost) || 0)),
       p_note: note,
     })
     if (error || !data) throw new Error(error?.message || 'Gagal menyimpan mutasi stok.')

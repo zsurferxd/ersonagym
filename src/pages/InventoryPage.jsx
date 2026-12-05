@@ -1,4 +1,5 @@
 import { useId, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { inventoryRepo } from '../repositories/inventoryRepo'
 import { formatDateTime, formatRupiah, reportStartKey } from '../utils/formatters'
 import { t } from '../utils/i18n'
@@ -39,7 +40,6 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
     unit: 'pcs',
     stock: '',
     minStock: '',
-    costPrice: '',
     sellPrice: '',
   })
   const [savingAdd, setSavingAdd] = useState(false)
@@ -47,7 +47,6 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
   const [moveTarget, setMoveTarget] = useState(null)
   const [moveType, setMoveType] = useState('in')
   const [moveQty, setMoveQty] = useState('')
-  const [moveCost, setMoveCost] = useState('')
   const [moveNote, setMoveNote] = useState('')
   const [savingMove, setSavingMove] = useState(false)
   const [busyItemId, setBusyItemId] = useState(null)
@@ -78,10 +77,6 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
     () => inventoryRepo.computeStockReport(items, movements, startKey, endKey),
     [items, movements, startKey, endKey]
   )
-  const reportValue = useMemo(
-    () => report.reduce((sum, row) => sum + row.closing * row.costPrice, 0),
-    [report]
-  )
 
   const resetMessages = () => {
     setError('')
@@ -99,10 +94,9 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
         unit: addForm.unit.trim() || 'pcs',
         stock: addForm.stock,
         minStock: addForm.minStock,
-        costPrice: addForm.costPrice,
         sellPrice: addForm.sellPrice,
       })
-      setAddForm({ name: '', unit: 'pcs', stock: '', minStock: '', costPrice: '', sellPrice: '' })
+      setAddForm({ name: '', unit: 'pcs', stock: '', minStock: '', sellPrice: '' })
       setShowAdd(false)
       setStatusMessage('Barang baru ditambahkan dan otomatis muncul di menu kasir.')
       await onRefresh()
@@ -118,7 +112,6 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
     setMoveTarget(item)
     setMoveType(type)
     setMoveQty(type === 'opname' ? String(item.stock) : '')
-    setMoveCost(type === 'in' ? String(item.costPrice || '') : '')
     setMoveNote('')
   }
 
@@ -132,7 +125,6 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
         itemId: moveTarget.id,
         type: moveType,
         qty: moveQty,
-        unitCost: moveType === 'in' ? moveCost : 0,
         note: moveNote.trim(),
       })
       setMoveTarget(null)
@@ -322,19 +314,6 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
                   />
                 </div>
                 <div>
-                  <label htmlFor={`${formId}-cost`} className="block text-xs font-semibold text-abyssal mb-1">
-                    Harga Beli (Rp)
-                  </label>
-                  <input
-                    id={`${formId}-cost`}
-                    type="number"
-                    min={0}
-                    value={addForm.costPrice}
-                    onChange={(e) => setAddForm((p) => ({ ...p, costPrice: e.target.value }))}
-                    className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-3 font-mono text-sm text-abyssal"
-                  />
-                </div>
-                <div>
                   <label htmlFor={`${formId}-sell`} className="block text-xs font-semibold text-abyssal mb-1">
                     Harga Jual (Rp)
                   </label>
@@ -371,7 +350,6 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
                       <th className="py-3 px-4">Barang</th>
                       <th className="py-3 px-4 text-right">Stok</th>
                       <th className="py-3 px-4 text-right">Min.</th>
-                      <th className="py-3 px-4 text-right">Harga Beli</th>
                       <th className="py-3 px-4 text-right">Harga Jual</th>
                       <th className="py-3 px-4">Status</th>
                       <th className="py-3 px-4 text-right">{t(lang, 'actions')}</th>
@@ -393,9 +371,6 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
                           </td>
                           <td className="py-3 px-4 text-right font-mono text-ink-muted tabular-nums">
                             {formatQty(item.minStock)}
-                          </td>
-                          <td className="py-3 px-4 text-right font-mono text-ink-muted tabular-nums">
-                            {formatRupiah(item.costPrice)}
                           </td>
                           <td className="py-3 px-4 text-right font-mono text-abyssal tabular-nums">
                             {formatRupiah(item.sellPrice)}
@@ -525,10 +500,19 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
             <div>
               <h2 className="text-base font-bold text-abyssal">Laporan Stok</h2>
               <p className="text-xs text-ink-muted mt-0.5">
-                Nilai stok akhir: <span className="font-mono font-semibold">{formatRupiah(reportValue)}</span>
+                Cetak atau simpan sebagai PDF sesuai rentang tanggal.
               </p>
             </div>
-            {rangeBar}
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="min-h-[34px] rounded border border-border-subtle bg-surface px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+              >
+                Cetak / PDF
+              </button>
+              {rangeBar}
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
@@ -624,22 +608,6 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
                 />
               </div>
 
-              {moveType === 'in' ? (
-                <div>
-                  <label htmlFor={`${formId}-move-cost`} className="block text-xs font-semibold text-abyssal mb-1">
-                    Harga Beli per {moveTarget.unit} (Rp)
-                  </label>
-                  <input
-                    id={`${formId}-move-cost`}
-                    type="number"
-                    min={0}
-                    value={moveCost}
-                    onChange={(e) => setMoveCost(e.target.value)}
-                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
-                  />
-                </div>
-              ) : null}
-
               <div>
                 <label htmlFor={`${formId}-move-note`} className="block text-xs font-semibold text-abyssal mb-1">
                   Catatan
@@ -674,6 +642,47 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
           </div>
         </div>
       ) : null}
+
+      {createPortal(
+        <div id="stock-report-print-sheet" className="hidden font-sans text-abyssal">
+          <div className="text-center border-b border-slate-400 pb-2 mb-3">
+            <p className="text-base font-extrabold tracking-[0.14em] uppercase">COSTA GYM</p>
+            <p className="text-xs font-semibold">Laporan Stok</p>
+            <p className="text-[11px] font-mono">
+              {startKey} s/d {endKey}
+            </p>
+          </div>
+          <table className="w-full text-left border-collapse text-[11px]">
+            <thead>
+              <tr className="border-b border-slate-400">
+                <th className="py-1 pr-2">Barang</th>
+                <th className="py-1 px-2 text-right">Awal</th>
+                <th className="py-1 px-2 text-right">Masuk</th>
+                <th className="py-1 px-2 text-right">Keluar</th>
+                <th className="py-1 px-2 text-right">Terjual</th>
+                <th className="py-1 px-2 text-right">Opname</th>
+                <th className="py-1 pl-2 text-right">Akhir</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.map((row) => (
+                <tr key={row.id} className="border-b border-slate-200">
+                  <td className="py-1 pr-2">
+                    {row.name} <span className="text-slate-500">({row.unit})</span>
+                  </td>
+                  <td className="py-1 px-2 text-right font-mono">{formatQty(row.opening)}</td>
+                  <td className="py-1 px-2 text-right font-mono">{formatQty(row.masuk)}</td>
+                  <td className="py-1 px-2 text-right font-mono">{formatQty(row.keluar)}</td>
+                  <td className="py-1 px-2 text-right font-mono">{formatQty(row.penjualan)}</td>
+                  <td className="py-1 px-2 text-right font-mono">{formatQty(row.opname)}</td>
+                  <td className="py-1 pl-2 text-right font-mono font-bold">{formatQty(row.closing)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
+        document.body
+      )}
     </div>
   )
 }

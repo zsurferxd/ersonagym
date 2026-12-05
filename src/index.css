@@ -133,4 +133,12 @@
     background: #ffffff;
     color: #0B2B33;
   }
+  #stock-report-print-sheet {
+    display: block !important;
+    width: 100%;
+    max-width: 190mm;
+    margin: 0 auto;
+    background: #ffffff;
+    color: #0B2B33;
+  }
 }

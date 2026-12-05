@@ -18,6 +18,8 @@ test('tarif mengikuti hari dan override tanggal', () => {
   const holiday = resolveDayPricing(CONFIG, '2026-12-25')
   assert.equal(holiday.prices.anak, 30000)
   assert.equal(holiday.override.note, 'Libur Natal')
+  assert.equal(holiday.label, 'Libur Natal')
+  assert.equal(resolveDayPricing(CONFIG, '2026-12-05').label, 'Senin - Sabtu')
 })
 
 test('laporan stok menghitung saldo awal, mutasi, dan saldo akhir', () => {
