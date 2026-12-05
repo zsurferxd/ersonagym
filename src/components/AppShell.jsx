@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { hasStaffPermission } from '../repositories/authRepo'
 import { formatDateTime } from '../utils/formatters'
 import { t } from '../utils/i18n'
@@ -73,13 +72,11 @@ export function AppShell({
   scannerError,
   children,
 }) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-
   const canDashboard = hasStaffPermission(profile, 'dashboard')
   const isOwner = profile?.role === 'owner'
   const navItems = [
-    ...(canDashboard ? [{ id: 'dashboard', label: t(lang, 'navDashboard') }] : []),
-    { id: 'visitors', label: t(lang, 'navVisitors') },
+    ...(canDashboard ? [{ id: 'dashboard', label: t(lang, 'navDashboard'), shortLabel: 'Dasbor' }] : []),
+    { id: 'visitors', label: t(lang, 'navVisitors'), shortLabel: 'Tamu' },
     { id: 'members', label: t(lang, 'navMembers') },
     { id: 'pos', label: t(lang, 'navPos') },
     { id: 'shift', label: t(lang, 'navShift') },
@@ -99,11 +96,6 @@ export function AppShell({
     (activeTab === 'dashboard' ? t(lang, 'navDashboard') : 'Costa Gym')
 
   const roleLabel = isOwner ? t(lang, 'owner') : t(lang, 'kasir')
-
-  const handleSelectNav = (tabId) => {
-    onSelectTab(tabId)
-    setMobileMenuOpen(false)
-  }
 
   return (
     <div className="min-h-screen bg-canvas flex flex-col lg:flex-row">
@@ -130,7 +122,8 @@ export function AppShell({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => handleSelectNav(item.id)}
+                onClick={() => onSelectTab(item.id)}
+                aria-current={isActive ? 'page' : undefined}
                 className={`w-full min-h-[42px] rounded-md px-3.5 text-left text-sm font-semibold transition-colors flex items-center justify-between gap-2 ${
                   isActive
                     ? 'bg-brand-primary text-white'
@@ -176,64 +169,61 @@ export function AppShell({
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
         {/* Mobile Header */}
-        <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between bg-abyssal px-4 py-3 text-white border-b border-abyssal-soft">
-          <div>
-            <p className="text-sm font-extrabold tracking-[0.16em] uppercase">COSTA GYM</p>
-            <p className="text-[11px] text-slate-300">
+        <header className="flex items-center justify-between gap-3 border-b border-abyssal-soft bg-abyssal px-4 pb-3 pt-[calc(.75rem+env(safe-area-inset-top))] text-white lg:hidden">
+          <div className="min-w-0">
+            <h1 className="text-lg font-extrabold leading-tight">{currentTabTitle}</h1>
+            <p className="mt-0.5 truncate text-xs text-slate-300">
               @{profile?.username} ({roleLabel})
             </p>
           </div>
           <button
             type="button"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            aria-expanded={mobileMenuOpen}
-            aria-label={t(lang, 'menu')}
-            className="min-h-[38px] rounded border border-white/15 bg-abyssal-soft px-3 text-xs font-semibold text-white"
+            onClick={onSignOut}
+            className="min-h-11 shrink-0 rounded-md border border-white/20 bg-abyssal-soft px-3 text-xs font-semibold text-white hover:bg-abyssal-soft/70 active:bg-abyssal focus-visible:outline-white"
           >
-            {mobileMenuOpen ? t(lang, 'close') : t(lang, 'menu')}
+            {t(lang, 'signOut')}
           </button>
         </header>
 
-        {mobileMenuOpen ? (
-          <div className="lg:hidden bg-abyssal border-b border-abyssal-soft px-4 py-3 space-y-1.5">
-            {navItems.map((item) => {
-              const isActive = activeTab === item.id
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleSelectNav(item.id)}
-                  className={`w-full min-h-[44px] rounded-md px-3.5 text-left text-sm font-semibold flex items-center justify-between gap-2 ${
-                    isActive ? 'bg-brand-primary text-white' : 'text-slate-200 hover:bg-abyssal-soft'
-                  }`}
-                >
-                  <span className="flex items-center gap-3">
-                    <NavIcon tab={item.id} />
-                    <span>{item.label}</span>
-                  </span>
+        <nav
+          aria-label="Menu utama"
+          className="fixed inset-x-0 bottom-0 z-20 border-t border-border-subtle bg-surface pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] lg:hidden"
+        >
+          <div className="mx-auto flex max-w-xl gap-0.5 px-1 py-1.5">
+            {navItems.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelectTab(item.id)}
+                aria-current={activeTab === item.id ? 'page' : undefined}
+                aria-label={item.badge > 0 ? `${item.label}, ${item.badge} permintaan hapus` : undefined}
+                className={`flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-md text-[11px] font-bold leading-tight transition-colors focus-visible:outline-offset-[-2px] active:bg-surface-muted sm:text-xs ${
+                  activeTab === item.id
+                    ? 'bg-brand-tint text-brand-primary-hover'
+                    : 'text-ink-muted hover:bg-canvas'
+                }`}
+              >
+                <span aria-hidden="true" className="relative">
+                  <NavIcon tab={item.id} />
                   {item.badge > 0 ? (
-                    <span className="rounded-full bg-amber-400 px-2 py-0.5 font-mono text-[10px] font-bold text-abyssal">
-                      {item.badge}
+                    <span className="absolute -right-3 -top-1 rounded-full bg-amber-400 px-1 font-mono text-[9px] text-abyssal">
+                      {item.badge > 9 ? '9+' : item.badge}
                     </span>
                   ) : null}
-                </button>
-              )
-            })}
-            <button
-              type="button"
-              onClick={onSignOut}
-              className="w-full min-h-[44px] rounded-md border border-white/15 bg-abyssal-soft px-3.5 text-left text-sm font-semibold text-slate-200 mt-2"
-            >
-              {t(lang, 'signOut')} (@{profile?.username})
-            </button>
+                </span>
+                {item.shortLabel ? (
+                  <>
+                    <span className="sm:hidden">{item.shortLabel}</span>
+                    <span className="hidden sm:inline">{item.label}</span>
+                  </>
+                ) : item.label}
+              </button>
+            ))}
           </div>
-        ) : null}
+        </nav>
 
-        {/* Top Operational Bar + Scanner Controls */}
-        <div className="border-b border-border-subtle bg-surface px-4 sm:px-6 lg:px-8 py-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-xl font-bold tracking-tight text-abyssal">{currentTabTitle}</h1>
-          </div>
+        <div className={`border-b border-border-subtle bg-surface px-4 py-3.5 sm:px-6 lg:block lg:px-8 ${scannerError ? '' : 'hidden'}`}>
+          <h1 className="hidden text-xl font-bold tracking-tight text-abyssal lg:block">{currentTabTitle}</h1>
 
           {scannerError ? (
             <p className="mt-2 rounded border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-signal-danger">
@@ -260,7 +250,7 @@ export function AppShell({
                   <p className="text-sm font-bold text-signal-danger">
                     {t(lang, 'memberNotFound')}
                   </p>
-                  <p className="font-mono text-xs text-ink-muted mt-0.5">
+                  <p className="mt-0.5 font-mono text-xs text-ink-muted [overflow-wrap:anywhere]">
                     Payload: {scanBanner.rawInput}
                   </p>
                 </div>
@@ -348,7 +338,7 @@ export function AppShell({
           </div>
         ) : null}
 
-        <main className="flex-1 px-4 sm:px-6 lg:px-8 py-6 max-w-[1600px] w-full">
+        <main className="operational-content flex-1 min-w-0 w-full max-w-[1600px] px-3 pt-4 pb-[calc(4.75rem+env(safe-area-inset-bottom))] sm:px-6 sm:pt-6 lg:px-8 lg:pb-6">
           {children}
         </main>
       </div>

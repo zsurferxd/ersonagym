@@ -42,7 +42,7 @@ export function PublicMemberCardPage({ cardToken }) {
   }, [cardToken])
 
   return (
-    <div className="min-h-screen bg-canvas flex flex-col items-center justify-center px-4 py-8">
+    <main className="min-h-dvh bg-canvas flex flex-col items-center justify-center px-3 py-5 sm:px-4 sm:py-8">
       <div className="w-full max-w-[360px]">
         {loading ? (
           <div className="rounded-lg border border-border-subtle bg-surface p-8 text-center text-sm font-medium text-ink-muted">
@@ -55,7 +55,7 @@ export function PublicMemberCardPage({ cardToken }) {
             <button
               type="button"
               onClick={loadCard}
-              className="min-h-[40px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover"
+              className="min-h-[44px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover"
             >
               Coba Lagi
             </button>
@@ -74,6 +74,6 @@ export function PublicMemberCardPage({ cardToken }) {
           <MemberCard member={member} lang="id" />
         )}
       </div>
-    </div>
+    </main>
   )
 }

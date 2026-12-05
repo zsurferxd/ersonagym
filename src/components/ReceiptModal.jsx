@@ -131,9 +131,9 @@ export function ReceiptModal({
           role="dialog"
           aria-modal="true"
           aria-labelledby="receipt-modal-title"
-          className="relative z-10 w-full max-w-md max-h-[90vh] overflow-y-auto rounded-lg border border-border-subtle bg-surface shadow-xl"
+          className="relative z-10 max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-full max-w-md overflow-y-auto overscroll-contain rounded-lg border border-border-subtle bg-surface shadow-xl"
         >
-          <header className="flex items-center justify-between border-b border-border-subtle px-5 py-4">
+          <header className="flex items-center justify-between gap-3 border-b border-border-subtle px-4 py-3 sm:px-5 sm:py-4">
             <h2 id="receipt-modal-title" className="text-base font-bold text-abyssal">
               {onConfirm ? t(lang, 'receiptPreviewTitle') : t(lang, 'receiptSavedTitle')}
             </h2>
@@ -142,13 +142,13 @@ export function ReceiptModal({
               disabled={confirming}
               onClick={onClose}
               aria-label={t(lang, 'close')}
-              className="min-h-[36px] min-w-[36px] rounded border border-border-subtle text-sm font-bold text-ink-muted hover:text-abyssal hover:bg-surface-muted disabled:opacity-60"
+              className="min-h-11 min-w-11 shrink-0 rounded border border-border-subtle text-sm font-bold text-ink-muted hover:text-abyssal hover:bg-surface-muted disabled:opacity-60 sm:min-h-9 sm:min-w-9"
             >
               ×
             </button>
           </header>
 
-          <div className="p-5 space-y-4">
+          <div className="space-y-4 p-3 sm:p-5">
             {error ? (
               <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-xs font-semibold text-signal-danger">
                 {error}
@@ -171,9 +171,9 @@ export function ReceiptModal({
                 </div>
               </div>
 
-              <div className="flex justify-between text-xs">
+              <div className="flex justify-between gap-2 text-xs">
                 <span className="text-ink-muted">{t(lang, 'customer')}</span>
-                <span className="font-semibold text-abyssal">
+                <span className="min-w-0 text-right font-semibold text-abyssal [overflow-wrap:anywhere]">
                   {transaction.customerName || 'Tamu'}
                 </span>
               </div>
@@ -182,7 +182,7 @@ export function ReceiptModal({
                 {(transaction.items || []).map((item, idx) => (
                   <div key={idx} className="flex items-start justify-between gap-2 text-xs">
                     <div>
-                      <p className="font-medium text-abyssal">{item.name}</p>
+                      <p className="font-medium text-abyssal [overflow-wrap:anywhere]">{item.name}</p>
                       <p className="font-mono text-[11px] text-ink-muted tabular-nums">
                         {item.qty} x {formatRupiah(item.price)}
                       </p>
@@ -245,20 +245,20 @@ export function ReceiptModal({
                   <label htmlFor={waInputId} className="block text-xs font-semibold text-abyssal mb-1">
                     {t(lang, 'waPhoneOptional')}
                   </label>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <input
                       id={waInputId}
                       type="tel"
                       value={waPhone}
                       onChange={(e) => setWaPhone(e.target.value)}
                       placeholder="0812..."
-                      className="flex-1 min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-xs text-abyssal"
+                      className="min-h-11 w-full min-w-0 rounded-md border border-border-subtle bg-surface px-3 font-mono text-base text-abyssal sm:w-auto sm:flex-1 sm:text-xs"
                     />
                     <button
                       type="button"
                       disabled={!waPhone.trim()}
                       onClick={handleSendWa}
-                      className="min-h-[40px] rounded-md bg-[#15803D] px-3.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                      className="min-h-11 w-full rounded-md bg-[#15803D] px-3.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-50 sm:w-auto"
                     >
                       {t(lang, 'sendToWa')}
                     </button>

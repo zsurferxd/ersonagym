@@ -1,4 +1,4 @@
-import { QRCodeSVG } from 'qrcode.react'
+import { QRCodeCanvas } from 'qrcode.react'
 import { getPublicMemberCardUrl } from '../utils/domainRouter'
 import { daysRemaining, formatDate } from '../utils/formatters'
 import { t } from '../utils/i18n'
@@ -50,13 +50,13 @@ export function MemberCard({ member, lang = 'id' }) {
         </span>
       </header>
 
-      <div className="p-5 space-y-5">
-        <div className="flex items-start justify-between gap-3">
+      <div className="space-y-4 p-4 sm:space-y-5 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-1.5">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
               Nama Member
             </p>
-            <h2 className="truncate text-lg font-bold text-abyssal leading-snug">{member.name}</h2>
+            <h2 className="break-words text-lg font-bold text-abyssal leading-snug">{member.name}</h2>
           </div>
           <span
             className={`shrink-0 inline-flex items-center rounded px-2.5 py-1 text-[11px] font-bold tracking-wide ${statusBadge.cls}`}
@@ -84,15 +84,17 @@ export function MemberCard({ member, lang = 'id' }) {
           </div>
         </dl>
 
-        <div className="flex flex-col items-center justify-center rounded-md border border-abyssal/15 bg-white p-4">
-          <QRCodeSVG
+        <div className="flex flex-col items-center justify-center rounded-md border border-abyssal/15 bg-white p-2 sm:p-4">
+          <QRCodeCanvas
             value={qrPayload}
             size={228}
             bgColor="#FFFFFF"
             fgColor="#000000"
             level="M"
-            marginSize={2}
-            title={`QR ${member.memberCode}`}
+            marginSize={4}
+            role="img"
+            aria-label={`QR ${member.memberCode}`}
+            className="h-auto! max-w-full [color-scheme:only_light] [forced-color-adjust:none]"
           />
           <p className="mt-3 text-center text-xs font-medium text-ink-muted">
             {t(lang, 'showCardHint')}

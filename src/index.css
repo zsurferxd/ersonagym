@@ -32,6 +32,7 @@
 
 @layer base {
   html {
+    color-scheme: only light;
     font-family: var(--font-sans);
     color: var(--color-abyssal);
     background-color: var(--color-canvas);
@@ -79,6 +80,13 @@
   :focus-visible {
     outline: 2px solid var(--color-brand-primary);
     outline-offset: 2px;
+  }
+}
+
+@media (width < 40rem) and (pointer: coarse) {
+  .operational-content :is(input:not([type]), input[type="text"], input[type="search"], input[type="tel"], input[type="number"], input[type="date"], select, textarea) {
+    min-height: 44px;
+    font-size: 16px;
   }
 }
 
