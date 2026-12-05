@@ -316,7 +316,7 @@ export function VisitorsPage({
               value={paymentMethod}
               onChange={(e) => {
                 setPaymentMethod(e.target.value)
-                if (e.target.value !== 'QRIS') setQrisProofWebp(null)
+                if (!['QRIS', 'Transfer'].includes(e.target.value)) setQrisProofWebp(null)
               }}
               className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-medium text-abyssal"
             >
@@ -326,14 +326,13 @@ export function VisitorsPage({
             </select>
           </div>
 
-          {paymentMethod === 'QRIS' ? (
+          {['QRIS', 'Transfer'].includes(paymentMethod) ? (
             <QrisProofUpload
               label={t(lang, 'uploadQrisPhoto')}
               value={qrisProofWebp}
               onChange={setQrisProofWebp}
               lang={lang}
               idPrefix="visitor-qris"
-              zoomable
             />
           ) : null}
 
@@ -511,7 +510,7 @@ export function VisitorsPage({
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
-                        {v.paymentMethod === 'QRIS' ? (
+                        {['QRIS', 'Transfer'].includes(v.paymentMethod) ? (
                           <button
                             type="button"
                             onClick={() => {
@@ -524,7 +523,7 @@ export function VisitorsPage({
                                 : 'border border-border-subtle bg-surface text-abyssal hover:bg-surface-muted'
                             }`}
                           >
-                            {v.qrisProofUrl ? 'QRIS' : t(lang, 'uploadProof')}
+                            {v.qrisProofUrl ? 'Bukti' : t(lang, 'uploadProof')}
                           </button>
                         ) : null}
                         <button
@@ -560,7 +559,7 @@ export function VisitorsPage({
       {activeVisitProofModal?.qrisProofUrl ? (
         <QrisProofViewer
           src={activeVisitProofModal.qrisProofUrl}
-          title={`Bukti QRIS (${activeVisitProofModal.visitorName})`}
+          title={`Bukti Pembayaran (${activeVisitProofModal.visitorName})`}
           onClose={() => setActiveVisitProofModal(null)}
         />
       ) : activeVisitProofModal ? (
@@ -598,7 +597,6 @@ export function VisitorsPage({
                 onChange={setPendingProofWebp}
                 lang={lang}
                 idPrefix="modal-visitor-qris"
-                zoomable
               />
               <div className="flex justify-end gap-2">
                 <button

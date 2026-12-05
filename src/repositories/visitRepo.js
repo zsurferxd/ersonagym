@@ -1,4 +1,4 @@
-import { uploadWebpToR2 } from '../lib/mediaClient'
+import { uploadPaymentProofs } from '../lib/mediaClient'
 import { fetchAllRows, supabase } from '../lib/supabase'
 import { formatStaffName, getLocalDateKey } from '../utils/formatters'
 import { mapTransaction } from './posRepo'
@@ -60,10 +60,9 @@ export const visitRepo = {
     const count = Math.max(1, Math.round(Number(qty) || 1))
     const labelName = visitorName?.trim() || 'Pengunjung Harian'
 
-    const qrisProofUrl =
-      paymentMethod === 'QRIS' && qrisProofWebp
-        ? await uploadWebpToR2(qrisProofWebp, 'qris')
-        : null
+    const qrisProofUrl = ['QRIS', 'Transfer'].includes(paymentMethod)
+      ? await uploadPaymentProofs(qrisProofWebp)
+      : null
 
     const { data, error } = await supabase.rpc('create_walkin_atomic', {
       p_request_id: requestId,
@@ -86,11 +85,11 @@ export const visitRepo = {
   },
 
   async attachQrisProof(visitId, qrisProofWebp) {
-    const qrisProofUrl = qrisProofWebp ? await uploadWebpToR2(qrisProofWebp, 'qris') : null
+    const qrisProofUrl = await uploadPaymentProofs(qrisProofWebp)
     const { error } = await supabase.rpc('attach_payment_proof', {
       p_id: visitId, p_is_visit: true, p_url: qrisProofUrl,
     })
 
-    if (error) throw new Error(error.message || 'Gagal menyimpan bukti QRIS.')
+    if (error) throw new Error(error.message || 'Gagal menyimpan bukti pembayaran.')
   },
 }

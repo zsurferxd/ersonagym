@@ -1,4 +1,4 @@
-import { uploadWebpToR2 } from '../lib/mediaClient'
+import { uploadPaymentProofs } from '../lib/mediaClient'
 import { fetchAllRows, supabase } from '../lib/supabase'
 import { formatStaffName, getLocalDateKey } from '../utils/formatters'
 
@@ -106,10 +106,9 @@ export const posRepo = {
   },
 
   async createSale({ requestId, customerName, paymentMethod, qrisProofWebp = null, items = [], discountAmount = 0 }) {
-    const qrisProofUrl =
-      paymentMethod === 'QRIS' && qrisProofWebp
-        ? await uploadWebpToR2(qrisProofWebp, 'qris')
-        : null
+    const qrisProofUrl = ['QRIS', 'Transfer'].includes(paymentMethod)
+      ? await uploadPaymentProofs(qrisProofWebp)
+      : null
 
     const cleanItems = (items || []).map((item) => ({
       id: item.id,
@@ -132,12 +131,12 @@ export const posRepo = {
   },
 
   async attachQrisProof(txId, qrisProofWebp) {
-    const qrisProofUrl = qrisProofWebp ? await uploadWebpToR2(qrisProofWebp, 'qris') : null
+    const qrisProofUrl = await uploadPaymentProofs(qrisProofWebp)
     const { error } = await supabase.rpc('attach_payment_proof', {
       p_id: txId, p_is_visit: false, p_url: qrisProofUrl,
     })
 
-    if (error) throw new Error(error.message || 'Gagal menyimpan bukti QRIS.')
+    if (error) throw new Error(error.message || 'Gagal menyimpan bukti pembayaran.')
   },
 
   computeRevenueSummary(transactions = [], ledgerEntries = [], startKey, endKey) {

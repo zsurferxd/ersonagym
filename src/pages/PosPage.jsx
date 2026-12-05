@@ -629,7 +629,7 @@ export function PosPage({
                 value={paymentMethod}
                 onChange={(e) => {
                   setPaymentMethod(e.target.value)
-                  if (e.target.value !== 'QRIS') setQrisProofWebp(null)
+                  if (!['QRIS', 'Transfer'].includes(e.target.value)) setQrisProofWebp(null)
                 }}
                 className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
               >
@@ -639,14 +639,13 @@ export function PosPage({
               </select>
             </div>
 
-            {paymentMethod === 'QRIS' ? (
+            {['QRIS', 'Transfer'].includes(paymentMethod) ? (
               <QrisProofUpload
                 label={t(lang, 'uploadQrisPhoto')}
                 value={qrisProofWebp}
                 onChange={setQrisProofWebp}
                 lang={lang}
                 idPrefix="pos-qris"
-                zoomable
               />
             ) : null}
 
@@ -778,7 +777,7 @@ export function PosPage({
                     </td>
                     <td className="py-3 px-4 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-1.5">
-                        {tx.paymentMethod === 'QRIS' ? (
+                        {['QRIS', 'Transfer'].includes(tx.paymentMethod) ? (
                           <button
                             type="button"
                             onClick={() => {
@@ -791,7 +790,7 @@ export function PosPage({
                                 : 'border border-border-subtle bg-surface text-abyssal hover:bg-surface-muted'
                             }`}
                           >
-                            {tx.qrisProofUrl ? 'QRIS' : t(lang, 'uploadProof')}
+                            {tx.qrisProofUrl ? 'Bukti' : t(lang, 'uploadProof')}
                           </button>
                         ) : null}
                         <button
@@ -851,7 +850,7 @@ export function PosPage({
       {activeTxProofModal?.qrisProofUrl ? (
         <QrisProofViewer
           src={activeTxProofModal.qrisProofUrl}
-          title={`Bukti QRIS (${activeTxProofModal.receiptNo})`}
+          title={`Bukti Pembayaran (${activeTxProofModal.receiptNo})`}
           onClose={() => setActiveTxProofModal(null)}
         />
       ) : activeTxProofModal ? (
@@ -888,7 +887,6 @@ export function PosPage({
                 onChange={setPendingProofWebp}
                 lang={lang}
                 idPrefix="modal-tx-qris"
-                zoomable
               />
               <div className="flex justify-end gap-2">
                 <button

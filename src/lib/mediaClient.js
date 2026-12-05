@@ -57,6 +57,20 @@ export async function uploadWebpToR2(input, folder = 'qris') {
   return data.url
 }
 
+/**
+ * Uploads up to 3 payment proofs (WebP data URLs joined by newline) and
+ * returns the resulting URLs joined by newline, or null when there are none.
+ */
+export async function uploadPaymentProofs(input) {
+  const list = (Array.isArray(input) ? input : String(input || '').split('\n'))
+    .map((item) => String(item || '').trim())
+    .filter(Boolean)
+    .slice(0, 3)
+  if (list.length === 0) return null
+  const urls = await Promise.all(list.map((item) => uploadWebpToR2(item, 'qris')))
+  return urls.join('\n')
+}
+
 export function isProtectedQrisMediaUrl(url) {
   if (typeof url !== 'string') return false
   return (

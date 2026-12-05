@@ -10,9 +10,9 @@ export function QrisProofUpload({
   label,
   lang = 'id',
   maxWidth = 960,
+  maxPhotos = 3,
   compact = false,
   enableCamera = false,
-  zoomable = false,
   idPrefix = 'proof',
 }) {
   const inputRef = useRef(null)
@@ -27,6 +27,14 @@ export function QrisProofUpload({
   const [facingMode, setFacingMode] = useState('user')
   const [error, setError] = useState('')
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [previewIndex, setPreviewIndex] = useState(0)
+
+  const photos = String(value || '')
+    .split('\n')
+    .map((item) => item.trim())
+    .filter(Boolean)
+  const emitPhotos = (next) => onChange(next.length ? next.join('\n') : null)
+  const addPhoto = (dataUrl) => emitPhotos([...photos, dataUrl].slice(0, maxPhotos))
 
   const stopCameraStream = useCallback(() => {
     if (streamRef.current) {
@@ -120,7 +128,7 @@ export function QrisProofUpload({
     setProcessing(true)
     try {
       const webpDataUrl = await convertImageToWebP(file, maxWidth, 0.82)
-      onChange(webpDataUrl)
+      addPhoto(webpDataUrl)
     } catch (err) {
       setError(err.message || 'Gagal memproses gambar.')
     } finally {
@@ -151,7 +159,7 @@ export function QrisProofUpload({
       })
       const file = new File([blob], `camera-${Date.now()}.jpg`, { type: 'image/jpeg' })
       const webpDataUrl = await convertImageToWebP(file, maxWidth, 0.82)
-      onChange(webpDataUrl)
+      addPhoto(webpDataUrl)
       closeCamera()
     } catch (err) {
       setError(err.message || 'Gagal mengambil foto dari kamera.')
@@ -177,38 +185,55 @@ export function QrisProofUpload({
         className="sr-only"
       />
 
-      {value ? (
-        <div className="flex flex-wrap items-center gap-3 rounded-md border border-border-subtle bg-canvas p-2.5">
-          <MediaImage
-            src={value}
-            alt={label || 'Preview foto'}
-            width={compact ? 44 : 56}
-            height={compact ? 44 : 56}
-            className={`${compact ? 'h-11 w-11' : 'h-14 w-14'} shrink-0 rounded object-cover border border-border-subtle bg-white`}
-          />
-          <div className="flex-1 min-w-[120px]">
-            <p className="text-xs font-semibold text-signal-success">{t(lang, 'proofSaved')}</p>
-            <p className="text-xs text-ink-muted">WebP terkompresi</p>
+      {photos.length > 0 ? (
+        <div className="space-y-2 rounded-md border border-border-subtle bg-canvas p-2.5">
+          <div className="flex flex-wrap gap-2">
+            {photos.map((photo, photoIndex) => (
+              <div key={photoIndex} className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewIndex(photoIndex)
+                    setPreviewOpen(true)
+                  }}
+                  aria-label={`Lihat foto bukti ${photoIndex + 1}`}
+                  className="block"
+                >
+                  <MediaImage
+                    src={photo}
+                    alt={`Bukti ${photoIndex + 1}`}
+                    width={compact ? 44 : 56}
+                    height={compact ? 44 : 56}
+                    className={`${compact ? 'h-11 w-11' : 'h-14 w-14'} shrink-0 rounded object-cover border border-border-subtle bg-white`}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => emitPhotos(photos.filter((_, i) => i !== photoIndex))}
+                  disabled={processing}
+                  aria-label={`Hapus foto ${photoIndex + 1}`}
+                  className="absolute -right-1.5 -top-1.5 h-5 w-5 rounded-full bg-signal-danger text-[11px] font-bold text-white disabled:opacity-60"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
-            {zoomable ? (
+            <span className="text-[11px] font-semibold text-signal-success">
+              {photos.length}/{maxPhotos} foto
+            </span>
+            {photos.length < maxPhotos ? (
               <button
                 type="button"
-                onClick={() => setPreviewOpen(true)}
-                className="min-h-11 rounded-md border border-brand-border bg-brand-tint px-2.5 text-xs font-semibold text-brand-primary-hover hover:bg-surface-muted"
+                onClick={() => inputRef.current?.click()}
+                disabled={processing}
+                className="min-h-[36px] rounded border border-brand-border bg-brand-tint px-2.5 text-xs font-semibold text-brand-primary-hover hover:bg-surface-muted disabled:opacity-60"
               >
-                Lihat bukti
+                {processing ? t(lang, 'processingPhoto') : '+ Tambah Foto'}
               </button>
             ) : null}
-            <button
-              type="button"
-              onClick={() => inputRef.current?.click()}
-              disabled={processing}
-              className="min-h-[36px] rounded border border-border-subtle bg-white px-2.5 text-xs font-semibold text-abyssal hover:bg-surface-muted disabled:opacity-60"
-            >
-              {enableCamera ? 'Pilih File' : 'Ganti'}
-            </button>
-            {enableCamera ? (
+            {enableCamera && photos.length < maxPhotos ? (
               <button
                 type="button"
                 onClick={() => openCamera(facingMode)}
@@ -220,7 +245,7 @@ export function QrisProofUpload({
             ) : null}
             <button
               type="button"
-              onClick={() => onChange(null)}
+              onClick={() => emitPhotos([])}
               disabled={processing}
               className="min-h-[36px] rounded border border-red-200 bg-white px-2.5 text-xs font-semibold text-signal-danger hover:bg-red-50 disabled:opacity-60"
             >
@@ -270,8 +295,13 @@ export function QrisProofUpload({
 
       {error ? <p className="text-xs font-medium text-signal-danger">{error}</p> : null}
 
-      {value && previewOpen ? (
-        <QrisProofViewer src={value} title="Pratinjau bukti QRIS" onClose={() => setPreviewOpen(false)} />
+      {photos.length > 0 && previewOpen ? (
+        <QrisProofViewer
+          src={photos.join('\n')}
+          title="Pratinjau bukti pembayaran"
+          initialIndex={previewIndex}
+          onClose={() => setPreviewOpen(false)}
+        />
       ) : null}
 
       {cameraOpen ? (

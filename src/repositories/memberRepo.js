@@ -1,4 +1,4 @@
-import { uploadWebpToR2 } from '../lib/mediaClient'
+import { uploadPaymentProofs, uploadWebpToR2 } from '../lib/mediaClient'
 import { fetchAllRows, supabase } from '../lib/supabase'
 import {
   formatStaffName,
@@ -145,8 +145,8 @@ export const memberRepo = {
 
     const [photoUrl, qrisProofUrl] = await Promise.all([
       photoWebp ? uploadWebpToR2(photoWebp, 'members') : Promise.resolve(null),
-      paymentMethod === 'QRIS' && qrisProofWebp
-        ? uploadWebpToR2(qrisProofWebp, 'qris')
+      ['QRIS', 'Transfer'].includes(paymentMethod)
+        ? uploadPaymentProofs(qrisProofWebp)
         : Promise.resolve(null),
     ])
 
@@ -190,10 +190,9 @@ export const memberRepo = {
     const durationMonths = Math.max(1, Math.round(Number(months) || 1))
     const startIso = startDate ? new Date(startDate).toISOString() : new Date().toISOString()
 
-    const qrisProofUrl =
-      paymentMethod === 'QRIS' && qrisProofWebp
-        ? await uploadWebpToR2(qrisProofWebp, 'qris')
-        : null
+    const qrisProofUrl = ['QRIS', 'Transfer'].includes(paymentMethod)
+      ? await uploadPaymentProofs(qrisProofWebp)
+      : null
 
     const { data, error } = await supabase.rpc('renew_member_atomic', {
       p_member_id: memberId,

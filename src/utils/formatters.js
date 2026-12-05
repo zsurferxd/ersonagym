@@ -66,6 +66,13 @@ export function reportStartKey(preset, today) {
   return today
 }
 
+/** Milliseconds until 00:00 WIB (plus 2s) so the shift can auto-close. */
+export function msUntilNextWibMidnight(now = Date.now()) {
+  const wib = now + 7 * 3600000
+  const dayMs = 86400000
+  return Math.floor(wib / dayMs) * dayMs + dayMs - wib + 2000
+}
+
 /**
  * Adds calendar months while clamping day-of-month to the target month's length
  * (e.g., Jan 31 + 1 month -> Feb 28/29 instead of overflowing into March).

@@ -285,7 +285,9 @@ export function MembersPage({
           startDate: `${newForm.startDate}T00:00:00+07:00`,
           months: monthsCount,
           paymentMethod: newForm.paymentMethod,
-          qrisProofWebp: newForm.paymentMethod === 'QRIS' ? newForm.qrisProofWebp : null,
+          qrisProofWebp: ['QRIS', 'Transfer'].includes(newForm.paymentMethod)
+            ? newForm.qrisProofWebp
+            : null,
           discountAmount,
         })
         const today = getLocalDateKey(new Date().toISOString())
@@ -349,7 +351,9 @@ export function MembersPage({
           startDate: `${renewForm.startDate}T00:00:00+07:00`,
           months: monthsCount,
           paymentMethod: renewForm.paymentMethod,
-          qrisProofWebp: renewForm.paymentMethod === 'QRIS' ? renewForm.qrisProofWebp : null,
+          qrisProofWebp: ['QRIS', 'Transfer'].includes(renewForm.paymentMethod)
+            ? renewForm.qrisProofWebp
+            : null,
           notes: renewForm.notes,
           discountAmount,
         })
@@ -549,7 +553,9 @@ export function MembersPage({
                     setNewForm((p) => ({
                       ...p,
                       paymentMethod: e.target.value,
-                      qrisProofWebp: e.target.value === 'QRIS' ? p.qrisProofWebp : null,
+                      qrisProofWebp: ['QRIS', 'Transfer'].includes(e.target.value)
+                        ? p.qrisProofWebp
+                        : null,
                     }))
                   }
                   className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-medium text-abyssal"
@@ -590,7 +596,7 @@ export function MembersPage({
                 enableCamera
                 idPrefix="new-member-photo"
               />
-              {newForm.paymentMethod === 'QRIS' ? (
+              {['QRIS', 'Transfer'].includes(newForm.paymentMethod) ? (
                 <QrisProofUpload
                   label={t(lang, 'uploadQrisPhoto')}
                   value={newForm.qrisProofWebp}
@@ -1215,7 +1221,9 @@ export function MembersPage({
                       setRenewForm((p) => ({
                         ...p,
                         paymentMethod: e.target.value,
-                        qrisProofWebp: e.target.value === 'QRIS' ? p.qrisProofWebp : null,
+                        qrisProofWebp: ['QRIS', 'Transfer'].includes(e.target.value)
+                          ? p.qrisProofWebp
+                          : null,
                       }))
                     }
                     className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
@@ -1263,7 +1271,7 @@ export function MembersPage({
                 />
               </div>
 
-              {renewForm.paymentMethod === 'QRIS' ? (
+              {['QRIS', 'Transfer'].includes(renewForm.paymentMethod) ? (
                 <QrisProofUpload
                   label={t(lang, 'uploadQrisPhoto')}
                   value={renewForm.qrisProofWebp}
