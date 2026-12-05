@@ -34,6 +34,9 @@ export function MemberDetailModal({
     notes: member?.notes || '',
   })
   const [savingProfile, setSavingProfile] = useState(false)
+  const [editingPhone, setEditingPhone] = useState(false)
+  const [phoneDraft, setPhoneDraft] = useState(member?.phone || '')
+  const [savingPhone, setSavingPhone] = useState(false)
 
   const [editingPeriod, setEditingPeriod] = useState(false)
   const [periodForm, setPeriodForm] = useState(() => ({
@@ -103,6 +106,26 @@ export function MemberDetailModal({
       setFeedback({ type: 'error', text: err.message || 'Gagal memperbarui profil member.' })
     } finally {
       setSavingProfile(false)
+    }
+  }
+
+  const handleSavePhone = async (e) => {
+    e.preventDefault()
+    if (!phoneDraft.trim()) return
+    setSavingPhone(true)
+    setFeedback({ type: '', text: '' })
+    try {
+      await onUpdateMember(member.id, {
+        name: member.name,
+        phone: phoneDraft,
+        notes: member.notes,
+      })
+      setEditingPhone(false)
+      setFeedback({ type: 'success', text: 'Nomor HP member diperbarui.' })
+    } catch (err) {
+      setFeedback({ type: 'error', text: err.message || 'Gagal memperbarui nomor HP.' })
+    } finally {
+      setSavingPhone(false)
     }
   }
 
@@ -388,7 +411,48 @@ export function MemberDetailModal({
               <div className="rounded-md border border-border-subtle bg-canvas p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <div>
                   <p className="text-ink-muted font-medium">{t(lang, 'phone')}</p>
-                  <p className="mt-0.5 font-mono font-semibold text-abyssal">{member.phone}</p>
+                  {editingPhone ? (
+                    <form onSubmit={handleSavePhone} className="mt-1 flex items-center gap-1.5">
+                      <input
+                        type="tel"
+                        aria-label={t(lang, 'phone')}
+                        value={phoneDraft}
+                        onChange={(e) => setPhoneDraft(e.target.value)}
+                        className="min-h-[34px] w-full min-w-0 rounded border border-border-subtle bg-white px-2 font-mono text-xs text-abyssal"
+                      />
+                      <button
+                        type="submit"
+                        disabled={savingPhone}
+                        className="min-h-[34px] rounded bg-brand-primary px-2.5 text-[11px] font-semibold text-white disabled:opacity-60"
+                      >
+                        {savingPhone ? '...' : t(lang, 'save')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhoneDraft(member.phone || '')
+                          setEditingPhone(false)
+                        }}
+                        className="min-h-[34px] rounded border border-border-subtle bg-surface px-2 text-[11px] font-semibold text-abyssal"
+                      >
+                        {t(lang, 'cancel')}
+                      </button>
+                    </form>
+                  ) : (
+                    <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                      <p className="font-mono font-semibold text-abyssal">{member.phone}</p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhoneDraft(member.phone || '')
+                          setEditingPhone(true)
+                        }}
+                        className="text-[11px] font-semibold text-brand-primary-hover underline"
+                      >
+                        Ubah
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div>
                   <p className="text-ink-muted font-medium">{t(lang, 'notes')}</p>

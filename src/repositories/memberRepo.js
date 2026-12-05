@@ -128,6 +128,20 @@ export const memberRepo = {
     }
   },
 
+  async importLegacy({ name, phone, notes = '', startDate, endDate }) {
+    const { data, error } = await supabase.rpc('import_legacy_member', {
+      p_name: String(name || '').trim(),
+      p_phone: String(phone || '').trim(),
+      p_notes: String(notes || '').trim(),
+      p_start_date: startDate ? new Date(`${startDate}T00:00:00+07:00`).toISOString() : null,
+      p_end_date: endDate ? new Date(`${endDate}T23:59:59+07:00`).toISOString() : null,
+    })
+    if (error || !data) {
+      throw new Error(error?.message || 'Gagal menambahkan member lama.')
+    }
+    return mapMemberRow(data)
+  },
+
   async create({
     name,
     phone,

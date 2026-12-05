@@ -14,6 +14,7 @@ import {
   formatRupiah,
   getLocalDateKey,
 } from '../utils/formatters'
+import { getPublicMemberCardUrl } from '../utils/domainRouter'
 import { t } from '../utils/i18n'
 import { useHistoryBack } from '../utils/useHistoryBack'
 import { useTodayKey } from '../utils/useTodayKey'
@@ -74,6 +75,17 @@ export function MembersPage({
     discount: '',
     qrisProofWebp: null,
   }))
+
+  const [showLegacyForm, setShowLegacyForm] = useState(false)
+  const [legacyForm, setLegacyForm] = useState(() => ({
+    name: '',
+    phone: '',
+    notes: '',
+    startDate: todayKey,
+    endDate: '',
+  }))
+  const [legacyError, setLegacyError] = useState('')
+  const [savingLegacy, setSavingLegacy] = useState(false)
 
   const [renewMember, setRenewMember] = useState(null)
   const [renewFormDraft, setRenewFormDraft] = useState(null)
@@ -150,6 +162,7 @@ export function MembersPage({
   }, [onConsumePendingRenew])
 
   useHistoryBack(showNewForm, () => setShowNewForm(false), 'new-member')
+  useHistoryBack(showLegacyForm, () => setShowLegacyForm(false), 'legacy-member')
   useHistoryBack(Boolean(activeRenewMember), closeRenewModal, 'renew-member')
   useHistoryBack(Boolean(selectedMemberId), () => setSelectedMemberId(null), 'member-detail')
   useHistoryBack(showQrModal, () => setShowQrModal(false), 'member-checkin')
@@ -246,6 +259,23 @@ export function MembersPage({
       ...buildRenewFormDefaults(m, todayKey),
     })
     setRenewMember(m)
+  }
+
+  const handleLegacySubmit = async (e) => {
+    e.preventDefault()
+    setLegacyError('')
+    setSavingLegacy(true)
+    try {
+      await memberRepo.importLegacy(legacyForm)
+      setLegacyForm({ name: '', phone: '', notes: '', startDate: todayKey, endDate: '' })
+      setShowLegacyForm(false)
+      setStatusMessage('Member lama ditambahkan tanpa catatan transaksi.')
+      await onRefresh()
+    } catch (err) {
+      setLegacyError(err.message || 'Gagal menambahkan member lama.')
+    } finally {
+      setSavingLegacy(false)
+    }
   }
 
   const handleCreateSubmit = (e) => {
@@ -446,10 +476,24 @@ export function MembersPage({
           </button>
           <button
             type="button"
-            onClick={() => setShowNewForm((prev) => !prev)}
+            onClick={() => {
+              setShowLegacyForm(false)
+              setShowNewForm((prev) => !prev)
+            }}
             className="min-h-[42px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover transition-colors"
           >
             {showNewForm ? t(lang, 'cancel') : `+ ${t(lang, 'addMember')}`}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowNewForm(false)
+              setLegacyError('')
+              setShowLegacyForm((prev) => !prev)
+            }}
+            className="min-h-[42px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+          >
+            {showLegacyForm ? t(lang, 'cancel') : `+ ${t(lang, 'addLegacyMember')}`}
           </button>
         </div>
       </div>
@@ -642,6 +686,119 @@ export function MembersPage({
                   {t(lang, 'save')} &amp; {t(lang, 'receipt')}
                 </button>
               </div>
+            </div>
+          </form>
+        </section>
+      ) : null}
+
+      {showLegacyForm ? (
+        <section className="rounded-lg border border-border-subtle bg-surface p-5 space-y-4">
+          <div className="border-b border-border-subtle pb-3">
+            <h2 className="text-base font-bold text-abyssal">{t(lang, 'legacyMemberTitle')}</h2>
+            <p className="text-xs text-ink-muted mt-0.5">{t(lang, 'legacyMemberHint')}</p>
+          </div>
+
+          {legacyError ? (
+            <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-signal-danger">
+              {legacyError}
+            </div>
+          ) : null}
+
+          <form onSubmit={handleLegacySubmit} className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              <div>
+                <label
+                  htmlFor={`${formId}-legacy-name`}
+                  className="block text-xs font-semibold text-abyssal mb-1"
+                >
+                  {t(lang, 'fullName')}
+                </label>
+                <input
+                  id={`${formId}-legacy-name`}
+                  type="text"
+                  required
+                  value={legacyForm.name}
+                  onChange={(e) => setLegacyForm((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="Nama member"
+                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor={`${formId}-legacy-phone`}
+                  className="block text-xs font-semibold text-abyssal mb-1"
+                >
+                  {t(lang, 'phone')}
+                </label>
+                <input
+                  id={`${formId}-legacy-phone`}
+                  type="tel"
+                  required
+                  value={legacyForm.phone}
+                  onChange={(e) => setLegacyForm((p) => ({ ...p, phone: e.target.value }))}
+                  placeholder="0812..."
+                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor={`${formId}-legacy-notes`}
+                  className="block text-xs font-semibold text-abyssal mb-1"
+                >
+                  {t(lang, 'notesOptional')}
+                </label>
+                <input
+                  id={`${formId}-legacy-notes`}
+                  type="text"
+                  value={legacyForm.notes}
+                  onChange={(e) => setLegacyForm((p) => ({ ...p, notes: e.target.value }))}
+                  placeholder="Catatan"
+                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor={`${formId}-legacy-start`}
+                  className="block text-xs font-semibold text-abyssal mb-1"
+                >
+                  {t(lang, 'activeFrom')}
+                </label>
+                <input
+                  id={`${formId}-legacy-start`}
+                  type="date"
+                  required
+                  value={legacyForm.startDate}
+                  onChange={(e) => setLegacyForm((p) => ({ ...p, startDate: e.target.value }))}
+                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                />
+              </div>
+              <div>
+                <label
+                  htmlFor={`${formId}-legacy-end`}
+                  className="block text-xs font-semibold text-abyssal mb-1"
+                >
+                  {t(lang, 'activeUntil')}
+                </label>
+                <input
+                  id={`${formId}-legacy-end`}
+                  type="date"
+                  required
+                  min={legacyForm.startDate}
+                  value={legacyForm.endDate}
+                  onChange={(e) => setLegacyForm((p) => ({ ...p, endDate: e.target.value }))}
+                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={savingLegacy}
+                className="min-h-[42px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+              >
+                {savingLegacy ? t(lang, 'saving') : t(lang, 'save')}
+              </button>
             </div>
           </form>
         </section>
@@ -972,10 +1129,13 @@ export function MembersPage({
                 <tbody className="divide-y divide-border-subtle text-xs">
                   {filteredMembers.map((m) => {
                     const rem = daysRemaining(m.endDate)
-                    const waUrl = buildWhatsAppUrl(
-                      m.phone,
-                      `Halo ${m.name}, informasi membership Costa Gym (${m.memberCode}) aktif hingga ${formatDate(m.endDate)}.`
-                    )
+                    const cardUrl = m.cardToken ? getPublicMemberCardUrl(m.cardToken) : ''
+                    const waUrl = cardUrl
+                      ? buildWhatsAppUrl(
+                          m.phone,
+                          `Halo ${m.name}, ini kartu digital membership Costa Gym Anda:\n${cardUrl}\n\nAktif hingga ${formatDate(m.endDate)}.`
+                        )
+                      : ''
                     return (
                       <tr key={m.id} className="hover:bg-canvas/60">
                         <td className="py-3.5 px-4 whitespace-nowrap">

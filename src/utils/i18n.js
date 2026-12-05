@@ -103,6 +103,11 @@ const DICT = {
   // Members
   searchMemberPlaceholder: 'Cari nama, kode CST, nomor HP, atau catatan...',
   addMember: 'Tambah Member',
+  addLegacyMember: 'Tambah Member Lama',
+  legacyMemberTitle: 'Tambah Member Lama (Migrasi)',
+  legacyMemberHint:
+    'Untuk memindahkan member dari sistem lama. Member ini tidak membuat transaksi atau catatan keuangan.',
+  activeUntil: 'Aktif Sampai',
   all: 'Semua',
   active: 'Aktif',
   expiringSoon: 'Hampir Habis',
