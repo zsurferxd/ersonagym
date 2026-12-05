@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
-import { MediaImage } from '../components/MediaImage'
+import { QrisProofViewer } from '../components/QrisProofViewer'
 import { QrisProofUpload } from '../components/QrisProofUpload'
 import { canDirectDeleteHistory } from '../repositories/authRepo'
 import { posRepo } from '../repositories/posRepo'
@@ -594,6 +594,7 @@ export function PosPage({
                 onChange={setQrisProofWebp}
                 lang={lang}
                 idPrefix="pos-qris"
+                zoomable
               />
             ) : null}
 
@@ -795,7 +796,13 @@ export function PosPage({
         )}
       </section>
 
-      {activeTxProofModal ? (
+      {activeTxProofModal?.qrisProofUrl ? (
+        <QrisProofViewer
+          src={activeTxProofModal.qrisProofUrl}
+          title={`Bukti QRIS (${activeTxProofModal.receiptNo})`}
+          onClose={() => setActiveTxProofModal(null)}
+        />
+      ) : activeTxProofModal ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <button
             type="button"
@@ -822,50 +829,32 @@ export function PosPage({
                 ×
               </button>
             </div>
-            {activeTxProofModal.qrisProofUrl ? (
-              <div className="space-y-3">
-                <MediaImage
-                  src={activeTxProofModal.qrisProofUrl}
-                  alt={`Bukti QRIS ${activeTxProofModal.receiptNo}`}
-                  width={400}
-                  height={400}
-                  className="w-full max-h-[380px] rounded-md object-contain border border-border-subtle bg-canvas"
-                />
+            <form onSubmit={handleSaveProof} className="space-y-4">
+              <QrisProofUpload
+                label={t(lang, 'uploadQrisPhoto')}
+                value={pendingProofWebp}
+                onChange={setPendingProofWebp}
+                lang={lang}
+                idPrefix="modal-tx-qris"
+                zoomable
+              />
+              <div className="flex justify-end gap-2">
                 <button
                   type="button"
                   onClick={() => setActiveTxProofModal(null)}
-                  className="w-full min-h-[40px] rounded-md bg-abyssal text-xs font-semibold text-white"
+                  className="min-h-[40px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal"
                 >
-                  {t(lang, 'close')}
+                  {t(lang, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingProof || !pendingProofWebp}
+                  className="min-h-[40px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                >
+                  {savingProof ? t(lang, 'saving') : t(lang, 'saveProof')}
                 </button>
               </div>
-            ) : (
-              <form onSubmit={handleSaveProof} className="space-y-4">
-                <QrisProofUpload
-                  label={t(lang, 'uploadQrisPhoto')}
-                  value={pendingProofWebp}
-                  onChange={setPendingProofWebp}
-                  lang={lang}
-                  idPrefix="modal-tx-qris"
-                />
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setActiveTxProofModal(null)}
-                    className="min-h-[40px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal"
-                  >
-                    {t(lang, 'cancel')}
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={savingProof || !pendingProofWebp}
-                    className="min-h-[40px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
-                  >
-                    {savingProof ? t(lang, 'saving') : t(lang, 'saveProof')}
-                  </button>
-                </div>
-              </form>
-            )}
+            </form>
           </div>
         </div>
       ) : null}

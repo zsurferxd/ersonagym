@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { convertImageToWebP } from '../utils/imageConverter'
 import { t } from '../utils/i18n'
 import { MediaImage } from './MediaImage'
+import { QrisProofViewer } from './QrisProofViewer'
 
 export function QrisProofUpload({
   value,
@@ -11,6 +12,7 @@ export function QrisProofUpload({
   maxWidth = 960,
   compact = false,
   enableCamera = false,
+  zoomable = false,
   idPrefix = 'proof',
 }) {
   const inputRef = useRef(null)
@@ -24,6 +26,7 @@ export function QrisProofUpload({
   const [cameraReady, setCameraReady] = useState(false)
   const [facingMode, setFacingMode] = useState('user')
   const [error, setError] = useState('')
+  const [previewOpen, setPreviewOpen] = useState(false)
 
   const stopCameraStream = useCallback(() => {
     if (streamRef.current) {
@@ -188,6 +191,15 @@ export function QrisProofUpload({
             <p className="text-xs text-ink-muted">WebP terkompresi</p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
+            {zoomable ? (
+              <button
+                type="button"
+                onClick={() => setPreviewOpen(true)}
+                className="min-h-11 rounded-md border border-brand-border bg-brand-tint px-2.5 text-xs font-semibold text-brand-primary-hover hover:bg-surface-muted"
+              >
+                Lihat bukti
+              </button>
+            ) : null}
             <button
               type="button"
               onClick={() => inputRef.current?.click()}
@@ -257,6 +269,10 @@ export function QrisProofUpload({
       )}
 
       {error ? <p className="text-xs font-medium text-signal-danger">{error}</p> : null}
+
+      {value && previewOpen ? (
+        <QrisProofViewer src={value} title="Pratinjau bukti QRIS" onClose={() => setPreviewOpen(false)} />
+      ) : null}
 
       {cameraOpen ? (
         <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">

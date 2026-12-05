@@ -597,6 +597,7 @@ export function MembersPage({
                   onChange={(webp) => setNewForm((p) => ({ ...p, qrisProofWebp: webp }))}
                   lang={lang}
                   idPrefix="new-member-qris"
+                  zoomable
                 />
               ) : null}
             </div>
@@ -1269,6 +1270,7 @@ export function MembersPage({
                   onChange={(webp) => setRenewForm((p) => ({ ...p, qrisProofWebp: webp }))}
                   lang={lang}
                   idPrefix="renew-qris"
+                  zoomable
                 />
               ) : null}
 
