@@ -255,6 +255,17 @@ export const memberRepo = {
     return mapMemberRow(data)
   },
 
+  async updatePhone(memberId, phone) {
+    const { data, error } = await supabase.rpc('update_member_phone', {
+      p_member_id: memberId,
+      p_phone: String(phone || '').trim(),
+    })
+    if (error || !data) {
+      throw new Error(error?.message || 'Gagal memperbarui nomor HP member.')
+    }
+    return mapMemberRow(data)
+  },
+
   async deleteMember(memberId) {
     const { error } = await supabase.rpc('delete_new_member_atomic', { p_member_id: memberId })
     if (error) throw new Error(error.message || 'Gagal menghapus member.')

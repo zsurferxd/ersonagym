@@ -1515,6 +1515,10 @@ export function MembersPage({
             await memberRepo.updateDetails(id, payload)
             await onRefresh()
           }}
+          onUpdatePhone={async (id, phone) => {
+            await memberRepo.updatePhone(id, phone)
+            await onRefresh()
+          }}
           onCorrectPeriod={async (id, payload) => {
             await memberRepo.correctPeriodWithin24h({ memberId: id, ...payload })
             await onRefresh()

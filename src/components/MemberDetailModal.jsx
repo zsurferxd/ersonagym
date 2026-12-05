@@ -20,6 +20,7 @@ export function MemberDetailModal({
   onRenew,
   onUpdatePhoto,
   onUpdateMember,
+  onUpdatePhone,
   onCorrectPeriod,
   onDeleteMember,
   onRecordVisit,
@@ -115,11 +116,7 @@ export function MemberDetailModal({
     setSavingPhone(true)
     setFeedback({ type: '', text: '' })
     try {
-      await onUpdateMember(member.id, {
-        name: member.name,
-        phone: phoneDraft,
-        notes: member.notes,
-      })
+      await onUpdatePhone(member.id, phoneDraft)
       setEditingPhone(false)
       setFeedback({ type: 'success', text: 'Nomor HP member diperbarui.' })
     } catch (err) {
