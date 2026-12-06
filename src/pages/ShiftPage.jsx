@@ -48,7 +48,7 @@ export function ShiftPage({
     try {
       await shiftRepo.deleteShift(deleteTarget.id)
       setDeleteTarget(null)
-      setSuccess('Catatan shift dihapus.')
+      setSuccess('Catatan shift dipindahkan ke Tong Sampah.')
       await onRefresh()
     } catch (err) {
       setError(err.message || 'Gagal menghapus catatan shift.')
@@ -330,7 +330,7 @@ export function ShiftPage({
               Hapus catatan shift?
             </h3>
             <p className="text-sm text-ink-muted">
-              Catatan shift {formatDate(deleteTarget.openedAt)} ({deleteTarget.timeRange}) akan dihapus permanen.
+              Catatan shift {formatDate(deleteTarget.openedAt)} ({deleteTarget.timeRange}) akan dipindahkan ke Tong Sampah dan bisa dipulihkan Owner.
               Transaksi tidak ikut terhapus.
             </p>
             <div className="flex justify-end gap-2">

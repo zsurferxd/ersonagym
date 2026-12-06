@@ -71,7 +71,7 @@ export default function OperationalApp() {
   const [activeShift, setActiveShift] = useState(null)
   const [closedShifts, setClosedShifts] = useState([])
   const [deletionRequests, setDeletionRequests] = useState([])
-  const [trashItems, setTrashItems] = useState({ visits: [], transactions: [], items: [] })
+  const [trashItems, setTrashItems] = useState({ visits: [], transactions: [], shifts: [], items: [] })
 
   const [pendingRenewMemberId, setPendingRenewMemberId] = useState(null)
   const [activeTab, setActiveTab] = useState(() => getInitialTabFromUrl())

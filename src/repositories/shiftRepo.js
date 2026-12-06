@@ -41,6 +41,7 @@ export const shiftRepo = {
       supabase
         .from('shifts')
         .select('*')
+        .is('deleted_at', null)
         .order('opened_at', { ascending: false })
         .order('id', { ascending: true })
         .range(from, to)

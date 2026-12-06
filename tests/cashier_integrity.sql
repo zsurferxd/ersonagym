@@ -194,7 +194,9 @@ set local role authenticated;
 do $$
 begin
   perform public.delete_shift('3b2cc6c4-6e90-4d83-98b7-000000000099');
-  assert not exists(select from public.shifts where id='3b2cc6c4-6e90-4d83-98b7-000000000099');
+  assert exists(select from public.shifts where id='3b2cc6c4-6e90-4d83-98b7-000000000099' and deleted_at is not null);
+  perform public.restore_shift('3b2cc6c4-6e90-4d83-98b7-000000000099');
+  assert exists(select from public.shifts where id='3b2cc6c4-6e90-4d83-98b7-000000000099' and deleted_at is null);
 end $$;
 rollback;
 

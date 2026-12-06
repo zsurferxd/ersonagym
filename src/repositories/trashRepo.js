@@ -98,6 +98,22 @@ function mapTrashLedgerEntry(row) {
   }
 }
 
+function mapTrashShift(row) {
+  return {
+    id: row.id,
+    targetType: 'shift',
+    title: `Shift ${row.time_range || ''} · ${row.cashier_name || 'Staf'}`,
+    category: 'Shift',
+    totalAmount: Number(row.expected_cash) || 0,
+    paymentMethod: '-',
+    occurredAt: row.opened_at,
+    recordedByName: formatStaffName(row.cashier_name),
+    deletedAt: row.deleted_at,
+    deletedByName: formatStaffName(row.deleted_by_name),
+    deleteReason: row.delete_reason || '',
+  }
+}
+
 export function getTrashDaysUntilPurge(deletedAt) {
   if (!deletedAt) return 90
   const purgeAt = addCalendarMonths(deletedAt, 3)
@@ -201,17 +217,20 @@ export const trashRepo = {
   },
 
   async restoreItem({ targetType, targetId }) {
-    const { error } = await supabase.rpc('owner_restore_deleted_item', {
-      p_target_type: targetType,
-      p_target_id: targetId,
-    })
+    const { error } =
+      targetType === 'shift'
+        ? await supabase.rpc('restore_shift', { p_shift_id: targetId })
+        : await supabase.rpc('owner_restore_deleted_item', {
+            p_target_type: targetType,
+            p_target_id: targetId,
+          })
 
     if (error) throw new Error(error.message || 'Gagal memulihkan data dari tong sampah.')
     return true
   },
 
   async getTrashItems() {
-    const [visitsRes, txRes, memberVisitsRes, ledgerRes] = await Promise.all([
+    const [visitsRes, txRes, memberVisitsRes, ledgerRes, shiftsRes] = await Promise.all([
       fetchAllRows((from, to) =>
         supabase
           .from('visits')
@@ -256,6 +275,17 @@ export const trashRepo = {
           .order('id', { ascending: true })
           .range(from, to)
       ),
+      fetchAllRows((from, to) =>
+        supabase
+          .from('shifts')
+          .select(
+            'id, cashier_name, time_range, opened_at, expected_cash, deleted_at, deleted_by_name, delete_reason'
+          )
+          .not('deleted_at', 'is', null)
+          .order('deleted_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
     ])
 
     if (visitsRes.error) {
@@ -272,11 +302,15 @@ export const trashRepo = {
     if (ledgerRes.error && ledgerRes.error.code !== '42501') {
       throw new Error(ledgerRes.error.message || 'Gagal memuat catatan kas di tong sampah.')
     }
+    if (shiftsRes.error) {
+      throw new Error(shiftsRes.error.message || 'Gagal memuat catatan shift di tong sampah.')
+    }
 
     const rawVisits = (visitsRes.data || []).map(mapTrashVisit)
     const rawTransactions = (txRes.data || []).map(mapTrashTransaction)
     const memberVisits = (memberVisitsRes.data || []).map(mapTrashMemberVisit)
     const ledgerEntries = (ledgerRes.data || []).map(mapTrashLedgerEntry)
+    const shifts = (shiftsRes.data || []).map(mapTrashShift)
 
     const deletedVisitIds = new Set(rawVisits.map((v) => v.id))
     const linkedReceiptByVisitId = new Map()
@@ -294,7 +328,7 @@ export const trashRepo = {
       (tx) => !tx.visitId || !deletedVisitIds.has(tx.visitId)
     )
 
-    const items = [...visits, ...transactions, ...memberVisits, ...ledgerEntries].sort(
+    const items = [...visits, ...transactions, ...memberVisits, ...ledgerEntries, ...shifts].sort(
       (a, b) => new Date(b.deletedAt) - new Date(a.deletedAt)
     )
 
@@ -303,6 +337,7 @@ export const trashRepo = {
       transactions,
       memberVisits,
       ledgerEntries,
+      shifts,
       items,
     }
   },

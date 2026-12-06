@@ -43,7 +43,7 @@ export function DataPage({
   ledgerEntries = [],
   closedShifts = [],
   deletionRequests = [],
-  trashItems = { visits: [], transactions: [], memberVisits: [], ledgerEntries: [], items: [] },
+  trashItems = { visits: [], transactions: [], memberVisits: [], ledgerEntries: [], shifts: [], items: [] },
   onRefresh,
   onOpenSavedReceipt,
   onRequestRenew,
@@ -521,6 +521,7 @@ export function DataPage({
                 <option value="transaction">Transaksi / Belanjaan</option>
                 <option value="member_visit">Check-In Member</option>
                 <option value="ledger_entry">Catatan Kas Manual</option>
+                <option value="shift">Catatan Shift</option>
               </select>
             </label>
           )}
