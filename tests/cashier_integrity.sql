@@ -186,10 +186,6 @@ begin;
 insert into auth.users(id) values ('3b2cc6c4-6e90-4d83-98b7-000000000001');
 insert into public.profiles(id, username, full_name)
 values ('3b2cc6c4-6e90-4d83-98b7-000000000001','regression_owner','Regression owner');
-create table if not exists auth.sessions (id uuid primary key, user_id uuid);
-create table if not exists auth.refresh_tokens (id bigint generated always as identity primary key, user_id uuid);
-insert into auth.sessions(id,user_id) values(gen_random_uuid(),'3b2cc6c4-6e90-4d83-98b7-000000000001');
-insert into auth.refresh_tokens(user_id) values('3b2cc6c4-6e90-4d83-98b7-000000000001');
 select set_config('request.jwt.claim.sub','3b2cc6c4-6e90-4d83-98b7-000000000001',true);
 insert into public.shifts(id,cashier_name,opening_cash,status,closed_at)
 values('3b2cc6c4-6e90-4d83-98b7-000000000099','Owner hapus',0,'closed',now());
@@ -201,7 +197,6 @@ begin
   assert exists(select from public.shifts where id='3b2cc6c4-6e90-4d83-98b7-000000000099' and deleted_at is not null);
   perform public.restore_shift('3b2cc6c4-6e90-4d83-98b7-000000000099');
   assert exists(select from public.shifts where id='3b2cc6c4-6e90-4d83-98b7-000000000099' and deleted_at is null);
-  assert public.owner_sign_out_staff('3b2cc6c4-6e90-4d83-98b7-000000000001') = 1;
 end $$;
 rollback;
 

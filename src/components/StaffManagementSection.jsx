@@ -54,8 +54,6 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
   const [savingEdit, setSavingEdit] = useState(false)
   const [confirmDeleteUser, setConfirmDeleteUser] = useState(null)
   const [deleting, setDeleting] = useState(false)
-  const [confirmLogoutUser, setConfirmLogoutUser] = useState(null)
-  const [loggingOut, setLoggingOut] = useState(false)
 
   const loadStaff = useCallback(async () => {
     setLoading(true)
@@ -92,17 +90,16 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
   }, [])
 
   useEffect(() => {
-    if (!editingStaff && !confirmDeleteUser && !confirmLogoutUser) return undefined
+    if (!editingStaff && !confirmDeleteUser) return undefined
     const handleKey = (e) => {
       if (e.key === 'Escape') {
         if (confirmDeleteUser) setConfirmDeleteUser(null)
-        else if (confirmLogoutUser) setConfirmLogoutUser(null)
         else if (editingStaff) setEditingStaff(null)
       }
     }
     window.addEventListener('keydown', handleKey)
     return () => window.removeEventListener('keydown', handleKey)
-  }, [editingStaff, confirmDeleteUser, confirmLogoutUser])
+  }, [editingStaff, confirmDeleteUser])
 
   const handleCreate = async (e) => {
     e.preventDefault()
@@ -153,22 +150,6 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
       setActionError(err.message || 'Gagal menyimpan perubahan karyawan.')
     } finally {
       setSavingEdit(false)
-    }
-  }
-
-  const handleLogoutConfirm = async () => {
-    if (!confirmLogoutUser) return
-    setActionError('')
-    setActionSuccess('')
-    setLoggingOut(true)
-    try {
-      await authRepo.signOutStaffEverywhere(confirmLogoutUser.id)
-      setConfirmLogoutUser(null)
-      setActionSuccess(`Semua sesi @${confirmLogoutUser.username} dikeluarkan.`)
-    } catch (err) {
-      setActionError(err.message || 'Gagal mengeluarkan sesi karyawan.')
-    } finally {
-      setLoggingOut(false)
     }
   }
 
@@ -494,17 +475,6 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
                         >
                           {t(lang, 'editBtn')}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActionError('')
-                            setActionSuccess('')
-                            setConfirmLogoutUser(staff)
-                          }}
-                          className="min-h-[34px] rounded border border-amber-300 bg-surface px-2.5 text-xs font-semibold text-[#92400E] hover:bg-amber-50"
-                        >
-                          Logout semua
-                        </button>
                         {!isSelf ? (
                           <button
                             type="button"
@@ -753,48 +723,6 @@ export function StaffManagementSection({ currentProfile, lang = 'id' }) {
                 className="min-h-[40px] rounded-md bg-signal-danger px-4 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60"
               >
                 {deleting ? t(lang, 'saving') : t(lang, 'deleteStaff')}
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {confirmLogoutUser ? (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="logout-staff-title"
-        >
-          <button
-            type="button"
-            aria-label={t(lang, 'close')}
-            onClick={loggingOut ? undefined : () => setConfirmLogoutUser(null)}
-            className="fixed inset-0 bg-abyssal/50 cursor-default"
-          />
-          <div className="relative z-10 w-full max-w-sm rounded-lg border border-border-subtle bg-surface p-5 shadow-lg space-y-4">
-            <h4 id="logout-staff-title" className="text-base font-bold text-abyssal">
-              Keluarkan semua sesi?
-            </h4>
-            <p className="text-sm text-ink-muted">
-              Akun <strong className="text-abyssal">@{confirmLogoutUser.username}</strong> akan keluar dari
-              semua perangkat yang sedang login. Karyawan dapat masuk lagi dengan username dan password.
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmLogoutUser(null)}
-                className="min-h-[40px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
-              >
-                {t(lang, 'cancel')}
-              </button>
-              <button
-                type="button"
-                disabled={loggingOut}
-                onClick={handleLogoutConfirm}
-                className="min-h-[40px] rounded-md bg-abyssal px-4 text-xs font-semibold text-white disabled:opacity-60"
-              >
-                {loggingOut ? t(lang, 'saving') : 'Ya, Keluarkan'}
               </button>
             </div>
           </div>

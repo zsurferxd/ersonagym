@@ -131,14 +131,6 @@ export const authRepo = {
     await supabase.auth.signOut({ scope: 'local' })
   },
 
-  async signOutStaffEverywhere(userId) {
-    const { data, error } = await supabase.rpc('owner_sign_out_staff', { p_user_id: userId })
-    if (error) {
-      throw new Error(error.message || 'Gagal mengeluarkan semua sesi karyawan.')
-    }
-    return Number(data) || 0
-  },
-
   async listStaff() {
     const { data, error } = await supabase.functions.invoke('manage-staff', {
       body: { action: 'list' },
