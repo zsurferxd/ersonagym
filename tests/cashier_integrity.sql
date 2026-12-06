@@ -98,6 +98,13 @@ begin
   assert s.status='closed' and s.variance=394000-s.expected_cash
     and s.expected_cash=s.opening_cash+s.cash_total-20000
     and s.qris_total=55000 and s.transfer_total=170000;
+  assert exists(select from public.shifts where id=s.id and status='closed');
+  begin
+    perform public.delete_shift(s.id);
+    raise exception 'Hapus shift oleh staf seharusnya ditolak';
+  exception when raise_exception then
+    assert sqlerrm like 'Hanya Owner%';
+  end;
   custom:=public.import_legacy_member('Arsip','0800000003','',starts-interval '3 years',starts-interval '2 years');
   perform public.correct_new_member_period((custom->>'id')::uuid,1,starts-interval '4 years',starts-interval '2 years');
   assert not exists(select from public.transactions where member_id=(custom->>'id')::uuid);
@@ -172,6 +179,22 @@ begin
   perform public.inventory_record_movement(iid,'in',1);
   perform public.owner_restore_deleted_item('transaction',sale.id);
   assert (select stock=0 from public.inventory_items where id=iid);
+end $$;
+rollback;
+
+begin;
+insert into auth.users(id) values ('3b2cc6c4-6e90-4d83-98b7-000000000001');
+insert into public.profiles(id, username, full_name)
+values ('3b2cc6c4-6e90-4d83-98b7-000000000001','regression_owner','Regression owner');
+select set_config('request.jwt.claim.sub','3b2cc6c4-6e90-4d83-98b7-000000000001',true);
+insert into public.shifts(id,cashier_name,opening_cash,status,closed_at)
+values('3b2cc6c4-6e90-4d83-98b7-000000000099','Owner hapus',0,'closed',now());
+update public.profiles set role='owner' where id=auth.uid();
+set local role authenticated;
+do $$
+begin
+  perform public.delete_shift('3b2cc6c4-6e90-4d83-98b7-000000000099');
+  assert not exists(select from public.shifts where id='3b2cc6c4-6e90-4d83-98b7-000000000099');
 end $$;
 rollback;
 

@@ -53,6 +53,11 @@ export const shiftRepo = {
     return (data || []).map(mapShift)
   },
 
+  async deleteShift(shiftId) {
+    const { error } = await supabase.rpc('delete_shift', { p_shift_id: shiftId })
+    if (error) throw new Error(error.message || 'Gagal menghapus catatan shift.')
+  },
+
   async recordShift({ date, startTime, endTime, openingCash, actualCash, notes = '' }) {
     const { data, error } = await supabase.rpc('record_shift', {
       p_date: date,

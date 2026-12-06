@@ -93,10 +93,6 @@ export default function OperationalApp() {
   const profile = sessionState?.profile || null
 
   const canDashboard = useMemo(() => hasStaffPermission(profile, 'dashboard'), [profile])
-  const canShiftHistory = useMemo(
-    () => hasStaffPermission(profile, 'view_shift_history'),
-    [profile]
-  )
   const isOwner = profile?.role === 'owner'
   const effectiveTab = useMemo(() => {
     if (!profile) return activeTab
@@ -707,7 +703,7 @@ export default function OperationalApp() {
             lang={lang}
             profile={profile}
             activeShift={activeShift}
-            closedShifts={canShiftHistory ? closedShifts : []}
+            closedShifts={closedShifts}
             transactions={transactions}
             cashierExpenses={cashierExpenses}
             onRefresh={refreshAll}

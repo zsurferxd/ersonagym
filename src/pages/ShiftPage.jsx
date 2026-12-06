@@ -1,5 +1,4 @@
-import { useId, useMemo, useState } from 'react'
-import { hasStaffPermission } from '../repositories/authRepo'
+import { useEffect, useId, useMemo, useState } from 'react'
 import { shiftRepo } from '../repositories/shiftRepo'
 import { formatDate, formatRupiah } from '../utils/formatters'
 import { t } from '../utils/i18n'
@@ -28,7 +27,35 @@ export function ShiftPage({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-  const canViewHistory = hasStaffPermission(profile, 'view_shift_history')
+  const [deleteTarget, setDeleteTarget] = useState(null)
+  const [deleting, setDeleting] = useState(false)
+  const isOwner = profile?.role === 'owner'
+
+  useEffect(() => {
+    if (!deleteTarget) return undefined
+    const onKey = (e) => {
+      if (e.key === 'Escape' && !deleting) setDeleteTarget(null)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [deleteTarget, deleting])
+
+  const handleDeleteShift = async () => {
+    if (!deleteTarget) return
+    setDeleting(true)
+    setError('')
+    setSuccess('')
+    try {
+      await shiftRepo.deleteShift(deleteTarget.id)
+      setDeleteTarget(null)
+      setSuccess('Catatan shift dihapus.')
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal menghapus catatan shift.')
+    } finally {
+      setDeleting(false)
+    }
+  }
 
   const setField = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }))
@@ -231,9 +258,7 @@ export function ShiftPage({
           <h2 className="text-base font-bold text-abyssal">Riwayat catatan shift</h2>
         </div>
 
-        {!canViewHistory ? (
-          <p className="p-6 text-sm text-ink-muted">{t(lang, 'ownerOnlyArchive')}</p>
-        ) : closedShifts.length === 0 ? (
+        {closedShifts.length === 0 ? (
           <p className="p-6 text-sm text-ink-muted">Belum ada catatan shift.</p>
         ) : (
           <div className="overflow-x-auto">
@@ -248,6 +273,7 @@ export function ShiftPage({
                   <th className="py-3 px-4 text-right">{t(lang, 'targetDrawer')}</th>
                   <th className="py-3 px-4 text-right">{t(lang, 'variance')}</th>
                   <th className="py-3 px-4">{t(lang, 'notes')}</th>
+                  {isOwner ? <th className="py-3 px-4 text-right">Aksi</th> : null}
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-subtle text-xs">
@@ -267,6 +293,17 @@ export function ShiftPage({
                       {formatRupiah(s.variance || 0)}
                     </td>
                     <td className="py-3 px-4 text-ink-muted">{s.notes || '-'}</td>
+                    {isOwner ? (
+                      <td className="py-3 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(s)}
+                          className="min-h-[32px] rounded border border-red-200 bg-surface px-2.5 text-xs font-semibold text-signal-danger hover:bg-red-50"
+                        >
+                          Hapus
+                        </button>
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
@@ -274,6 +311,49 @@ export function ShiftPage({
           </div>
         )}
       </section>
+
+      {deleteTarget ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label={t(lang, 'cancel')}
+            onClick={deleting ? undefined : () => setDeleteTarget(null)}
+            className="fixed inset-0 bg-abyssal/50 cursor-default"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-shift-title"
+            className="relative z-10 w-full max-w-md rounded-lg border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
+          >
+            <h3 id="delete-shift-title" className="text-base font-bold text-abyssal">
+              Hapus catatan shift?
+            </h3>
+            <p className="text-sm text-ink-muted">
+              Catatan shift {formatDate(deleteTarget.openedAt)} ({deleteTarget.timeRange}) akan dihapus permanen.
+              Transaksi tidak ikut terhapus.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="min-h-[40px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal"
+              >
+                {t(lang, 'cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleDeleteShift}
+                className="min-h-[40px] rounded-md bg-signal-danger px-4 text-xs font-semibold text-white disabled:opacity-60"
+              >
+                {deleting ? t(lang, 'saving') : 'Ya, Hapus'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   )
 }
