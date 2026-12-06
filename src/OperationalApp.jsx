@@ -176,7 +176,6 @@ export default function OperationalApp() {
         }
         try {
           const allowDashboard = hasStaffPermission(staffProfile, 'dashboard')
-          const allowShiftArchive = hasStaffPermission(staffProfile, 'view_shift_history')
           const allowOwner = staffProfile.role === 'owner'
 
           const freshProfile = await authRepo.refreshCurrentProfile(staffProfile.id)
@@ -212,8 +211,7 @@ export default function OperationalApp() {
             nextInventoryItems,
             nextInventoryMovements,
             nextLedger,
-            nextActiveShift,
-            nextClosedShifts,
+            nextShifts,
             nextRequests,
             nextTrash,
           ] = await Promise.all([
@@ -224,8 +222,7 @@ export default function OperationalApp() {
             inventoryRepo.getItems(),
             inventoryRepo.getMovements(),
             allowDashboard ? ledgerRepo.getAll() : Promise.resolve([]),
-            shiftRepo.getActiveShift(),
-            allowShiftArchive ? shiftRepo.getClosedShifts() : Promise.resolve([]),
+            shiftRepo.getShifts(),
             allowOwner ? trashRepo.getDeletionRequests() : Promise.resolve([]),
             allowOwner
               ? trashRepo.getTrashItems()
@@ -250,8 +247,8 @@ export default function OperationalApp() {
           setInventoryItems(nextInventoryItems)
           setInventoryMovements(nextInventoryMovements)
           setLedgerEntries(nextLedger)
-          setActiveShift(nextActiveShift)
-          setClosedShifts(nextClosedShifts)
+          setActiveShift(nextShifts[0] || null)
+          setClosedShifts(nextShifts)
           setDeletionRequests(nextRequests)
           setTrashItems(nextTrash)
           setInitialLoaded(true)

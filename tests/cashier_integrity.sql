@@ -6,7 +6,6 @@ values ('3b2cc6c4-6e90-4d83-98b7-000000000001','regression_cashier','Regression 
         '{"edit_members":true,"edit_transactions":true,"dashboard":true,"manage_pricing":true}');
 update public.shifts set status='closed' where status='open';
 update public.settings set member_monthly_price=175000,walkin_price=30000;
-alter sequence public.member_code_seq restart with 1000;
 select set_config('request.jwt.claim.sub','3b2cc6c4-6e90-4d83-98b7-000000000001',true);
 set local role authenticated;
 do $$
@@ -23,7 +22,6 @@ begin
   assert not has_table_privilege(current_user,'public.membership_periods','UPDATE');
   assert not has_table_privilege(current_user,'public.ledger_entries','UPDATE');
   assert has_column_privilege(current_user,'public.members','photo_url','UPDATE');
-  s := public.open_cash_shift(50000);
   insert into public.pos_items(name,price,category) values ('Air uji',10000,'Minuman') returning id into item;
   sale := public.create_pos_sale_atomic(p_items=>jsonb_build_array(jsonb_build_object('id',item,'qty',2)),
     p_discount=>1000,p_request_id=>sale_key);
@@ -38,7 +36,7 @@ begin
   m := public.create_member_atomic('Member','0800000000','',null,starts,starts+interval '10 years',1,
     'Tunai',null,25000,member_key);
   mid := (m#>>'{member,id}')::uuid;
-  assert m#>>'{member,member_code}'='CST-1000';
+  assert m#>>'{member,member_code}'='CST-001';
   assert (m#>>'{member,end_date}')::timestamptz<starts+interval '32 days';
   assert (public.create_member_atomic('Member','0800000000','',null,starts,null,1,'Tunai',null,25000,member_key)
     #>>'{member,id}')=mid::text;
@@ -93,9 +91,10 @@ begin
   assert not exists(select from public.transactions where id=(m#>>'{transaction,id}')::uuid);
   insert into public.ledger_entries(type,title,category,amount,payment_method)
     values('expense','Bukan dari laci','Operasional',20000,'Tunai');
-  s := public.close_active_shift(s.id,394000);
-  assert s.expected_cash=394000 and s.variance=0 and s.qris_total=55000 and s.transfer_total=170000;
-  assert not exists(select from public.shifts where status='open');
+  s := public.record_shift((now() at time zone 'Asia/Jakarta')::date,'00:00','23:59',50000,394000);
+  assert s.status='closed' and s.variance=394000-s.expected_cash
+    and s.expected_cash=s.opening_cash+s.cash_total
+    and s.qris_total=55000 and s.transfer_total=170000;
   custom:=public.import_legacy_member('Arsip','0800000003','',starts-interval '3 years',starts-interval '2 years');
   perform public.correct_new_member_period((custom->>'id')::uuid,1,starts-interval '4 years',starts-interval '2 years');
   assert not exists(select from public.transactions where member_id=(custom->>'id')::uuid);
@@ -115,7 +114,7 @@ set local role authenticated;
 do $$
 declare target uuid; checkin uuid;
 begin
-  checkin := (public.record_member_visit_by_token('CST-1000')#>>'{visit,id}')::uuid;
+  checkin := (public.record_member_visit_by_token('CST-001')#>>'{visit,id}')::uuid;
   assert checkin is not null;
   assert public.staff_soft_delete_recent_item('member_visit', checkin);
   assert exists(select from public.member_visits where id=checkin and deleted_at is not null);
@@ -155,7 +154,7 @@ do $$
 declare inv jsonb; sale public.transactions; iid uuid;
 begin
   assert public.close_stale_shifts()=0;
-  assert (public.ensure_active_shift()).opened_at<now()-interval '1 day';
+  assert (public.ensure_active_shift()).id is null;
   inv:=public.inventory_create_item('Air','botol',2,0,0,1000); iid:=(inv->>'id')::uuid;
   sale:=public.create_pos_sale_atomic(p_items=>jsonb_build_array(jsonb_build_object('id',inv->>'pos_item_id','qty',2)));
   perform public.staff_soft_delete_recent_item('transaction',sale.id,'Salah');
@@ -170,5 +169,24 @@ begin
   perform public.inventory_record_movement(iid,'in',1);
   perform public.owner_restore_deleted_item('transaction',sale.id);
   assert (select stock=0 from public.inventory_items where id=iid);
+end $$;
+rollback;
+
+begin;
+do $$
+declare code text;
+begin
+  insert into public.members(member_code,name,phone,start_date,end_date)
+  values('CST-002','Member lama','0800000001',now(),now());
+  insert into public.members(name,phone,start_date,end_date)
+  values('Member baru','0800000002',now(),now()) returning member_code into code;
+  assert code = 'CST-001';
+  insert into public.members(name,phone,start_date,end_date)
+  values('Member berikutnya','0800000003',now(),now()) returning member_code into code;
+  assert code = 'CST-003';
+  delete from public.members where member_code = 'CST-001';
+  insert into public.members(name,phone,start_date,end_date)
+  values('Isi ulang','0800000004',now(),now()) returning member_code into code;
+  assert code = 'CST-001';
 end $$;
 rollback;
