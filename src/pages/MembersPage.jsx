@@ -39,6 +39,27 @@ function getInitials(name = '') {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase()
 }
 
+function SortableTh({ label, col, sort, onSort, className = '' }) {
+  const active = sort.key === col
+  return (
+    <th
+      className={`py-3 px-4 ${className}`}
+      aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(col)}
+        className="inline-flex items-center gap-1 uppercase tracking-wider hover:text-abyssal"
+      >
+        {label}
+        <span aria-hidden="true" className={`text-[10px] ${active ? 'text-abyssal' : 'opacity-40'}`}>
+          {active ? (sort.dir === 'asc' ? '▲' : '▼') : '↕'}
+        </span>
+      </button>
+    </th>
+  )
+}
+
 export function MembersPage({
   lang = 'id',
   profile,
@@ -57,7 +78,7 @@ export function MembersPage({
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('all')
-  const [sortByRemaining, setSortByRemaining] = useState(false)
+  const [sort, setSort] = useState({ key: null, dir: 'asc' })
   const [subTab, setSubTab] = useState('list')
   const [txSearch, setTxSearch] = useState('')
   const [txDate, setTxDate] = useState('')
@@ -210,11 +231,31 @@ export function MembersPage({
       )
     })
 
-    if (sortByRemaining) {
-      return [...list].sort((a, b) => daysRemaining(a.endDate) - daysRemaining(b.endDate))
+    if (!sort.key) return list
+
+    const statusRank = { belum_aktif: 0, aktif: 1, hampir_habis: 2, expired: 3 }
+    const valueOf = (m) => {
+      if (sort.key === 'code') return m.memberCode || ''
+      if (sort.key === 'name') return (m.name || '').toLowerCase()
+      if (sort.key === 'period') return Date.parse(m.startDate) || 0
+      if (sort.key === 'days') return daysRemaining(m.endDate)
+      if (sort.key === 'status') return statusRank[m.status] ?? 9
+      return (m.createdByName || '').toLowerCase()
     }
-    return list
-  }, [members, search, statusFilter, sortByRemaining])
+    const direction = sort.dir === 'asc' ? 1 : -1
+    return [...list].sort((a, b) => {
+      const av = valueOf(a)
+      const bv = valueOf(b)
+      const cmp = typeof av === 'string' ? av.localeCompare(bv, 'id') : av - bv
+      return cmp * direction
+    })
+  }, [members, search, statusFilter, sort])
+
+  const toggleSort = (key) => {
+    setSort((prev) =>
+      prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' }
+    )
+  }
 
   const allMemberVisits = useMemo(() => {
     return memberRepo.getVisitsInRangeFromList(members, '2000-01-01', todayKey).map((v) => ({
@@ -1117,17 +1158,6 @@ export function MembersPage({
                   {tab.label}
                 </button>
               ))}
-              <button
-                type="button"
-                onClick={() => setSortByRemaining((p) => !p)}
-                className={`min-h-[34px] rounded border px-2.5 text-xs font-semibold ${
-                  sortByRemaining
-                    ? 'border-brand-border bg-brand-tint text-brand-primary-hover'
-                    : 'border-border-subtle bg-surface text-ink-muted'
-                }`}
-              >
-                {t(lang, 'sortDaysLeft')}
-              </button>
             </div>
           </div>
 
@@ -1138,12 +1168,12 @@ export function MembersPage({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                    <th className="py-3 px-4">{t(lang, 'code')}</th>
-                    <th className="py-3 px-4">{t(lang, 'nameAndContact')}</th>
-                    <th className="py-3 px-4">{t(lang, 'activePeriod')}</th>
-                    <th className="py-3 px-4">{t(lang, 'remainingDays')}</th>
-                    <th className="py-3 px-4">{t(lang, 'status')}</th>
-                    <th className="py-3 px-4">Didaftarkan Oleh</th>
+                    <SortableTh label={t(lang, 'code')} col="code" sort={sort} onSort={toggleSort} />
+                    <SortableTh label={t(lang, 'nameAndContact')} col="name" sort={sort} onSort={toggleSort} />
+                    <SortableTh label={t(lang, 'activePeriod')} col="period" sort={sort} onSort={toggleSort} />
+                    <SortableTh label={t(lang, 'remainingDays')} col="days" sort={sort} onSort={toggleSort} />
+                    <SortableTh label={t(lang, 'status')} col="status" sort={sort} onSort={toggleSort} />
+                    <SortableTh label="Didaftarkan Oleh" col="createdBy" sort={sort} onSort={toggleSort} />
                     <th className="py-3 px-4 text-right">{t(lang, 'actions')}</th>
                   </tr>
                 </thead>
