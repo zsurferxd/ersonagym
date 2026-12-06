@@ -218,6 +218,7 @@ export function MembersPage({
     const q = search.trim().toLowerCase()
     const list = members.filter((m) => {
       if (statusFilter === 'active' && m.status !== 'aktif' && m.status !== 'hampir_habis') return false
+      if (statusFilter === 'expiring' && m.status !== 'hampir_habis') return false
       if (statusFilter === 'expired' && m.status !== 'expired') return false
       if (statusFilter === 'belum_aktif' && m.status !== 'belum_aktif') return false
       if (!q) return true
@@ -1141,6 +1142,7 @@ export function MembersPage({
                 { id: 'all', label: t(lang, 'all') },
                 { id: 'active', label: t(lang, 'active') },
                 { id: 'belum_aktif', label: 'Belum Aktif' },
+                { id: 'expiring', label: t(lang, 'expiringSoon') },
                 { id: 'expired', label: t(lang, 'expired') },
               ].map((tab) => (
                 <button
