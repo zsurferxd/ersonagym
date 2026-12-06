@@ -218,3 +218,17 @@ begin
   assert code = 'CST-001';
 end $$;
 rollback;
+
+begin;
+insert into auth.users(id) values ('3b2cc6c4-6e90-4d83-98b7-000000000002');
+insert into public.profiles(id, username, full_name)
+values ('3b2cc6c4-6e90-4d83-98b7-000000000002','staff_no_perms','Staff tanpa izin');
+select set_config('request.jwt.claim.sub','3b2cc6c4-6e90-4d83-98b7-000000000002',true);
+set local role authenticated;
+do $$
+declare m jsonb;
+begin
+  m := public.import_legacy_member('Member lama staf','0812000000','',now(),now()+interval '1 month');
+  assert m->>'member_code' like 'CST-%';
+end $$;
+rollback;
