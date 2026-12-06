@@ -894,19 +894,19 @@ export function DataPage({
           <section className="rounded-lg border border-border-subtle bg-surface overflow-hidden">
             <header className="bg-canvas border-b border-border-subtle px-5 py-3">
               <h2 className="text-sm font-bold text-abyssal">
-                Arsip Penutupan Shift Kasir ({closedShifts.length})
+                Arsip Catatan Shift Kasir ({closedShifts.length})
               </h2>
             </header>
             {closedShifts.length === 0 ? (
               <p className="p-6 text-xs text-ink-muted text-center">
-                Belum ada riwayat penutupan shift.
+                Belum ada catatan shift.
               </p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b border-border-subtle bg-surface text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                      <th className="py-2.5 px-4">Ditutup</th>
+                      <th className="py-2.5 px-4">Tanggal / Jam</th>
                       <th className="py-2.5 px-4">Kasir / Staf</th>
                       <th className="py-2.5 px-4">Kas Sistem (Tunai)</th>
                       <th className="py-2.5 px-4">QRIS &amp; Transfer</th>
@@ -919,7 +919,7 @@ export function DataPage({
                     {closedShifts.map((s) => (
                       <tr key={s.id} className="hover:bg-canvas/60">
                         <td className="py-2.5 px-4 font-mono text-ink-muted whitespace-nowrap">
-                          {formatDateTime(s.closedAt || s.openedAt)}
+                          {formatDate(s.openedAt)} · {s.timeRange || '-'}
                         </td>
                         <td className="py-2.5 px-4 font-semibold text-abyssal">
                           {s.cashierName || '-'}
