@@ -1158,6 +1158,9 @@ export function MembersPage({
                   {tab.label}
                 </button>
               ))}
+              <span className="ml-1 rounded border border-border-subtle bg-canvas px-2.5 py-1.5 text-xs font-semibold text-abyssal tabular-nums">
+                {filteredMembers.length} member
+              </span>
             </div>
           </div>
 
