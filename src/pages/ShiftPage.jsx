@@ -13,6 +13,7 @@ export function ShiftPage({
   profile,
   closedShifts = [],
   transactions = [],
+  cashierExpenses = [],
   onRefresh,
 }) {
   const formId = useId()
@@ -48,9 +49,10 @@ export function ShiftPage({
         closedAt: end.toISOString(),
         openingCash: Math.max(0, Number(form.openingCash) || 0),
       },
-      transactions
+      transactions,
+      cashierExpenses
     )
-  }, [form.date, form.startTime, form.endTime, form.openingCash, transactions])
+  }, [form.date, form.startTime, form.endTime, form.openingCash, transactions, cashierExpenses])
 
   const actualCash = Number(form.actualCash) || 0
   const variance = preview && form.actualCash !== '' ? actualCash - preview.expectedCash : null
@@ -159,7 +161,7 @@ export function ShiftPage({
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div className="rounded-md border border-brand-border bg-brand-tint p-3.5">
               <p className="text-xs font-semibold text-brand-primary-hover">Tunai seharusnya</p>
               <p className="mt-1 font-mono text-lg font-extrabold text-abyssal tabular-nums">
@@ -176,6 +178,12 @@ export function ShiftPage({
               <p className="text-xs text-ink-muted">Transfer</p>
               <p className="mt-1 font-mono text-base font-bold text-abyssal tabular-nums">
                 {formatRupiah(preview?.transferTotal || 0)}
+              </p>
+            </div>
+            <div className="rounded-md border border-border-subtle bg-canvas p-3.5">
+              <p className="text-xs text-ink-muted">Pengeluaran tunai</p>
+              <p className="mt-1 font-mono text-base font-bold text-signal-danger tabular-nums">
+                -{formatRupiah(preview?.cashExpenseTotal || 0)}
               </p>
             </div>
           </div>

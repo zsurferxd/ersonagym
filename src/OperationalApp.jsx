@@ -21,6 +21,7 @@ import {
   DEFAULT_WA_RECEIPT_TEMPLATE,
   settingsRepo,
 } from './repositories/settingsRepo'
+import { cashierExpenseRepo } from './repositories/cashierExpenseRepo'
 import { shiftRepo } from './repositories/shiftRepo'
 import { trashRepo } from './repositories/trashRepo'
 import { visitRepo } from './repositories/visitRepo'
@@ -66,6 +67,7 @@ export default function OperationalApp() {
   const [inventoryItems, setInventoryItems] = useState([])
   const [inventoryMovements, setInventoryMovements] = useState([])
   const [ledgerEntries, setLedgerEntries] = useState([])
+  const [cashierExpenses, setCashierExpenses] = useState([])
   const [activeShift, setActiveShift] = useState(null)
   const [closedShifts, setClosedShifts] = useState([])
   const [deletionRequests, setDeletionRequests] = useState([])
@@ -211,6 +213,7 @@ export default function OperationalApp() {
             nextInventoryItems,
             nextInventoryMovements,
             nextLedger,
+            nextCashierExpenses,
             nextShifts,
             nextRequests,
             nextTrash,
@@ -222,6 +225,7 @@ export default function OperationalApp() {
             inventoryRepo.getItems(),
             inventoryRepo.getMovements(),
             allowDashboard ? ledgerRepo.getAll() : Promise.resolve([]),
+            cashierExpenseRepo.getAll(),
             shiftRepo.getShifts(),
             allowOwner ? trashRepo.getDeletionRequests() : Promise.resolve([]),
             allowOwner
@@ -247,6 +251,7 @@ export default function OperationalApp() {
           setInventoryItems(nextInventoryItems)
           setInventoryMovements(nextInventoryMovements)
           setLedgerEntries(nextLedger)
+          setCashierExpenses(nextCashierExpenses)
           setActiveShift(nextShifts[0] || null)
           setClosedShifts(nextShifts)
           setDeletionRequests(nextRequests)
@@ -631,6 +636,7 @@ export default function OperationalApp() {
             transactions={transactions}
             ledgerEntries={ledgerEntries}
             activeShift={activeShift}
+            cashierExpenses={cashierExpenses}
             onNavigate={navigateToTab}
             onRefresh={refreshAll}
           />
@@ -683,6 +689,7 @@ export default function OperationalApp() {
             catalog={catalog}
             inventoryItems={inventoryItems}
             transactions={transactions}
+            cashierExpenses={cashierExpenses}
             onRefresh={refreshAll}
             onPreviewReceipt={handlePreviewReceipt}
             onOpenSavedReceipt={handleOpenSavedReceipt}
@@ -702,6 +709,7 @@ export default function OperationalApp() {
             activeShift={activeShift}
             closedShifts={canShiftHistory ? closedShifts : []}
             transactions={transactions}
+            cashierExpenses={cashierExpenses}
             onRefresh={refreshAll}
           />
         )}

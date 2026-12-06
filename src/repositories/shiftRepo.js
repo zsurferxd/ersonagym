@@ -68,15 +68,21 @@ export const shiftRepo = {
     return mapShift(data)
   },
 
-  computeShiftSummary(shift, transactions = []) {
+  computeShiftSummary(shift, transactions = [], expenses = []) {
     if (!shift) return null
     const start = Date.parse(shift.openedAt)
     const end = shift.closedAt ? Date.parse(shift.closedAt) : Infinity
+    const inRange = (iso) => {
+      const at = Date.parse(iso)
+      return at >= start && at < end
+    }
+    const cashExpenseTotal = expenses
+      .filter((e) => e.paymentMethod === 'Tunai' && inRange(e.createdAt))
+      .reduce((sum, e) => sum + e.amount, 0)
     const txs = transactions.filter((tx) => {
       if (tx.shiftId === shift.id) return true
       if (tx.shiftId || !shift.closedAt) return false
-      const at = Date.parse(tx.createdAt)
-      return at >= start && at < end
+      return inRange(tx.createdAt)
     })
 
     let cashTotal = 0
@@ -115,12 +121,13 @@ export const shiftRepo = {
       }
     })
 
-    const expectedCash = shift.openingCash + cashTotal
+    const expectedCash = shift.openingCash + cashTotal - cashExpenseTotal
     const totalRevenue = cashTotal + qrisTotal + transferTotal
 
     return {
       shift,
       txCount: txs.length,
+      cashExpenseTotal,
       cashTotal,
       qrisTotal,
       transferTotal,

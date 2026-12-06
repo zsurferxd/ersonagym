@@ -3,6 +3,7 @@ import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { QrisProofViewer } from '../components/QrisProofViewer'
 import { QrisProofUpload } from '../components/QrisProofUpload'
 import { canDirectDeleteHistory } from '../repositories/authRepo'
+import { cashierExpenseRepo } from '../repositories/cashierExpenseRepo'
 import { posRepo } from '../repositories/posRepo'
 import { formatDateTime, formatRupiah, getLocalDateKey } from '../utils/formatters'
 import { t } from '../utils/i18n'
@@ -14,6 +15,7 @@ export function PosPage({
   catalog = [],
   inventoryItems = [],
   transactions = [],
+  cashierExpenses = [],
   onRefresh,
   onPreviewReceipt,
   onOpenSavedReceipt,
@@ -37,6 +39,9 @@ export function PosPage({
   const [pendingProofWebp, setPendingProofWebp] = useState(null)
   const [savingProof, setSavingProof] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
+  const [showExpenseForm, setShowExpenseForm] = useState(false)
+  const [expenseForm, setExpenseForm] = useState({ title: '', amount: '', paymentMethod: 'Tunai', notes: '' })
+  const [savingExpense, setSavingExpense] = useState(false)
   const [showAllTransactions, setShowAllTransactions] = useState(false)
   const [txSearch, setTxSearch] = useState('')
   const [txDate, setTxDate] = useState('')
@@ -55,10 +60,17 @@ export function PosPage({
     })
   }, [transactions, txSearch, txDate])
 
+  const [todayKey] = useState(() => getLocalDateKey(new Date().toISOString()))
+  const todayExpenses = useMemo(
+    () => cashierExpenses.filter((e) => getLocalDateKey(e.createdAt) === todayKey).slice(0, 5),
+    [cashierExpenses, todayKey]
+  )
+
   useHistoryBack(showAddMenu, () => setShowAddMenu(false), 'pos-add-menu')
   useHistoryBack(Boolean(editingMenuItem), () => setEditingMenuItem(null), 'pos-edit-menu')
   useHistoryBack(Boolean(activeTxProofModal), () => setActiveTxProofModal(null), 'pos-qris')
   useHistoryBack(Boolean(deleteTarget), () => setDeleteTarget(null), 'pos-delete')
+  useHistoryBack(showExpenseForm, () => setShowExpenseForm(false), 'pos-expense')
   const [statusMessage, setStatusMessage] = useState('')
   const [error, setError] = useState('')
 
@@ -221,6 +233,25 @@ export function PosPage({
       setError(err.message || 'Gagal menonaktifkan menu.')
     } finally {
       setMenuActionId(null)
+    }
+  }
+
+  const handleSaveExpense = async (e) => {
+    e.preventDefault()
+    if (!expenseForm.title.trim() || Number(expenseForm.amount) <= 0) return
+    setSavingExpense(true)
+    setError('')
+    setStatusMessage('')
+    try {
+      await cashierExpenseRepo.create(expenseForm)
+      setExpenseForm({ title: '', amount: '', paymentMethod: 'Tunai', notes: '' })
+      setShowExpenseForm(false)
+      setStatusMessage('Pengeluaran kasir tersimpan.')
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal menyimpan pengeluaran kasir.')
+    } finally {
+      setSavingExpense(false)
     }
   }
 
@@ -690,6 +721,120 @@ export function PosPage({
           </form>
         </section>
       </div>
+
+      {/* Cashier Expenses */}
+      <section className="rounded-lg border border-border-subtle bg-surface p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-abyssal">Pengeluaran Kasir</h2>
+            <p className="mt-1 text-xs text-ink-muted">
+              Pembelian keperluan gym. Pengeluaran tunai mengurangi kas shift. Terpisah dari pengeluaran di dashboard.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowExpenseForm((prev) => !prev)}
+            className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+          >
+            {showExpenseForm ? t(lang, 'cancel') : '+ Catat Pengeluaran'}
+          </button>
+        </div>
+
+        {showExpenseForm ? (
+          <form onSubmit={handleSaveExpense} className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <div className="sm:col-span-2">
+              <label htmlFor={`${formId}-exp-title`} className="block text-xs font-semibold text-abyssal mb-1">
+                Keterangan
+              </label>
+              <input
+                id={`${formId}-exp-title`}
+                required
+                value={expenseForm.title}
+                onChange={(e) => setExpenseForm((p) => ({ ...p, title: e.target.value }))}
+                placeholder="Contoh: Beli air minum"
+                className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+              />
+            </div>
+            <div>
+              <label htmlFor={`${formId}-exp-amount`} className="block text-xs font-semibold text-abyssal mb-1">
+                Nominal (Rp)
+              </label>
+              <input
+                id={`${formId}-exp-amount`}
+                type="number"
+                min={1}
+                step={1}
+                required
+                value={expenseForm.amount}
+                onChange={(e) => setExpenseForm((p) => ({ ...p, amount: e.target.value }))}
+                className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+              />
+            </div>
+            <div>
+              <label htmlFor={`${formId}-exp-pay`} className="block text-xs font-semibold text-abyssal mb-1">
+                Metode
+              </label>
+              <select
+                id={`${formId}-exp-pay`}
+                value={expenseForm.paymentMethod}
+                onChange={(e) => setExpenseForm((p) => ({ ...p, paymentMethod: e.target.value }))}
+                className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+              >
+                <option value="Tunai">{t(lang, 'cash')}</option>
+                <option value="QRIS">QRIS</option>
+                <option value="Transfer">Transfer</option>
+              </select>
+            </div>
+            <div className="sm:col-span-3">
+              <label htmlFor={`${formId}-exp-notes`} className="block text-xs font-semibold text-abyssal mb-1">
+                Catatan (opsional)
+              </label>
+              <input
+                id={`${formId}-exp-notes`}
+                value={expenseForm.notes}
+                onChange={(e) => setExpenseForm((p) => ({ ...p, notes: e.target.value }))}
+                className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+              />
+            </div>
+            <div className="flex items-end">
+              <button
+                disabled={savingExpense}
+                className="w-full min-h-[40px] rounded-md bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+              >
+                {savingExpense ? t(lang, 'saving') : t(lang, 'save')}
+              </button>
+            </div>
+          </form>
+        ) : null}
+
+        {todayExpenses.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-border-subtle text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                  <th className="py-2 pr-4">Keterangan</th>
+                  <th className="py-2 pr-4">Metode</th>
+                  <th className="py-2 pr-4">Dicatat</th>
+                  <th className="py-2 text-right">Nominal</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border-subtle">
+                {todayExpenses.map((e) => (
+                  <tr key={e.id}>
+                    <td className="py-2 pr-4 font-semibold text-abyssal">
+                      {e.title}
+                      {e.notes ? <span className="ml-1 font-normal text-ink-muted">({e.notes})</span> : null}
+                    </td>
+                    <td className="py-2 pr-4 text-ink-muted">{e.paymentMethod}</td>
+                    <td className="py-2 pr-4 font-mono text-ink-muted">{e.recordedByName || '-'}</td>
+                    <td className="py-2 text-right font-mono font-bold text-abyssal">{formatRupiah(e.amount)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+      </section>
 
       {/* Transaction History */}
       <section className="rounded-lg border border-border-subtle bg-surface overflow-hidden">

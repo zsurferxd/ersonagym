@@ -55,6 +55,7 @@ export function OwnerDashboard({
   visits = [],
   transactions = [],
   ledgerEntries = [],
+  cashierExpenses = [],
   activeShift,
   onNavigate,
   onRefresh,
@@ -146,8 +147,8 @@ export function OwnerDashboard({
   )
 
   const shiftSummary = useMemo(
-    () => shiftRepo.computeShiftSummary(activeShift, transactions),
-    [activeShift, transactions]
+    () => shiftRepo.computeShiftSummary(activeShift, transactions, cashierExpenses),
+    [activeShift, transactions, cashierExpenses]
   )
 
   const combinedRows = useMemo(() => {

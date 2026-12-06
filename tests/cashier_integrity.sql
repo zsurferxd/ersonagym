@@ -91,9 +91,12 @@ begin
   assert not exists(select from public.transactions where id=(m#>>'{transaction,id}')::uuid);
   insert into public.ledger_entries(type,title,category,amount,payment_method)
     values('expense','Bukan dari laci','Operasional',20000,'Tunai');
+  perform public.create_cashier_expense('Beli sapu',20000,'Tunai','');
+  perform public.create_cashier_expense('Beli lampu',5000,'QRIS','');
+  assert exists(select from public.cashier_expenses where title='Beli sapu' and amount=20000);
   s := public.record_shift((now() at time zone 'Asia/Jakarta')::date,'00:00','23:59',50000,394000);
   assert s.status='closed' and s.variance=394000-s.expected_cash
-    and s.expected_cash=s.opening_cash+s.cash_total
+    and s.expected_cash=s.opening_cash+s.cash_total-20000
     and s.qris_total=55000 and s.transfer_total=170000;
   custom:=public.import_legacy_member('Arsip','0800000003','',starts-interval '3 years',starts-interval '2 years');
   perform public.correct_new_member_period((custom->>'id')::uuid,1,starts-interval '4 years',starts-interval '2 years');
