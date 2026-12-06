@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { computeMembershipEndDateKey, daysRemaining, getLocalDateKey, getMemberStatus, reportStartKey } from '../src/utils/formatters.js'
+import { buildWhatsAppUrl, computeMembershipEndDateKey, daysRemaining, getLocalDateKey, getMemberStatus, reportStartKey } from '../src/utils/formatters.js'
+
+test('nomor WhatsApp Indonesia dan luar negeri diarahkan dengan benar', () => {
+  const message = 'halo'
+  assert.equal(buildWhatsAppUrl('0812-3456-7890', message), 'https://wa.me/6281234567890?text=halo')
+  assert.equal(buildWhatsAppUrl('+62 812 3456 7890', message), 'https://wa.me/6281234567890?text=halo')
+  assert.equal(buildWhatsAppUrl('8123456789', message), 'https://wa.me/628123456789?text=halo')
+  assert.equal(buildWhatsAppUrl('+1 415 555 2671', message), 'https://wa.me/14155552671?text=halo')
+  assert.equal(buildWhatsAppUrl('+60 12-345 6789', message), 'https://wa.me/60123456789?text=halo')
+  assert.equal(buildWhatsAppUrl('123', message), '')
+})
 
 test('tengah malam dan rentang laporan mengikuti WIB', () => {
   assert.equal(getLocalDateKey('2026-12-31T16:59:59Z'), '2026-12-31')

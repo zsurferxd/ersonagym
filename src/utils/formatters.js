@@ -106,10 +106,13 @@ export function isWithinOneHour(iso) {
 export function buildWhatsAppUrl(phone, message) {
   const digits = String(phone || '').replace(/\D/g, '')
   if (digits.length < 6) return ''
-  const normalized = digits.startsWith('0')
-    ? `62${digits.slice(1)}`
-    : digits.startsWith('62')
-      ? digits
-      : `62${digits}`
+  // Only add the Indonesian code when the number looks local; foreign numbers go as entered.
+  const normalized = digits.startsWith('62')
+    ? digits
+    : digits.startsWith('0')
+      ? `62${digits.slice(1)}`
+      : /^8\d{8,11}$/.test(digits)
+        ? `62${digits}`
+        : digits
   return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`
 }
