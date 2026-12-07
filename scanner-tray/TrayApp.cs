@@ -197,9 +197,11 @@ internal sealed class TrayApp : ApplicationContext
         switch (result.Status)
         {
             case "not_found":
+                SoundFx.PlayExpired();
                 ShowNotice("Kartu Tidak Dikenali", "QR/kode tidak ditemukan di database Costa Gym.", true);
                 break;
             case "expired":
+                SoundFx.PlayExpired();
                 ShowNotice(
                     "Membership Expired: " + name,
                     $"{code} · Masa aktif berakhir {FormatDate(result.Member?.EndDate)} · Belum dicatat.",
@@ -207,6 +209,7 @@ internal sealed class TrayApp : ApplicationContext
                     result.Member?.PhotoUrl);
                 break;
             case "belum_aktif":
+                SoundFx.PlayExpired();
                 ShowNotice(
                     "Membership Belum Aktif: " + name,
                     $"{code} · Masa aktif mulai {FormatDate(result.Member?.StartDate)} · Belum dicatat.",
@@ -221,6 +224,7 @@ internal sealed class TrayApp : ApplicationContext
                     result.Member?.PhotoUrl);
                 break;
             default:
+                SoundFx.PlaySuccess();
                 ShowNotice(
                     "Check-In Berhasil: " + name,
                     $"{code} · Status {StatusText(result.MemberStatus)} · Total {result.TotalVisits}x kunjungan.",

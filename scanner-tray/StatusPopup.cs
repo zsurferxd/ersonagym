@@ -13,9 +13,11 @@ internal sealed class StatusPopup : Form
     private const int PopupWidth = 420;
     private const int PopupHeight = 150;
 
+    private const int PopupDurationMs = 12000;
+
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
 
-    private readonly System.Windows.Forms.Timer _timer = new() { Interval = 6000 };
+    private readonly System.Windows.Forms.Timer _timer = new() { Interval = PopupDurationMs };
     private readonly Label _titleLabel;
     private readonly Label _bodyLabel;
     private readonly PictureBox? _photo;
@@ -104,6 +106,8 @@ internal sealed class StatusPopup : Form
                     encoder.Save(png);
                     png.Position = 0;
                     _photo!.Image = new Bitmap(png);
+                    _timer.Stop();
+                    _timer.Start();
                 }
                 catch (Exception ex)
                 {

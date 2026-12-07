@@ -1400,7 +1400,7 @@ export function MembersPage({
                         </td>
                         <td className="py-3.5 px-4 font-mono font-semibold text-abyssal tabular-nums whitespace-nowrap">
                           {rem < 0
-                            ? `${Math.abs(rem)} ${t(lang, 'daysAgo')}`
+                            ? `Expired ${Math.abs(rem)} hari lalu`
                             : rem === 0
                               ? t(lang, 'endsToday')
                               : `${rem} ${t(lang, 'days')}`}
