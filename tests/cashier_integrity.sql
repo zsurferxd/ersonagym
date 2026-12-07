@@ -232,3 +232,67 @@ begin
   assert m->>'member_code' like 'CST-%';
 end $$;
 rollback;
+
+begin;
+insert into auth.users(id) values ('3b2cc6c4-6e90-4d83-98b7-000000000003');
+insert into public.profiles(id, username, full_name)
+values ('3b2cc6c4-6e90-4d83-98b7-000000000003','free_test_staff','Staf free test');
+select set_config('request.jwt.claim.sub','3b2cc6c4-6e90-4d83-98b7-000000000003',true);
+set local role authenticated;
+do $$
+declare
+  mid uuid := '3b2cc6c4-6e90-4d83-98b7-000000000123';
+  free_member public.members;
+begin
+  free_member := public.create_free_member(mid,'Warga Griya','0813000000','Kartu perumahan',null,
+    now(), now()+interval '1 year');
+  assert free_member.is_free;
+  assert free_member.member_code like 'CST-%';
+  assert (select count(*) from public.transactions where member_id=mid)=0;
+
+  free_member := public.create_free_member(mid,'Warga Griya','0813000000','Kartu perumahan',null,
+    now(), now()+interval '1 year');
+  assert free_member.id=mid;
+
+  begin
+    perform public.create_free_member(mid,'Nama lain','0813000000','',null,now(),now()+interval '1 year');
+    raise exception 'Idempotensi harus menolak data berbeda';
+  exception when raise_exception then
+    assert sqlerrm like 'Pendaftaran ini sudah dipakai%';
+  end;
+
+  begin
+    perform public.renew_member_atomic(mid);
+    raise exception 'Member Free tidak boleh diperpanjang berbayar';
+  exception when raise_exception then
+    assert sqlerrm like 'Member Free tidak memakai perpanjangan%';
+  end;
+
+  begin
+    perform public.update_free_member_access(mid,now(),now()+interval '2 years');
+    raise exception 'Izin edit member diperlukan';
+  exception when raise_exception then
+    assert sqlerrm like 'Izin edit member diperlukan%';
+  end;
+end $$;
+rollback;
+
+begin;
+insert into auth.users(id) values ('3b2cc6c4-6e90-4d83-98b7-000000000004');
+insert into public.profiles(id, username, full_name)
+values ('3b2cc6c4-6e90-4d83-98b7-000000000004','free_test_owner','Owner free test');
+select set_config('request.jwt.claim.sub','3b2cc6c4-6e90-4d83-98b7-000000000004',true);
+update public.profiles set role='owner' where id=auth.uid();
+set local role authenticated;
+do $$
+declare
+  mid uuid := '3b2cc6c4-6e90-4d83-98b7-000000000124';
+  res jsonb;
+begin
+  perform public.create_free_member(mid,'Warga Griya 2','0813000001','',null,now(),now()+interval '1 year');
+  perform public.update_free_member_access(mid,now(),now()+interval '2 years');
+  assert (select end_date > now()+interval '700 days' from public.members where id=mid);
+  res := public.record_member_visit_by_token(mid::text,'manual',false);
+  assert res->>'status'='checked_in';
+end $$;
+rollback;

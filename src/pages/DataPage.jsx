@@ -1230,7 +1230,7 @@ export function DataPage({
             await onRefresh()
           }}
           onCorrectPeriod={async (id, payload) => {
-            await memberRepo.correctPeriodWithin24h({ memberId: id, ...payload })
+            await memberRepo.updateAccessPeriod({ memberId: id, isFree: selectedMember?.isFree, ...payload })
             await onRefresh()
           }}
           onDeleteMember={async (id) => {

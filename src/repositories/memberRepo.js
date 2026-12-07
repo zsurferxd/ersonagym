@@ -10,7 +10,7 @@ import { mapTransaction } from './posRepo'
 const DAY_MS = 24 * 60 * 60 * 1000
 
 const MEMBER_SELECT =
-  'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, custom_registration, membership_history, created_by, created_by_name, created_at, member_visits(id, visited_at, method, recorded_by_name, deleted_at), membership_periods(id, member_id, action_type, months, start_date, end_date, price_per_month, discount_amount, total_amount, payment_method, transaction_id, recorded_by_name, notes, created_at)'
+  'id, member_code, card_token, name, phone, notes, photo_url, start_date, end_date, is_free, custom_registration, membership_history, created_by, created_by_name, created_at, member_visits(id, visited_at, method, recorded_by_name, deleted_at), membership_periods(id, member_id, action_type, months, start_date, end_date, price_per_month, discount_amount, total_amount, payment_method, transaction_id, recorded_by_name, notes, created_at)'
 
 export function canModifyNewMember(member) {
   if (!member?.createdAt) return false
@@ -72,6 +72,7 @@ function mapMemberRow(row) {
     visitHistory,
     visitCount: visitHistory.length,
     lastVisitAt: visitHistory[0]?.visitedAt || null,
+    isFree: Boolean(row.is_free),
     customRegistration: row.custom_registration,
     status: getMemberStatus(row.end_date, row.membership_history?.[0]?.startDate || row.start_date),
     createdBy: row.created_by || null,
@@ -141,6 +142,20 @@ export const memberRepo = {
       throw new Error(error?.message || 'Gagal menambahkan member lama.')
     }
     return mapMemberRow(data)
+  },
+
+  async createFree({ memberId, name, phone, notes, photoWebp, startDate, endDate }) {
+    const photoUrl = photoWebp ? await uploadWebpToR2(photoWebp, 'members') : null
+    const { error } = await supabase.rpc('create_free_member', {
+      p_id: memberId,
+      p_name: name,
+      p_phone: phone,
+      p_notes: notes,
+      p_photo_url: photoUrl,
+      p_start_date: startDate,
+      p_end_date: endDate,
+    })
+    if (error) throw new Error(error.message || 'Gagal menambahkan member Free.')
   },
 
   async create({
@@ -228,15 +243,18 @@ export const memberRepo = {
     return { member: mapMemberRow(data.member), transaction: mapTransaction(data.transaction) }
   },
 
-  async correctPeriodWithin24h({ memberId, months, startDate, endDate }) {
-    const startIso = new Date(startDate).toISOString()
-    const endIso = new Date(endDate).toISOString()
-    const { error } = await supabase.rpc('correct_new_member_period', {
-      p_member_id: memberId,
-      p_months: Math.max(1, Number(months) || 1),
-      p_start_date: startIso,
-      p_end_date: endIso,
-    })
+  async updateAccessPeriod({ memberId, isFree, months, startDate, endDate }) {
+    const dates = {
+      p_start_date: new Date(startDate).toISOString(),
+      p_end_date: new Date(endDate).toISOString(),
+    }
+    const { error } = isFree
+      ? await supabase.rpc('update_free_member_access', { p_id: memberId, ...dates })
+      : await supabase.rpc('correct_new_member_period', {
+          p_member_id: memberId,
+          p_months: Math.max(1, Number(months) || 1),
+          ...dates,
+        })
 
     if (error) throw new Error(error.message || 'Gagal mengubah masa aktif member.')
   },

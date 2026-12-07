@@ -67,8 +67,9 @@ export function MemberDetailModal({
 
   const publicCardUrl = getPublicMemberCardUrl(member.cardToken)
   const within24h = canModifyNewMember(member)
-  const dateOnly = member.customRegistration || member.membershipHistory?.[0]?.note === 'Member lama (migrasi sistem)'
-  const canCorrect = canEditMembers && within24h && !member.membershipPeriods?.some(p => p.actionType === 'renew')
+  const dateOnly = member.isFree || member.customRegistration || member.membershipHistory?.[0]?.note === 'Member lama (migrasi sistem)'
+  const canCorrect = canEditMembers && (member.isFree ||
+    (within24h && !member.membershipPeriods?.some(p => p.actionType === 'renew')))
   const correctedEndKey = dateOnly ? periodForm.endDate : computeMembershipEndDateKey(periodForm.startDate, periodForm.months)
 
   const handleCopy = async () => {
@@ -136,6 +137,7 @@ export function MemberDetailModal({
     setFeedback({ type: '', text: '' })
     try {
       await onCorrectPeriod(member.id, {
+        isFree: member.isFree,
         months: periodForm.months,
         startDate: `${periodForm.startDate}T00:00:00+07:00`,
         endDate: `${correctedEndKey}T23:59:59+07:00`,
@@ -143,7 +145,9 @@ export function MemberDetailModal({
       setEditingPeriod(false)
       setFeedback({
         type: 'success',
-        text: 'Masa aktif member baru berhasil dikoreksi (<24 jam).',
+        text: member.isFree
+          ? 'Masa akses member Free berhasil diperbarui.'
+          : 'Masa aktif member baru berhasil dikoreksi (<24 jam).',
       })
     } catch (err) {
       setFeedback({ type: 'error', text: err.message || 'Gagal mengoreksi masa aktif member.' })
@@ -229,6 +233,9 @@ export function MemberDetailModal({
             <p className="font-mono text-xs text-ink-muted">
               {member.memberCode} · Terdaftar {formatDateTime(member.createdAt)}
             </p>
+            {member.isFree ? (
+              <p className="mt-1 text-xs font-semibold text-brand-primary-hover">Free · Kartu Perumahan</p>
+            ) : null}
           </div>
           <button
             type="button"
@@ -316,13 +323,15 @@ export function MemberDetailModal({
               >
                 {checkingIn ? t(lang, 'saving') : t(lang, 'recordCheckIn')}
               </button>
-              <button
-                type="button"
-                onClick={() => onRenew(member)}
-                className="min-h-[42px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
-              >
-                {t(lang, 'renewMember')}
-              </button>
+              {!member.isFree ? (
+                <button
+                  type="button"
+                  onClick={() => onRenew(member)}
+                  className="min-h-[42px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                >
+                  {t(lang, 'renewMember')}
+                </button>
+              ) : null}
               {canEditMembers ? (
                 <button
                   type="button"
@@ -338,7 +347,7 @@ export function MemberDetailModal({
                   onClick={() => setEditingPeriod((prev) => !prev)}
                   className="min-h-[42px] rounded-md border border-amber-300 bg-[#FEF3C7] px-4 text-xs font-semibold text-[#92400E] hover:bg-amber-200"
                 >
-                  {editingPeriod ? t(lang, 'cancel') : 'Koreksi Masa Aktif (<24 Jam)'}
+                  {editingPeriod ? t(lang, 'cancel') : member.isFree ? 'Ubah Masa Akses' : 'Koreksi Masa Aktif (<24 Jam)'}
                 </button>
               ) : null}
             </div>
@@ -543,7 +552,7 @@ export function MemberDetailModal({
                     disabled={savingPeriod}
                     className="min-h-[36px] rounded bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
                   >
-                    {savingPeriod ? t(lang, 'saving') : 'Simpan Koreksi'}
+                    {savingPeriod ? t(lang, 'saving') : member.isFree ? 'Simpan Masa Akses' : 'Simpan Koreksi'}
                   </button>
                 </div>
               </form>
@@ -601,6 +610,7 @@ export function MemberDetailModal({
               )}
             </div>
 
+            {!member.isFree ? (
             <div className="space-y-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
                 {t(lang, 'activeHistory')} ({periodsToShow.length} Catatan)
@@ -638,6 +648,7 @@ export function MemberDetailModal({
                 ))}
               </ul>
             </div>
+            ) : null}
 
             {canEditMembers ? (
               <div className="pt-3 border-t border-border-subtle">
@@ -668,7 +679,9 @@ export function MemberDetailModal({
                   ) : (
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-[11px] text-ink-muted">
-                        Dapat dihapus atau dikoreksi masa aktifnya dalam 24 jam sejak pendaftaran.
+                        {member.isFree
+                          ? 'Dapat dihapus dalam 24 jam sejak pendaftaran.'
+                          : 'Dapat dihapus atau dikoreksi masa aktifnya dalam 24 jam sejak pendaftaran.'}
                       </p>
                       <button
                         type="button"
@@ -681,7 +694,9 @@ export function MemberDetailModal({
                   )
                 ) : (
                   <p className="rounded-md border border-border-subtle bg-canvas px-3 py-2 text-[11px] text-ink-muted">
-                Batas 24 jam untuk menghapus atau mengoreksi periode awal telah lewat. Member tetap tersimpan dan bisa diperpanjang.
+                    {member.isFree
+                      ? 'Batas 24 jam untuk menghapus member telah lewat. Masa akses masih bisa diubah.'
+                      : 'Batas 24 jam untuk menghapus atau mengoreksi periode awal telah lewat. Member tetap tersimpan dan bisa diperpanjang.'}
                   </p>
                 )}
               </div>

@@ -92,6 +92,7 @@ export function MembersPage({
     phone: '',
     notes: '',
     photoWebp: null,
+    isFree: false,
     months: 1,
     startDate: todayKey,
     endDate: '',
@@ -99,6 +100,9 @@ export function MembersPage({
     discount: '',
     qrisProofWebp: null,
   }))
+  const [savingFree, setSavingFree] = useState(false)
+  const [freeError, setFreeError] = useState('')
+  const freeMemberIdRef = useRef(null)
 
   const [showLegacyForm, setShowLegacyForm] = useState(false)
   const [legacyForm, setLegacyForm] = useState(() => ({
@@ -120,13 +124,17 @@ export function MembersPage({
 
   const canEditMembers = hasStaffPermission(profile, 'edit_members')
   const monthlyPrice = settings?.memberMonthlyPrice ?? 175000
+  const isFreeMember = newForm.isFree
   const isCustomDuration = newForm.months === 'custom'
   const newMemberBillableMonths = isCustomDuration ? 1 : newForm.months
   const newMemberGross = newMemberBillableMonths * monthlyPrice
   const newMemberDiscount = Math.min(newMemberGross, Number(newForm.discount) || 0)
-  const newMemberEndDate = isCustomDuration
-    ? newForm.endDate
-    : computeMembershipEndDateKey(newForm.startDate, newForm.months)
+  const newMemberEndDate =
+    isFreeMember && newForm.endDate
+      ? newForm.endDate
+      : isCustomDuration
+        ? newForm.endDate
+        : computeMembershipEndDateKey(newForm.startDate, newForm.months)
 
   const [deleteVisitTarget, setDeleteVisitTarget] = useState(null)
   const [statusMessage, setStatusMessage] = useState('')
@@ -330,8 +338,52 @@ export function MembersPage({
     }
   }
 
-  const handleCreateSubmit = (e) => {
+  const handleCreateSubmit = async (e) => {
     e.preventDefault()
+
+    if (isFreeMember) {
+      if (savingFree) return
+      if (!newMemberEndDate) {
+        setFreeError('Isi masa akses kartu terlebih dahulu.')
+        return
+      }
+      setFreeError('')
+      setSavingFree(true)
+      try {
+        freeMemberIdRef.current ||= crypto.randomUUID()
+        await memberRepo.createFree({
+          memberId: freeMemberIdRef.current,
+          name: newForm.name.trim(),
+          phone: newForm.phone.trim(),
+          notes: newForm.notes.trim(),
+          photoWebp: newForm.photoWebp,
+          startDate: `${newForm.startDate}T00:00:00+07:00`,
+          endDate: `${newMemberEndDate}T23:59:59+07:00`,
+        })
+        freeMemberIdRef.current = null
+        setNewForm({
+          name: '',
+          phone: '',
+          notes: '',
+          photoWebp: null,
+          isFree: false,
+          months: 1,
+          startDate: todayKey,
+          endDate: '',
+          paymentMethod: 'Tunai',
+          discount: '',
+          qrisProofWebp: null,
+        })
+        setShowNewForm(false)
+        setStatusMessage('Member Free ditambahkan.')
+        await onRefresh()
+      } catch (err) {
+        setFreeError(err.message || 'Gagal menambahkan member Free.')
+      } finally {
+        setSavingFree(false)
+      }
+      return
+    }
 
     onPreviewReceipt({
       defaultWhatsappPhone: newForm.phone,
@@ -372,6 +424,7 @@ export function MembersPage({
           phone: '',
           notes: '',
           photoWebp: null,
+          isFree: false,
           months: 1,
           startDate: today,
           endDate: '',
@@ -551,11 +604,36 @@ export function MembersPage({
           <div className="flex items-center justify-between border-b border-border-subtle pb-3">
             <h2 className="text-base font-bold text-abyssal">{t(lang, 'newMember')}</h2>
             <span className="font-mono text-xs font-semibold text-brand-primary-hover tabular-nums">
-              {formatRupiah(monthlyPrice)} {t(lang, 'perMonth')}
+              {isFreeMember ? 'Gratis' : `${formatRupiah(monthlyPrice)} ${t(lang, 'perMonth')}`}
             </span>
           </div>
 
           <form onSubmit={handleCreateSubmit} className="space-y-4">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <button
+                type="button"
+                aria-pressed={isFreeMember}
+                onClick={() => {
+                  setFreeError('')
+                  setNewForm((p) => ({ ...p, isFree: !p.isFree }))
+                }}
+                className={`min-h-11 rounded-md border px-3 text-xs font-semibold ${
+                  isFreeMember
+                    ? 'border-brand-primary bg-brand-primary text-white hover:bg-brand-primary-hover'
+                    : 'border-border-subtle bg-surface text-abyssal hover:bg-surface-muted'
+                }`}
+              >
+                Free · Kartu Perumahan
+              </button>
+              {isFreeMember ? (
+                <p className="text-xs text-ink-muted">
+                  Pendaftaran tanpa biaya dan tanpa transaksi. Isi masa berlaku kartu.
+                </p>
+              ) : null}
+            </div>
+            {freeError ? (
+              <p role="alert" className="text-sm text-signal-danger">{freeError}</p>
+            ) : null}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
               <div>
                 <label htmlFor={`${formId}-name`} className="block text-xs font-semibold text-abyssal mb-1">
@@ -601,30 +679,32 @@ export function MembersPage({
                 />
               </div>
 
-              <div>
-                <label htmlFor={`${formId}-months`} className="block text-xs font-semibold text-abyssal mb-1">
-                  {t(lang, 'duration')}
-                </label>
-                <select
-                  id={`${formId}-months`}
-                  value={newForm.months}
-                  onChange={(e) => {
-                    const value = e.target.value
-                    setNewForm((p) => ({ ...p, months: value === 'custom' ? value : Number(value) }))
-                  }}
-                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-medium text-abyssal"
-                >
-                  {[1, 2, 3, 6, 12].map((m) => (
-                    <option key={m} value={m}>
-                      {m} {t(lang, 'months')}
-                    </option>
-                  ))}
-                  <option value="custom">Custom</option>
-                </select>
-                {isCustomDuration ? (
-                  <p className="mt-1 text-xs text-ink-muted">Tarif 1 bulan. Diskon bisa diisi manual.</p>
-                ) : null}
-              </div>
+              {!isFreeMember ? (
+                <div>
+                  <label htmlFor={`${formId}-months`} className="block text-xs font-semibold text-abyssal mb-1">
+                    {t(lang, 'duration')}
+                  </label>
+                  <select
+                    id={`${formId}-months`}
+                    value={newForm.months}
+                    onChange={(e) => {
+                      const value = e.target.value
+                      setNewForm((p) => ({ ...p, months: value === 'custom' ? value : Number(value) }))
+                    }}
+                    className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-medium text-abyssal"
+                  >
+                    {[1, 2, 3, 6, 12].map((m) => (
+                      <option key={m} value={m}>
+                        {m} {t(lang, 'months')}
+                      </option>
+                    ))}
+                    <option value="custom">Custom</option>
+                  </select>
+                  {isCustomDuration ? (
+                    <p className="mt-1 text-xs text-ink-muted">Tarif 1 bulan. Diskon bisa diisi manual.</p>
+                  ) : null}
+                </div>
+              ) : null}
 
               <div>
                 <label htmlFor={`${formId}-start`} className="block text-xs font-semibold text-abyssal mb-1">
@@ -640,7 +720,7 @@ export function MembersPage({
                 />
               </div>
 
-              {isCustomDuration ? (
+              {isFreeMember || isCustomDuration ? (
                 <div>
                   <label htmlFor={`${formId}-end`} className="block text-xs font-semibold text-abyssal mb-1">
                     {t(lang, 'activeUntil')}
@@ -657,48 +737,52 @@ export function MembersPage({
                 </div>
               ) : null}
 
-              <div>
-                <label htmlFor={`${formId}-pay`} className="block text-xs font-semibold text-abyssal mb-1">
-                  {t(lang, 'paymentMethod')}
-                </label>
-                <select
-                  id={`${formId}-pay`}
-                  value={newForm.paymentMethod}
-                  onChange={(e) =>
-                    setNewForm((p) => ({
-                      ...p,
-                      paymentMethod: e.target.value,
-                      qrisProofWebp: ['QRIS', 'Transfer'].includes(e.target.value)
-                        ? p.qrisProofWebp
-                        : null,
-                    }))
-                  }
-                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-medium text-abyssal"
-                >
-                  <option value="Tunai">{t(lang, 'cash')}</option>
-                  <option value="QRIS">QRIS</option>
-                  <option value="Transfer">Transfer</option>
-                </select>
-              </div>
+              {!isFreeMember ? (
+                <>
+                  <div>
+                    <label htmlFor={`${formId}-pay`} className="block text-xs font-semibold text-abyssal mb-1">
+                      {t(lang, 'paymentMethod')}
+                    </label>
+                    <select
+                      id={`${formId}-pay`}
+                      value={newForm.paymentMethod}
+                      onChange={(e) =>
+                        setNewForm((p) => ({
+                          ...p,
+                          paymentMethod: e.target.value,
+                          qrisProofWebp: ['QRIS', 'Transfer'].includes(e.target.value)
+                            ? p.qrisProofWebp
+                            : null,
+                        }))
+                      }
+                      className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-medium text-abyssal"
+                    >
+                      <option value="Tunai">{t(lang, 'cash')}</option>
+                      <option value="QRIS">QRIS</option>
+                      <option value="Transfer">Transfer</option>
+                    </select>
+                  </div>
 
-              <div>
-                <label htmlFor={`${formId}-discount`} className="block text-xs font-semibold text-abyssal mb-1">
-                  Diskon (Rp)
-                </label>
-                <input
-                  id={`${formId}-discount`}
-                  type="number"
-                  min={0}
-                  max={newMemberGross}
-                  step={1}
-                  value={newForm.discount}
-                  onChange={(e) =>
-                    setNewForm((p) => ({ ...p, discount: e.target.value.replace(/[^\d]/g, '') }))
-                  }
-                  placeholder="0"
-                  className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
-                />
-              </div>
+                  <div>
+                    <label htmlFor={`${formId}-discount`} className="block text-xs font-semibold text-abyssal mb-1">
+                      Diskon (Rp)
+                    </label>
+                    <input
+                      id={`${formId}-discount`}
+                      type="number"
+                      min={0}
+                      max={newMemberGross}
+                      step={1}
+                      value={newForm.discount}
+                      onChange={(e) =>
+                        setNewForm((p) => ({ ...p, discount: e.target.value.replace(/[^\d]/g, '') }))
+                      }
+                      placeholder="0"
+                      className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                    />
+                  </div>
+                </>
+              ) : null}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -711,7 +795,7 @@ export function MembersPage({
                 enableCamera
                 idPrefix="new-member-photo"
               />
-              {['QRIS', 'Transfer'].includes(newForm.paymentMethod) ? (
+              {!isFreeMember && ['QRIS', 'Transfer'].includes(newForm.paymentMethod) ? (
                 <QrisProofUpload
                   label={t(lang, 'uploadQrisPhoto')}
                   value={newForm.qrisProofWebp}
@@ -731,22 +815,33 @@ export function MembersPage({
                 </span>
               </div>
               <div className="flex items-center gap-4">
-                <div className="text-right">
-                  {newMemberDiscount > 0 ? (
-                    <p className="font-mono text-[11px] text-emerald-700 tabular-nums">
-                      Diskon -
-                      {formatRupiah(newMemberDiscount)}
-                    </p>
-                  ) : null}
-                  <span className="font-mono text-base font-extrabold text-abyssal tabular-nums">
-                    {formatRupiah(newMemberGross - newMemberDiscount)}
-                  </span>
+                <div className={isFreeMember ? 'text-right text-xs font-semibold text-brand-primary-hover' : 'text-right'}>
+                  {isFreeMember ? (
+                    'Gratis'
+                  ) : (
+                    <>
+                      {newMemberDiscount > 0 ? (
+                        <p className="font-mono text-[11px] text-emerald-700 tabular-nums">
+                          Diskon -
+                          {formatRupiah(newMemberDiscount)}
+                        </p>
+                      ) : null}
+                      <span className="font-mono text-base font-extrabold text-abyssal tabular-nums">
+                        {formatRupiah(newMemberGross - newMemberDiscount)}
+                      </span>
+                    </>
+                  )}
                 </div>
                 <button
                   type="submit"
-                  className="min-h-[42px] rounded-md bg-brand-primary px-5 text-xs font-semibold text-white hover:bg-brand-primary-hover"
+                  disabled={savingFree}
+                  className="min-h-11 rounded-md bg-brand-primary px-5 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
                 >
-                  {t(lang, 'save')} &amp; {t(lang, 'receipt')}
+                  {isFreeMember
+                    ? savingFree
+                      ? t(lang, 'saving')
+                      : 'Simpan Member Free'
+                    : `${t(lang, 'save')} & ${t(lang, 'receipt')}`}
                 </button>
               </div>
             </div>
@@ -1276,6 +1371,11 @@ export function MembersPage({
                                 ? t(lang, 'expiringSoon')
                                 : m.status === 'belum_aktif' ? 'Belum Aktif' : t(lang, 'active')}
                           </span>
+                          {m.isFree ? (
+                            <span className="ml-1.5 inline-flex rounded border border-brand-border bg-brand-tint px-2 py-0.5 text-[11px] font-bold text-brand-primary-hover">
+                              Free
+                            </span>
+                          ) : null}
                         </td>
                         <td className="py-3.5 px-4 text-ink-muted">
                           {m.createdByName || 'Staf Costa Gym'}
@@ -1289,13 +1389,15 @@ export function MembersPage({
                             >
                               {t(lang, 'card')}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenRenew(m)}
-                              className="min-h-[32px] rounded bg-brand-primary px-2.5 font-semibold text-white hover:bg-brand-primary-hover"
-                            >
-                              {t(lang, 'renew')}
-                            </button>
+                            {!m.isFree ? (
+                              <button
+                                type="button"
+                                onClick={() => handleOpenRenew(m)}
+                                className="min-h-[32px] rounded bg-brand-primary px-2.5 font-semibold text-white hover:bg-brand-primary-hover"
+                              >
+                                {t(lang, 'renew')}
+                              </button>
+                            ) : null}
                             {waUrl ? (
                               <a
                                 href={waUrl}
@@ -1595,7 +1697,7 @@ export function MembersPage({
             await onRefresh()
           }}
           onCorrectPeriod={async (id, payload) => {
-            await memberRepo.correctPeriodWithin24h({ memberId: id, ...payload })
+            await memberRepo.updateAccessPeriod({ memberId: id, ...payload })
             await onRefresh()
           }}
           onDeleteMember={async (id) => {
