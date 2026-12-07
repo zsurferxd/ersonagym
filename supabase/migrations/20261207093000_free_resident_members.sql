@@ -43,10 +43,10 @@ create function public.update_free_member_access(
   p_id uuid, p_start_date timestamptz, p_end_date timestamptz
 ) returns void
 language plpgsql security definer set search_path = ''
-set app.bypass_member_guard = 'on'
 as $$
 begin
   if not private.has_permission('edit_members') then raise exception 'Izin edit member diperlukan.'; end if;
+  perform set_config('app.bypass_member_guard', 'on', true);
   if p_start_date is null or p_end_date is null or not isfinite(p_start_date)
      or not isfinite(p_end_date) or p_end_date < p_start_date then
     raise exception 'Rentang tanggal akses tidak valid.';
