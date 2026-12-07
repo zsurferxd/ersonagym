@@ -204,7 +204,6 @@ export function OwnerDashboard({
 
   const dashboardTabs = [
     { id: 'finance', label: 'Ringkasan' },
-    { id: 'bookkeeping', label: 'Pembukuan Harian' },
     { id: 'ledger', label: 'Buku Kas & Riwayat' },
     { id: 'pricing', label: 'Pengaturan' },
     ...(isOwner ? [{ id: 'staff', label: 'Pengaturan Akun Karyawan' }] : []),
@@ -645,28 +644,16 @@ export function OwnerDashboard({
               <div>
                 <h2 className="text-base font-bold text-abyssal">{t(lang, 'revenueChart')}</h2>
                 <p className="text-xs text-ink-muted mt-0.5">
-                  Klik batang tanggal untuk langsung membuka rincian pembukuan hari tersebut.
+                  Klik batang tanggal untuk langsung membuka rincian hari tersebut di pembukuan di bawah.
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFocusedBookkeepingDate(null)
-                    setDashboardSection('bookkeeping')
-                  }}
-                  className="min-h-[36px] rounded-md border border-brand-border bg-brand-tint px-3 text-xs font-semibold text-brand-primary-hover hover:border-brand-primary"
-                >
-                  Buka Pembukuan Harian →
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDashboardSection('ledger')}
-                  className="min-h-[36px] rounded-md border border-border-subtle bg-canvas px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
-                >
-                  Catat Kas Manual
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setDashboardSection('ledger')}
+                className="min-h-[36px] rounded-md border border-border-subtle bg-canvas px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+              >
+                Catat Kas Manual
+              </button>
             </div>
             {series.length === 0 ? (
               <p className="text-sm text-ink-muted py-8 text-center">
@@ -682,8 +669,7 @@ export function OwnerDashboard({
                       key={bar.key}
                       type="button"
                       onClick={() => {
-                        setFocusedBookkeepingDate(isDateKey ? bar.key : null)
-                        setDashboardSection('bookkeeping')
+                        if (isDateKey) setFocusedBookkeepingDate(bar.key)
                       }}
                       className="flex-1 min-w-[34px] h-full flex flex-col justify-end items-center gap-1.5 group cursor-pointer"
                       title={`${bar.tooltip}: ${formatRupiah(bar.total)} (klik untuk detail)`}
@@ -708,12 +694,9 @@ export function OwnerDashboard({
               </div>
             )}
           </section>
-        </div>
-      ) : effectiveSection === 'bookkeeping' ? (
-        <div className="space-y-6">
-          {dateRangeToolbar}
+
+          {/* Daily Bookkeeping directly below Revenue Chart */}
           <DailyBookkeepingSection
-            key={`${startKey}-${endKey}-${focusedBookkeepingDate || ''}`}
             lang={lang}
             todayKey={todayKey}
             startKey={startKey}
@@ -723,7 +706,7 @@ export function OwnerDashboard({
             visits={visits}
             ledgerEntries={ledgerEntries}
             cashierExpenses={cashierExpenses}
-            initialExpandedDate={focusedBookkeepingDate}
+            focusedDate={focusedBookkeepingDate}
             onOpenSavedReceipt={onOpenSavedReceipt}
             onViewReceiptUrl={setActiveReceiptUrl}
           />
