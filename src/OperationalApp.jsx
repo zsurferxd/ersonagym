@@ -628,6 +628,7 @@ export default function OperationalApp() {
             lang={lang}
             profile={profile}
             settings={settings}
+            members={members}
             visits={visits}
             transactions={transactions}
             ledgerEntries={ledgerEntries}
@@ -635,6 +636,7 @@ export default function OperationalApp() {
             cashierExpenses={cashierExpenses}
             onNavigate={navigateToTab}
             onRefresh={refreshAll}
+            onOpenSavedReceipt={handleOpenSavedReceipt}
           />
         ) : effectiveTab === 'data' && isOwner ? (
           <DataPage

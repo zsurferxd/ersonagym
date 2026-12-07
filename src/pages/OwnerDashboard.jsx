@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { DailyBookkeepingSection } from '../components/DailyBookkeepingSection'
 import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { QrisProofUpload } from '../components/QrisProofUpload'
 import { QrisProofViewer } from '../components/QrisProofViewer'
@@ -52,6 +53,7 @@ export function OwnerDashboard({
   lang = 'id',
   profile,
   settings,
+  members = [],
   visits = [],
   transactions = [],
   ledgerEntries = [],
@@ -59,11 +61,13 @@ export function OwnerDashboard({
   activeShift,
   onNavigate,
   onRefresh,
+  onOpenSavedReceipt,
 }) {
   const formId = useId()
   const todayKey = useTodayKey()
   const prevTodayRef = useRef(todayKey)
   const [dashboardSection, setDashboardSection] = useState('finance')
+  const [focusedBookkeepingDate, setFocusedBookkeepingDate] = useState(null)
 
   const [preset, setPreset] = useState('monthThis')
   const [customStart, setCustomStart] = useState(() => getPresetDates('monthThis', todayKey).startKey)
@@ -199,7 +203,9 @@ export function OwnerDashboard({
   const effectiveSection = !isOwner && dashboardSection === 'staff' ? 'finance' : dashboardSection
 
   const dashboardTabs = [
-    { id: 'finance', label: 'Lihat Keuangan' },
+    { id: 'finance', label: 'Ringkasan' },
+    { id: 'bookkeeping', label: 'Pembukuan Harian' },
+    { id: 'ledger', label: 'Buku Kas & Riwayat' },
     { id: 'pricing', label: 'Pengaturan' },
     ...(isOwner ? [{ id: 'staff', label: 'Pengaturan Akun Karyawan' }] : []),
   ]
@@ -442,6 +448,51 @@ export function OwnerDashboard({
     [waTemplateInput]
   )
 
+  const dateRangeToolbar = (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface p-3.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {['monthThis', 'today', 'last7Days', 'customRange'].map((key) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setPreset(key)}
+            className={`min-h-[38px] rounded-md px-3 text-xs font-semibold transition-colors ${
+              preset === key
+                ? 'bg-abyssal text-white'
+                : 'bg-canvas text-ink-muted hover:text-abyssal hover:bg-surface-muted'
+            }`}
+          >
+            {t(lang, key)}
+          </button>
+        ))}
+      </div>
+
+      {preset === 'customRange' ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <input
+            type="date"
+            aria-label="Tanggal mulai"
+            value={customStart}
+            onChange={(e) => setCustomStart(e.target.value)}
+            className="min-h-[36px] rounded border border-border-subtle bg-surface px-2.5 font-mono text-abyssal"
+          />
+          <span className="text-ink-muted">{t(lang, 'to')}</span>
+          <input
+            type="date"
+            aria-label="Tanggal akhir"
+            value={customEnd}
+            onChange={(e) => setCustomEnd(e.target.value)}
+            className="min-h-[36px] rounded border border-border-subtle bg-surface px-2.5 font-mono text-abyssal"
+          />
+        </div>
+      ) : (
+        <span className="font-mono text-xs font-medium text-ink-muted tabular-nums">
+          {startKey} - {endKey}
+        </span>
+      )}
+    </div>
+  )
+
   return (
     <div className="space-y-6">
       {/* Top Category Switcher */}
@@ -487,48 +538,7 @@ export function OwnerDashboard({
 
       {effectiveSection === 'finance' ? (
         <div className="space-y-6">
-          {/* Date Range Toolbar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface p-3.5">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {['monthThis', 'today', 'last7Days', 'customRange'].map((key) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setPreset(key)}
-                  className={`min-h-[38px] rounded-md px-3 text-xs font-semibold transition-colors ${preset === key
-                    ? 'bg-abyssal text-white'
-                    : 'bg-canvas text-ink-muted hover:text-abyssal hover:bg-surface-muted'
-                    }`}
-                >
-                  {t(lang, key)}
-                </button>
-              ))}
-            </div>
-
-            {preset === 'customRange' ? (
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <input
-                  type="date"
-                  aria-label="Tanggal mulai"
-                  value={customStart}
-                  onChange={(e) => setCustomStart(e.target.value)}
-                  className="min-h-[36px] rounded border border-border-subtle bg-surface px-2.5 font-mono text-abyssal"
-                />
-                <span className="text-ink-muted">{t(lang, 'to')}</span>
-                <input
-                  type="date"
-                  aria-label="Tanggal akhir"
-                  value={customEnd}
-                  onChange={(e) => setCustomEnd(e.target.value)}
-                  className="min-h-[36px] rounded border border-border-subtle bg-surface px-2.5 font-mono text-abyssal"
-                />
-              </div>
-            ) : (
-              <span className="font-mono text-xs font-medium text-ink-muted tabular-nums">
-                {startKey} - {endKey}
-              </span>
-            )}
-          </div>
+          {dateRangeToolbar}
 
           {/* Top KPI Cards */}
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
@@ -629,44 +639,99 @@ export function OwnerDashboard({
             ))}
           </div>
 
-          {/* Full-width Chart + Ledger Entry + Combined Financial History */}
-          <div className="space-y-6">
-            <section className="rounded-lg border border-border-subtle bg-surface p-5 space-y-4">
-              <h2 className="text-base font-bold text-abyssal">{t(lang, 'revenueChart')}</h2>
-              {series.length === 0 ? (
-                <p className="text-sm text-ink-muted py-8 text-center">
-                  {t(lang, 'noTxInCategory')}
+          {/* Revenue Chart */}
+          <section className="rounded-lg border border-border-subtle bg-surface p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-abyssal">{t(lang, 'revenueChart')}</h2>
+                <p className="text-xs text-ink-muted mt-0.5">
+                  Klik batang tanggal untuk langsung membuka rincian pembukuan hari tersebut.
                 </p>
-              ) : (
-                <div className="h-52 flex items-end gap-2 pt-6 border-b border-border-subtle pb-2 overflow-x-auto">
-                  {series.map((bar) => {
-                    const pct = Math.max(4, Math.round((bar.total / maxChartVal) * 100))
-                    return (
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFocusedBookkeepingDate(null)
+                    setDashboardSection('bookkeeping')
+                  }}
+                  className="min-h-[36px] rounded-md border border-brand-border bg-brand-tint px-3 text-xs font-semibold text-brand-primary-hover hover:border-brand-primary"
+                >
+                  Buka Pembukuan Harian →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDashboardSection('ledger')}
+                  className="min-h-[36px] rounded-md border border-border-subtle bg-canvas px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                >
+                  Catat Kas Manual
+                </button>
+              </div>
+            </div>
+            {series.length === 0 ? (
+              <p className="text-sm text-ink-muted py-8 text-center">
+                {t(lang, 'noTxInCategory')}
+              </p>
+            ) : (
+              <div className="h-52 flex items-end gap-2 pt-6 border-b border-border-subtle pb-2 overflow-x-auto">
+                {series.map((bar) => {
+                  const pct = Math.max(4, Math.round((bar.total / maxChartVal) * 100))
+                  const isDateKey = /^\d{4}-\d{2}-\d{2}$/.test(bar.key)
+                  return (
+                    <button
+                      key={bar.key}
+                      type="button"
+                      onClick={() => {
+                        setFocusedBookkeepingDate(isDateKey ? bar.key : null)
+                        setDashboardSection('bookkeeping')
+                      }}
+                      className="flex-1 min-w-[34px] h-full flex flex-col justify-end items-center gap-1.5 group cursor-pointer"
+                      title={`${bar.tooltip}: ${formatRupiah(bar.total)} (klik untuk detail)`}
+                    >
+                      <span className="font-mono text-[10px] text-ink-muted opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
+                        {bar.total > 0 ? Math.round(bar.total / 1000) + 'k' : '0'}
+                      </span>
                       <div
-                        key={bar.key}
-                        className="flex-1 min-w-[34px] h-full flex flex-col justify-end items-center gap-1.5 group"
-                        title={`${bar.tooltip}: ${formatRupiah(bar.total)}`}
-                      >
-                        <span className="font-mono text-[10px] text-ink-muted opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
-                          {bar.total > 0 ? Math.round(bar.total / 1000) + 'k' : '0'}
-                        </span>
-                        <div
-                          className={`w-full max-w-[36px] rounded-t transition-colors ${bar.total > 0
+                        className={`w-full max-w-[36px] rounded-t transition-colors ${
+                          bar.total > 0
                             ? 'bg-abyssal group-hover:bg-brand-primary'
                             : 'bg-surface-muted'
-                            }`}
-                          style={{ height: `${bar.total > 0 ? pct : 3}%` }}
-                        />
-                        <span className="font-mono text-[11px] font-medium text-ink-muted">
-                          {bar.label}
-                        </span>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </section>
-
+                        }`}
+                        style={{ height: `${bar.total > 0 ? pct : 3}%` }}
+                      />
+                      <span className="font-mono text-[11px] font-medium text-ink-muted">
+                        {bar.label}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+      ) : effectiveSection === 'bookkeeping' ? (
+        <div className="space-y-6">
+          {dateRangeToolbar}
+          <DailyBookkeepingSection
+            key={`${startKey}-${endKey}-${focusedBookkeepingDate || ''}`}
+            lang={lang}
+            todayKey={todayKey}
+            startKey={startKey}
+            endKey={endKey}
+            transactions={transactions}
+            members={members}
+            visits={visits}
+            ledgerEntries={ledgerEntries}
+            cashierExpenses={cashierExpenses}
+            initialExpandedDate={focusedBookkeepingDate}
+            onOpenSavedReceipt={onOpenSavedReceipt}
+            onViewReceiptUrl={setActiveReceiptUrl}
+          />
+        </div>
+      ) : effectiveSection === 'ledger' ? (
+        <div className="space-y-6">
+          {dateRangeToolbar}
+          <div className="space-y-6">
             <section className="rounded-lg border border-border-subtle bg-surface p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-bold text-abyssal">
