@@ -136,8 +136,8 @@ export function OwnerDashboard({
   }, [preset, customStart, customEnd, todayKey])
 
   const summary = useMemo(
-    () => posRepo.computeRevenueSummary(transactions, ledgerEntries, startKey, endKey),
-    [transactions, ledgerEntries, startKey, endKey]
+    () => posRepo.computeRevenueSummary(transactions, ledgerEntries, startKey, endKey, cashierExpenses),
+    [transactions, ledgerEntries, startKey, endKey, cashierExpenses]
   )
 
   const series = useMemo(

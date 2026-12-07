@@ -139,9 +139,18 @@ export const posRepo = {
     if (error) throw new Error(error.message || 'Gagal menyimpan bukti pembayaran.')
   },
 
-  computeRevenueSummary(transactions = [], ledgerEntries = [], startKey, endKey) {
+  computeRevenueSummary(
+    transactions = [],
+    ledgerEntries = [],
+    startKey,
+    endKey,
+    cashierExpenses = []
+  ) {
     const txs = transactions.filter((tx) => inDateRange(tx.createdAt, startKey, endKey))
     const ledgerInRange = ledgerEntries.filter((e) =>
+      inDateRange(e.createdAt, startKey, endKey)
+    )
+    const cashierExpensesInRange = cashierExpenses.filter((e) =>
       inDateRange(e.createdAt, startKey, endKey)
     )
 
@@ -150,6 +159,9 @@ export const posRepo = {
     ledgerInRange.forEach((e) => {
       if (e.type === 'income') manualIncome += e.amount
       else if (e.type === 'expense') expense += e.amount
+    })
+    cashierExpensesInRange.forEach((e) => {
+      expense += Number(e.amount) || 0
     })
 
     const breakdown = {

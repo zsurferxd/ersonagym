@@ -97,10 +97,14 @@ export function formatStaffName(name) {
   return String(name || '').replace(/\s*\(@[^)]+\)\s*$/, '').trim()
 }
 
-export function isWithinOneHour(iso) {
+export function isWithinDirectDeleteWindow(iso, hours = 8) {
   if (!iso) return false
   const diff = Date.now() - new Date(iso).getTime()
-  return diff >= 0 && diff < 60 * 60 * 1000
+  return diff >= 0 && diff < hours * 60 * 60 * 1000
+}
+
+export function isWithinOneHour(iso) {
+  return isWithinDirectDeleteWindow(iso, 8)
 }
 
 export function buildWhatsAppUrl(phone, message) {

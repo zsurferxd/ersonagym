@@ -94,7 +94,7 @@ function DeleteOrRequestDialog({ item, profile, onClose, onSuccess }) {
                   ? 'Laporan keuangan otomatis menyesuaikan dan data dapat dipulihkan dari Tong Sampah.'
                   : canDirectDelete
                     ? 'Data dipindahkan ke Tong Sampah dan dapat dipulihkan oleh Owner.'
-                    : 'Batas hapus langsung 1 jam sudah lewat. Penghapusan harus disetujui Owner.'}
+                    : 'Penghapusan data ini memerlukan persetujuan Owner.'}
             </p>
           </div>
           <button

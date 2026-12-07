@@ -834,7 +834,7 @@ export function PosPage({
                             {deletingExpenseId === e.id ? '...' : t(lang, 'deleteBtn')}
                           </button>
                         ) : (
-                          <span className="text-[10px] text-ink-muted">&gt;1 jam</span>
+                          <span className="text-[10px] text-ink-muted">Terkunci</span>
                         )}
                       </td>
                     </tr>
@@ -954,7 +954,10 @@ export function PosPage({
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            const isMembership = tx.category === 'Membership'
+                            const itemName = tx.items?.[0]?.name || ''
+                            const isRenew = itemName.toLowerCase().includes('perpanjang')
                             setDeleteTarget({
                               targetType: 'transaction',
                               targetId: tx.id,
@@ -962,8 +965,10 @@ export function PosPage({
                               amount: tx.totalAmount,
                               recordedByName: tx.recordedByName,
                               occurredAt: tx.createdAt,
+                              isMembershipTx: isMembership,
+                              isNewMemberTx: isMembership && !isRenew,
                             })
-                          }
+                          }}
                           className={`min-h-[30px] rounded border px-2.5 text-[11px] font-semibold ${
                             canDirectDeleteHistory(profile, tx.createdAt)
                               ? 'border-red-200 bg-surface text-signal-danger hover:bg-red-50'
