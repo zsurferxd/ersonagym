@@ -204,7 +204,7 @@ export function OwnerDashboard({
 
   const dashboardTabs = [
     { id: 'finance', label: 'Ringkasan' },
-    { id: 'ledger', label: 'Buku Kas & Riwayat' },
+    { id: 'ledger', label: 'Catat Pengeluaran' },
     { id: 'pricing', label: 'Pengaturan' },
     ...(isOwner ? [{ id: 'staff', label: 'Pengaturan Akun Karyawan' }] : []),
   ]
