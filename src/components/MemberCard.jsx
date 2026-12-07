@@ -84,22 +84,33 @@ export function MemberCard({ member, lang = 'id' }) {
           </div>
         </dl>
 
-        <div className="flex flex-col items-center justify-center rounded-md border border-abyssal/15 bg-white p-2 sm:p-4">
-          <QRCodeCanvas
-            value={qrPayload}
-            size={228}
-            bgColor="#FFFFFF"
-            fgColor="#000000"
-            level="M"
-            marginSize={4}
-            role="img"
-            aria-label={`QR ${member.memberCode}`}
-            className="h-auto! max-w-full [color-scheme:only_light] [forced-color-adjust:none]"
-          />
-          <p className="mt-3 text-center text-xs font-medium text-ink-muted">
-            {t(lang, 'showCardHint')}
-          </p>
-        </div>
+        {isExpired ? (
+          <div className="flex min-h-[220px] flex-col items-center justify-center rounded-md border border-red-200 bg-red-50/80 px-6 py-10 text-center">
+            <span className="font-mono text-3xl font-extrabold tracking-[0.22em] text-[#B91C1C] uppercase">
+              EXPIRED
+            </span>
+            <p className="mt-2.5 max-w-[240px] text-xs font-medium text-[#991B1B] leading-relaxed">
+              Masa aktif membership telah berakhir. Silakan perpanjang di resepsionis untuk mengaktifkan kembali kartu.
+            </p>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center rounded-md border border-abyssal/15 bg-white p-2 sm:p-4">
+            <QRCodeCanvas
+              value={qrPayload}
+              size={228}
+              bgColor="#FFFFFF"
+              fgColor="#000000"
+              level="M"
+              marginSize={4}
+              role="img"
+              aria-label={`QR ${member.memberCode}`}
+              className="h-auto! max-w-full [color-scheme:only_light] [forced-color-adjust:none]"
+            />
+            <p className="mt-3 text-center text-xs font-medium text-ink-muted">
+              {t(lang, 'showCardHint')}
+            </p>
+          </div>
+        )}
       </div>
     </article>
   )

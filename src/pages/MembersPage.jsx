@@ -4,7 +4,11 @@ import { MemberDetailModal } from '../components/MemberDetailModal'
 import { QrCheckInModal } from '../components/QrCheckInModal'
 import { QrisProofUpload } from '../components/QrisProofUpload'
 import { TransactionProofModal } from '../components/TransactionProofModal'
-import { canDirectDeleteHistory, hasStaffPermission } from '../repositories/authRepo'
+import {
+  canDirectDeleteHistory,
+  canDirectDeleteMembershipTx,
+  hasStaffPermission,
+} from '../repositories/authRepo'
 import { memberRepo } from '../repositories/memberRepo'
 import {
   buildWhatsAppUrl,
@@ -1197,7 +1201,7 @@ export function MembersPage({
                               <button
                                 type="button"
                                 onClick={() => setProofTransaction(tx)}
-                                className="min-h-11 rounded border border-brand-border bg-brand-tint px-2.5 text-[11px] font-semibold text-brand-primary-hover hover:border-brand-primary"
+                                className="min-h-[30px] rounded border border-brand-border bg-brand-tint px-2.5 text-[11px] font-semibold text-brand-primary-hover hover:border-brand-primary"
                               >
                                 {tx.qrisProofUrl ? 'Lihat Bukti' : t(lang, 'uploadProof')}
                               </button>
@@ -1211,6 +1215,34 @@ export function MembersPage({
                                 {t(lang, 'receipt')}
                               </button>
                             ) : null}
+                            {(() => {
+                              const canDirectTx = canDirectDeleteMembershipTx(profile, tx.createdAt)
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDeleteVisitTarget({
+                                      targetType: 'transaction',
+                                      targetId: tx.id,
+                                      summary: `${tx.receiptNo} · ${tx.customerName} (${itemName})`,
+                                      amount: tx.totalAmount,
+                                      recordedByName: tx.recordedByName,
+                                      occurredAt: tx.createdAt,
+                                      directDeleteOverride: canDirectTx,
+                                      isMembershipTx: true,
+                                      isNewMemberTx: !isRenew,
+                                    })
+                                  }
+                                  className={`min-h-[30px] rounded border px-2.5 text-[11px] font-semibold ${
+                                    canDirectTx
+                                      ? 'border-red-200 bg-surface text-signal-danger hover:bg-red-50'
+                                      : 'border-amber-300 bg-[#FEF3C7] text-[#92400E] hover:bg-amber-200'
+                                  }`}
+                                >
+                                  {canDirectTx ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
+                                </button>
+                              )
+                            })()}
                           </div>
                         </td>
                       </tr>
@@ -1258,30 +1290,43 @@ export function MembersPage({
               className="w-full sm:w-80 min-h-[40px] rounded-md border border-border-subtle bg-canvas px-3 text-sm text-abyssal"
             />
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              {[
-                { id: 'all', label: t(lang, 'all') },
-                { id: 'active', label: t(lang, 'active') },
-                { id: 'belum_aktif', label: 'Belum Aktif' },
-                { id: 'expiring', label: t(lang, 'expiringSoon') },
-                { id: 'expired', label: t(lang, 'expired') },
-              ].map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setStatusFilter(tab.id)}
-                  className={`min-h-[34px] rounded px-2.5 text-xs font-semibold ${
-                    statusFilter === tab.id
-                      ? 'bg-abyssal text-white'
-                      : 'bg-canvas text-ink-muted hover:text-abyssal'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-              <span className="ml-1 rounded border border-border-subtle bg-canvas px-2.5 py-1.5 text-xs font-semibold text-abyssal tabular-nums">
-                {filteredMembers.length} member
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="mr-1.5 text-sm font-bold text-abyssal tabular-nums">
+                {filteredMembers.length}{' '}
+                <span className="font-semibold text-ink-muted">
+                  {statusFilter === 'active'
+                    ? 'Member aktif'
+                    : statusFilter === 'belum_aktif'
+                      ? 'Member belum aktif'
+                      : statusFilter === 'expiring'
+                        ? 'Member hampir habis'
+                        : statusFilter === 'expired'
+                          ? 'Member expired'
+                          : 'Total member'}
+                </span>
+              </p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: 'active', label: t(lang, 'active') },
+                  { id: 'belum_aktif', label: 'Belum Aktif' },
+                  { id: 'expiring', label: t(lang, 'expiringSoon') },
+                  { id: 'expired', label: t(lang, 'expired') },
+                  { id: 'all', label: t(lang, 'all') },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setStatusFilter(tab.id)}
+                    className={`min-h-[34px] rounded px-2.5 text-xs font-semibold transition-colors ${
+                      statusFilter === tab.id
+                        ? 'bg-abyssal text-white'
+                        : 'bg-canvas text-ink-muted hover:text-abyssal'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 
@@ -1367,17 +1412,21 @@ export function MembersPage({
                                 ? 'bg-red-50 text-[#B91C1C] border border-red-200'
                                 : m.status === 'hampir_habis'
                                   ? 'bg-[#FEF3C7] text-[#92400E] border border-amber-300'
-                                  : 'bg-[#F0FDF4] text-[#15803D] border border-emerald-200'
+                                  : m.status === 'belum_aktif'
+                                    ? 'bg-slate-100 text-slate-700 border border-slate-200'
+                                    : 'bg-[#F0FDF4] text-[#15803D] border border-emerald-200'
                             }`}
                           >
                             {m.status === 'expired'
                               ? t(lang, 'expired')
                               : m.status === 'hampir_habis'
                                 ? t(lang, 'expiringSoon')
-                                : m.status === 'belum_aktif' ? 'Belum Aktif' : t(lang, 'active')}
+                                : m.status === 'belum_aktif'
+                                  ? 'Belum Aktif'
+                                  : t(lang, 'active')}
                           </span>
                           {m.isFree ? (
-                            <span className="ml-1.5 inline-flex rounded border border-brand-border bg-brand-tint px-2 py-0.5 text-[11px] font-bold text-brand-primary-hover">
+                            <span className="ml-1.5 inline-flex rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-blue-700">
                               Free
                             </span>
                           ) : null}

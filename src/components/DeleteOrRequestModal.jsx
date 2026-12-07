@@ -18,7 +18,10 @@ function DeleteOrRequestDialog({ item, profile, onClose, onSuccess }) {
   }, [submitting, onClose])
 
   const isOwner = profile?.role === 'owner'
-  const canDirectDelete = canDirectDeleteHistory(profile, item.occurredAt)
+  const canDirectDelete =
+    typeof item.directDeleteOverride === 'boolean'
+      ? item.directDeleteOverride
+      : canDirectDeleteHistory(profile, item.occurredAt)
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -74,14 +77,24 @@ function DeleteOrRequestDialog({ item, profile, onClose, onSuccess }) {
         <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
           <div>
             <h3 id={`${inputId}-title`} className="text-base font-bold text-abyssal">
-              {canDirectDelete ? 'Pindahkan ke Tong Sampah' : 'Ajukan Hapus Riwayat'}
+              {canDirectDelete
+                ? item.isNewMemberTx
+                  ? 'Hapus Transaksi & Member'
+                  : 'Pindahkan ke Tong Sampah'
+                : 'Ajukan Hapus Riwayat'}
             </h3>
             <p className="text-xs text-ink-muted mt-0.5">
-              {isOwner
-                ? 'Laporan keuangan otomatis menyesuaikan dan data dapat dipulihkan dari Tong Sampah.'
-                : canDirectDelete
-                  ? 'Data dipindahkan ke Tong Sampah dan dapat dipulihkan oleh Owner.'
-                  : 'Batas hapus langsung 1 jam sudah lewat. Penghapusan harus disetujui Owner.'}
+              {item.isMembershipTx
+                ? canDirectDelete
+                  ? item.isNewMemberTx
+                    ? 'Transaksi pendaftaran ini dan data member terkait akan dihapus.'
+                    : 'Transaksi perpanjangan akan dihapus dan masa aktif member disesuaikan.'
+                  : 'Penghapusan transaksi ini memerlukan persetujuan Owner.'
+                : isOwner
+                  ? 'Laporan keuangan otomatis menyesuaikan dan data dapat dipulihkan dari Tong Sampah.'
+                  : canDirectDelete
+                    ? 'Data dipindahkan ke Tong Sampah dan dapat dipulihkan oleh Owner.'
+                    : 'Batas hapus langsung 1 jam sudah lewat. Penghapusan harus disetujui Owner.'}
             </p>
           </div>
           <button

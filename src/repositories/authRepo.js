@@ -33,6 +33,16 @@ export function canDirectDeleteHistory(profile, occurredAt) {
     (hasStaffPermission(profile, 'edit_transactions') || isWithinOneHour(occurredAt))
 }
 
+export function canDirectDeleteMembershipTx(profile, occurredAt) {
+  if (!profile?.isActive) return false
+  if (hasStaffPermission(profile, 'edit_transactions')) return true
+  if (!occurredAt) return false
+  const ms = Date.parse(occurredAt)
+  if (Number.isNaN(ms)) return false
+  const diff = Date.now() - ms
+  return diff >= 0 && diff < 24 * 60 * 60 * 1000
+}
+
 function mapProfile(row) {
   if (!row) return null
   return {
