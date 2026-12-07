@@ -47,7 +47,9 @@ public sealed class AppConfig
     public void Save()
     {
         Directory.CreateDirectory(Dir);
-        File.WriteAllText(ConfigPath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        var tmp = ConfigPath + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(tmp, ConfigPath, overwrite: true);
     }
 
     private static string Protect(string value)

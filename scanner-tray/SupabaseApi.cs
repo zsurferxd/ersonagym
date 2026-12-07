@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace CostaGym.ScannerTray;
 
-public sealed record MemberInfo(string Code, string Name, string? EndDate, string? PhotoUrl);
+public sealed record MemberInfo(string Code, string Name, string? StartDate, string? EndDate, string? PhotoUrl);
 
 public sealed record VisitResult(string Status, string? MemberStatus, int TotalVisits, MemberInfo? Member);
 
@@ -139,11 +139,12 @@ public sealed class SupabaseApi : IDisposable
         {
             var code = m.TryGetProperty("member_code", out var c) ? c.GetString() ?? "" : "";
             var name = m.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+            var start = m.TryGetProperty("start_date", out var st) ? st.GetString() : null;
             var end = m.TryGetProperty("end_date", out var e) ? e.GetString() : null;
             var photo = m.TryGetProperty("photo_url", out var p) && p.ValueKind == JsonValueKind.String
                 ? p.GetString()
                 : null;
-            if (code.Length > 0 || name.Length > 0) member = new MemberInfo(code, name, end, photo);
+            if (code.Length > 0 || name.Length > 0) member = new MemberInfo(code, name, start, end, photo);
         }
 
         return new VisitResult(status, memberStatus, total, member);

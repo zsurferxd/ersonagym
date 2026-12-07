@@ -123,6 +123,9 @@ internal static class NativeInput
     [DllImport("user32.dll")]
     public static extern IntPtr CallNextHookEx(IntPtr hook, int nCode, IntPtr wParam, IntPtr lParam);
 
+    [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int vKey);
+
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     public static extern IntPtr GetModuleHandle(string? name);
 }
@@ -353,20 +356,20 @@ internal sealed class ScannerInput : IDisposable
     private bool OnKeyUp(int vk)
     {
         _down.Remove(vk);
-        if (_suppressedVk.Remove(vk))
-        {
-            _activeUntilTicks = DateTime.UtcNow.AddMilliseconds(PostScanTailMs).Ticks;
-            return true;
-        }
-        return false;
+        return _suppressedVk.Remove(vk);
     }
 
     private bool OnKeyDown(int vk)
     {
-        // Auto-repeat (holding a key) is never part of a scan.
-        if (!_down.Add(vk)) return false;
-
         var now = DateTime.UtcNow;
+        if (_down.Count > 0 && (now.Ticks - _lastCharTicks) / TimeSpan.TicksPerMillisecond > BufferClearMs)
+            _down.Clear();
+
+        var active = now.Ticks < _activeUntilTicks;
+
+        // Auto-repeat (holding a key) is never part of a scan; don't gate scanner bursts if a prior keyup was lost (e.g. Win+L/UAC).
+        if (!active && !_down.Add(vk)) return false;
+        if (active) _down.Add(vk);
 
         if (_learning)
         {
@@ -378,11 +381,6 @@ internal sealed class ScannerInput : IDisposable
             }
             return false;
         }
-
-        var active = now.Ticks < _activeUntilTicks;
-
-        if (active && _config.SuppressScannerKeys)
-            _activeUntilTicks = now.Ticks + ActiveWindowMs * TimeSpan.TicksPerMillisecond;
 
         if (vk == NativeInput.VK_RETURN || vk == NativeInput.VK_TAB)
         {
@@ -423,7 +421,7 @@ internal sealed class ScannerInput : IDisposable
         var start = _scanStartTicks > 0 ? _scanStartTicks : long.MinValue;
         var payload = CollectChars(start);
         _scanStartTicks = 0;
-        _activeUntilTicks = now.AddMilliseconds(PostScanTailMs).Ticks;
+        _activeUntilTicks = 0;
 
         if (payload.Length >= 3) _onScan(payload);
     }
@@ -490,7 +488,7 @@ internal sealed class ScannerInput : IDisposable
         return name;
     }
 
-    private bool IsShiftDown() => _down.Contains(0x10) || _down.Contains(0xA0) || _down.Contains(0xA1);
+    private static bool IsShiftDown() => (NativeInput.GetAsyncKeyState(0x10) & 0x8000) != 0;
 
     private static bool IsModifier(int vk) =>
         vk is 0x10 or 0x11 or 0x12 or 0x14 or 0x5B or 0x5C || (vk >= 0xA0 && vk <= 0xA5);

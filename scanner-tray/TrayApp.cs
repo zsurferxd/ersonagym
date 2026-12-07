@@ -25,7 +25,6 @@ internal sealed class TrayApp : ApplicationContext
     public TrayApp()
     {
         _config = AppConfig.Load();
-        _config.Save();
         _api = new SupabaseApi(_config);
         _ = _ui.Handle; // marshal helper must have a handle before any background call
 
@@ -167,14 +166,14 @@ internal sealed class TrayApp : ApplicationContext
         var token = TokenExtractor.Extract(rawPayload);
         if (token.Length == 0) return;
 
-        var now = DateTime.UtcNow;
-        if (token == _lastToken && now - _lastTokenAt < TimeSpan.FromSeconds(2)) return;
-        _lastToken = token;
-        _lastTokenAt = now;
-
-        if (!await _scanLock.WaitAsync(0)) return;
+        await _scanLock.WaitAsync();
         try
         {
+            var now = DateTime.UtcNow;
+            if (token == _lastToken && now - _lastTokenAt < TimeSpan.FromSeconds(2)) return;
+            _lastToken = token;
+            _lastTokenAt = now;
+
             Log.Write("scan: " + token);
             var result = await _api.RecordVisitAsync(token);
             ShowResult(result);
@@ -204,6 +203,13 @@ internal sealed class TrayApp : ApplicationContext
                 ShowNotice(
                     "Membership Expired: " + name,
                     $"{code} · Masa aktif berakhir {FormatDate(result.Member?.EndDate)} · Belum dicatat.",
+                    true,
+                    result.Member?.PhotoUrl);
+                break;
+            case "belum_aktif":
+                ShowNotice(
+                    "Membership Belum Aktif: " + name,
+                    $"{code} · Masa aktif mulai {FormatDate(result.Member?.StartDate)} · Belum dicatat.",
                     true,
                     result.Member?.PhotoUrl);
                 break;

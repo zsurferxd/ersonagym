@@ -151,7 +151,7 @@ export default {
             contentType: 'image/webp',
             cacheControl:
               folder === 'members'
-                ? 'public, max-age=31536000, immutable'
+                ? 'public, max-age=259200'
                 : 'private, max-age=3600',
           },
           customMetadata: {
