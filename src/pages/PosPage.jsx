@@ -1,7 +1,7 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
-import { QrisProofViewer } from '../components/QrisProofViewer'
 import { QrisProofUpload } from '../components/QrisProofUpload'
+import { TransactionProofModal } from '../components/TransactionProofModal'
 import { canDirectDeleteHistory } from '../repositories/authRepo'
 import { cashierExpenseRepo } from '../repositories/cashierExpenseRepo'
 import { posRepo } from '../repositories/posRepo'
@@ -36,8 +36,6 @@ export function PosPage({
   const [qrisProofWebp, setQrisProofWebp] = useState(null)
 
   const [activeTxProofModal, setActiveTxProofModal] = useState(null)
-  const [pendingProofWebp, setPendingProofWebp] = useState(null)
-  const [savingProof, setSavingProof] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [showExpenseForm, setShowExpenseForm] = useState(false)
   const [expenseForm, setExpenseForm] = useState({ title: '', amount: '', paymentMethod: 'Tunai', notes: '' })
@@ -68,21 +66,10 @@ export function PosPage({
 
   useHistoryBack(showAddMenu, () => setShowAddMenu(false), 'pos-add-menu')
   useHistoryBack(Boolean(editingMenuItem), () => setEditingMenuItem(null), 'pos-edit-menu')
-  useHistoryBack(Boolean(activeTxProofModal), () => setActiveTxProofModal(null), 'pos-qris')
   useHistoryBack(Boolean(deleteTarget), () => setDeleteTarget(null), 'pos-delete')
   useHistoryBack(showExpenseForm, () => setShowExpenseForm(false), 'pos-expense')
   const [statusMessage, setStatusMessage] = useState('')
   const [error, setError] = useState('')
-
-
-  useEffect(() => {
-    if (!activeTxProofModal) return undefined
-    const onKey = (e) => {
-      if (e.key === 'Escape' && !savingProof) setActiveTxProofModal(null)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [activeTxProofModal, savingProof])
 
   const categories = useMemo(() => {
     const unique = Array.from(new Set(catalog.map((i) => i.category).filter(Boolean)))
@@ -293,23 +280,6 @@ export function PosPage({
         return { transaction: tx }
       },
     })
-  }
-
-  const handleSaveProof = async (e) => {
-    e.preventDefault()
-    if (!activeTxProofModal || !pendingProofWebp) return
-    setSavingProof(true)
-    setError('')
-    try {
-      await posRepo.attachQrisProof(activeTxProofModal.id, pendingProofWebp)
-      setActiveTxProofModal(null)
-      setPendingProofWebp(null)
-      await onRefresh()
-    } catch (err) {
-      setError(err.message || 'Gagal mengunggah bukti QRIS.')
-    } finally {
-      setSavingProof(false)
-    }
   }
 
   return (
@@ -925,10 +895,7 @@ export function PosPage({
                         {['QRIS', 'Transfer'].includes(tx.paymentMethod) ? (
                           <button
                             type="button"
-                            onClick={() => {
-                              setPendingProofWebp(null)
-                              setActiveTxProofModal(tx)
-                            }}
+                             onClick={() => setActiveTxProofModal(tx)}
                             className={`min-h-[30px] rounded px-2.5 text-[11px] font-semibold ${
                               tx.qrisProofUrl
                                 ? 'border border-brand-border bg-brand-tint text-brand-primary-hover'
@@ -992,66 +959,13 @@ export function PosPage({
         )}
       </section>
 
-      {activeTxProofModal?.qrisProofUrl ? (
-        <QrisProofViewer
-          src={activeTxProofModal.qrisProofUrl}
-          title={`Bukti Pembayaran (${activeTxProofModal.receiptNo})`}
+      {activeTxProofModal ? (
+        <TransactionProofModal
+          transaction={activeTxProofModal}
+          lang={lang}
           onClose={() => setActiveTxProofModal(null)}
+          onRefresh={onRefresh}
         />
-      ) : activeTxProofModal ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            aria-label={t(lang, 'close')}
-            onClick={savingProof ? undefined : () => setActiveTxProofModal(null)}
-            className="fixed inset-0 bg-abyssal/50 cursor-default"
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="tx-qris-modal-title"
-            className="relative z-10 w-full max-w-md rounded-lg border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
-              <h3 id="tx-qris-modal-title" className="text-base font-bold text-abyssal">
-                {t(lang, 'qrisModalTitle')} ({activeTxProofModal.receiptNo})
-              </h3>
-              <button
-                type="button"
-                onClick={() => setActiveTxProofModal(null)}
-                aria-label={t(lang, 'close')}
-                className="min-h-[34px] min-w-[34px] rounded border border-border-subtle text-sm font-bold text-ink-muted"
-              >
-                ×
-              </button>
-            </div>
-            <form onSubmit={handleSaveProof} className="space-y-4">
-              <QrisProofUpload
-                label={t(lang, 'uploadQrisPhoto')}
-                value={pendingProofWebp}
-                onChange={setPendingProofWebp}
-                lang={lang}
-                idPrefix="modal-tx-qris"
-              />
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setActiveTxProofModal(null)}
-                  className="min-h-[40px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal"
-                >
-                  {t(lang, 'cancel')}
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingProof || !pendingProofWebp}
-                  className="min-h-[40px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
-                >
-                  {savingProof ? t(lang, 'saving') : t(lang, 'saveProof')}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
       ) : null}
 
       <DeleteOrRequestModal

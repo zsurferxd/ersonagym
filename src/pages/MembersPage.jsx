@@ -3,6 +3,7 @@ import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { MemberDetailModal } from '../components/MemberDetailModal'
 import { QrCheckInModal } from '../components/QrCheckInModal'
 import { QrisProofUpload } from '../components/QrisProofUpload'
+import { TransactionProofModal } from '../components/TransactionProofModal'
 import { canDirectDeleteHistory, hasStaffPermission } from '../repositories/authRepo'
 import { memberRepo } from '../repositories/memberRepo'
 import {
@@ -83,6 +84,7 @@ export function MembersPage({
   const [txSearch, setTxSearch] = useState('')
   const [txDate, setTxDate] = useState('')
   const [showAllMemberTx, setShowAllMemberTx] = useState(false)
+  const [proofTransaction, setProofTransaction] = useState(null)
 
   const [showNewForm, setShowNewForm] = useState(false)
   const [newForm, setNewForm] = useState(() => ({
@@ -1090,15 +1092,26 @@ export function MembersPage({
                           ) : null}
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
-                          {onOpenSavedReceipt ? (
-                            <button
-                              type="button"
-                              onClick={() => onOpenSavedReceipt(tx)}
-                              className="min-h-[30px] rounded border border-border-subtle bg-surface px-2.5 text-[11px] font-semibold text-abyssal hover:bg-surface-muted"
-                            >
-                              {t(lang, 'receipt')}
-                            </button>
-                          ) : null}
+                          <div className="inline-flex items-center gap-1.5">
+                            {tx.paymentMethod === 'QRIS' ? (
+                              <button
+                                type="button"
+                                onClick={() => setProofTransaction(tx)}
+                                className="min-h-11 rounded border border-brand-border bg-brand-tint px-2.5 text-[11px] font-semibold text-brand-primary-hover hover:border-brand-primary"
+                              >
+                                {tx.qrisProofUrl ? 'Lihat Bukti' : t(lang, 'uploadProof')}
+                              </button>
+                            ) : null}
+                            {onOpenSavedReceipt ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenSavedReceipt(tx)}
+                                className="min-h-[30px] rounded border border-border-subtle bg-surface px-2.5 text-[11px] font-semibold text-abyssal hover:bg-surface-muted"
+                              >
+                                {t(lang, 'receipt')}
+                              </button>
+                            ) : null}
+                          </div>
                         </td>
                       </tr>
                     )
@@ -1124,6 +1137,14 @@ export function MembersPage({
               ) : null}
             </div>
           )}
+          {proofTransaction ? (
+            <TransactionProofModal
+              transaction={proofTransaction}
+              lang={lang}
+              onClose={() => setProofTransaction(null)}
+              onRefresh={onRefresh}
+            />
+          ) : null}
         </section>
       ) : (
         <section className="rounded-lg border border-border-subtle bg-surface overflow-hidden">
