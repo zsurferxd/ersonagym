@@ -17,6 +17,7 @@ namespace CostaGym.ScannerTray;
 internal static class SoundFx
 {
     private static readonly object PlayLock = new();
+    private static readonly HashSet<string> Extracted = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly byte[] ExpiredSfxWav = BuildBuzzerWav(
         (310.0, 150, 0.55, true),
@@ -84,7 +85,7 @@ internal static class SoundFx
 
         var cacheDir = Path.Combine(AppConfig.Dir, "audio");
         var cachedFile = Path.Combine(cacheDir, cueName + ".mp3");
-        if (File.Exists(cachedFile) && new FileInfo(cachedFile).Length > 0)
+        if (Extracted.Contains(cueName) && File.Exists(cachedFile) && new FileInfo(cachedFile).Length > 0)
             return cachedFile;
 
         var asm = Assembly.GetExecutingAssembly();
@@ -97,6 +98,7 @@ internal static class SoundFx
         using (var fs = File.Create(tmp))
             stream.CopyTo(fs);
         File.Move(tmp, cachedFile, overwrite: true);
+        Extracted.Add(cueName);
         return cachedFile;
     }
 
