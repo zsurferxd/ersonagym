@@ -1186,14 +1186,22 @@ export function DataPage({
                             {daysLeft} hari lagi
                           </td>
                           <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                            <button
-                              type="button"
-                              disabled={busyId === keyId}
-                              onClick={() => handleRestoreTrash(item)}
-                              className="min-h-[30px] rounded bg-brand-primary px-3 text-[11px] font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
-                            >
-                              {busyId === keyId ? 'Memulihkan...' : 'Pulihkan'}
-                            </button>
+                            {item.targetType === 'transaction' &&
+                            (item.category === 'Membership' ||
+                              String(item.title || '').includes('(Membership)')) ? (
+                              <span className="text-[11px] font-medium text-ink-muted">
+                                Arsip saja
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={busyId === keyId}
+                                onClick={() => handleRestoreTrash(item)}
+                                className="min-h-[30px] rounded bg-brand-primary px-3 text-[11px] font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                              >
+                                {busyId === keyId ? 'Memulihkan...' : 'Pulihkan'}
+                              </button>
+                            )}
                           </td>
                         </tr>
                       )
