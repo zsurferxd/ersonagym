@@ -40,6 +40,7 @@ export const inventoryRepo = {
         .select(
           'id, name, unit, stock, min_stock, cost_price, sell_price, pos_item_id, is_active, created_at'
         )
+        .is('deleted_at', null)
         .order('name', { ascending: true })
         .order('id', { ascending: true })
         .range(from, to)

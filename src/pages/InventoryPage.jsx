@@ -1,7 +1,14 @@
 import { useId, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
+import { hasStaffPermission } from '../repositories/authRepo'
 import { inventoryRepo } from '../repositories/inventoryRepo'
-import { formatDateTime, formatRupiah, reportStartKey } from '../utils/formatters'
+import {
+  formatDateTime,
+  formatRupiah,
+  isWithinDirectDeleteWindow,
+  reportStartKey,
+} from '../utils/formatters'
 import { t } from '../utils/i18n'
 import { useHistoryBack } from '../utils/useHistoryBack'
 import { useTodayKey } from '../utils/useTodayKey'
@@ -23,12 +30,15 @@ function signedLabel(movement) {
   return `${movement.qty > 0 ? '+' : ''}${formatQty(movement.qty)}`
 }
 
-export function InventoryPage({ lang = 'id', items = [], movements = [], onRefresh }) {
+export function InventoryPage({ lang = 'id', profile, items = [], movements = [], onRefresh }) {
   const formId = useId()
   const todayKey = useTodayKey()
   const [tab, setTab] = useState('stock')
   const [error, setError] = useState('')
   const [statusMessage, setStatusMessage] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState(null)
+
+  useHistoryBack(Boolean(deleteTarget), () => setDeleteTarget(null), 'inv-delete')
 
   const [preset, setPreset] = useState('monthThis')
   const [customStart, setCustomStart] = useState(() => reportStartKey('monthThis', todayKey))
@@ -415,10 +425,38 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
                                 type="button"
                                 disabled={busyItemId === item.id}
                                 onClick={() => handleToggleActive(item)}
-                                className="min-h-[30px] rounded border border-red-200 bg-surface px-2.5 text-[11px] font-semibold text-signal-danger disabled:opacity-60"
+                                className="min-h-[30px] rounded border border-border-subtle bg-surface px-2.5 text-[11px] font-semibold text-abyssal hover:bg-surface-muted disabled:opacity-60"
                               >
                                 {item.isActive ? 'Nonaktifkan' : 'Aktifkan'}
                               </button>
+                              {!item.isActive ? (() => {
+                                const canDirect =
+                                  Boolean(profile?.isActive) &&
+                                  (hasStaffPermission(profile, 'edit_transactions') ||
+                                    isWithinDirectDeleteWindow(item.createdAt, 24))
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setDeleteTarget({
+                                        targetType: 'inventory_item',
+                                        targetId: item.id,
+                                        summary: `Barang Stok: ${item.name} (${item.unit})`,
+                                        amount: item.sellPrice,
+                                        occurredAt: item.createdAt,
+                                        directDeleteOverride: canDirect,
+                                      })
+                                    }
+                                    className={`min-h-[30px] rounded border px-2.5 text-[11px] font-semibold ${
+                                      canDirect
+                                        ? 'border-red-200 bg-surface text-signal-danger hover:bg-red-50'
+                                        : 'border-amber-300 bg-[#FEF3C7] text-[#92400E] hover:bg-amber-200'
+                                    }`}
+                                  >
+                                    {canDirect ? t(lang, 'deleteBtn') : 'Ajukan Hapus'}
+                                  </button>
+                                )
+                              })() : null}
                             </div>
                           </td>
                         </tr>
@@ -685,6 +723,16 @@ export function InventoryPage({ lang = 'id', items = [], movements = [], onRefre
         document.body
       )
         : null}
+
+      <DeleteOrRequestModal
+        item={deleteTarget}
+        profile={profile}
+        onClose={() => setDeleteTarget(null)}
+        onSuccess={async (msg) => {
+          setStatusMessage(msg)
+          await onRefresh()
+        }}
+      />
     </div>
   )
 }

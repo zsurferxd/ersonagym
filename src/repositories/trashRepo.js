@@ -114,6 +114,22 @@ function mapTrashShift(row) {
   }
 }
 
+function mapTrashInventoryItem(row) {
+  return {
+    id: row.id,
+    targetType: 'inventory_item',
+    title: `Barang Stok: ${row.name} (${row.unit || 'pcs'})`,
+    category: 'Stok',
+    totalAmount: Number(row.sell_price) || 0,
+    paymentMethod: '-',
+    occurredAt: row.created_at,
+    recordedByName: 'Staf Costa Gym',
+    deletedAt: row.deleted_at,
+    deletedByName: formatStaffName(row.deleted_by_name),
+    deleteReason: row.delete_reason || '',
+  }
+}
+
 export function getTrashDaysUntilPurge(deletedAt) {
   if (!deletedAt) return 90
   const purgeAt = addCalendarMonths(deletedAt, 3)
@@ -230,7 +246,7 @@ export const trashRepo = {
   },
 
   async getTrashItems() {
-    const [visitsRes, txRes, memberVisitsRes, ledgerRes, shiftsRes] = await Promise.all([
+    const [visitsRes, txRes, memberVisitsRes, ledgerRes, shiftsRes, invRes] = await Promise.all([
       fetchAllRows((from, to) =>
         supabase
           .from('visits')
@@ -286,6 +302,17 @@ export const trashRepo = {
           .order('id', { ascending: true })
           .range(from, to)
       ),
+      fetchAllRows((from, to) =>
+        supabase
+          .from('inventory_items')
+          .select(
+            'id, name, unit, sell_price, created_at, deleted_at, deleted_by_name, delete_reason'
+          )
+          .not('deleted_at', 'is', null)
+          .order('deleted_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to)
+      ),
     ])
 
     if (visitsRes.error) {
@@ -305,12 +332,16 @@ export const trashRepo = {
     if (shiftsRes.error) {
       throw new Error(shiftsRes.error.message || 'Gagal memuat catatan shift di tong sampah.')
     }
+    if (invRes.error) {
+      throw new Error(invRes.error.message || 'Gagal memuat barang stok di tong sampah.')
+    }
 
     const rawVisits = (visitsRes.data || []).map(mapTrashVisit)
     const rawTransactions = (txRes.data || []).map(mapTrashTransaction)
     const memberVisits = (memberVisitsRes.data || []).map(mapTrashMemberVisit)
     const ledgerEntries = (ledgerRes.data || []).map(mapTrashLedgerEntry)
     const shifts = (shiftsRes.data || []).map(mapTrashShift)
+    const inventoryItems = (invRes.data || []).map(mapTrashInventoryItem)
 
     const deletedVisitIds = new Set(rawVisits.map((v) => v.id))
     const linkedReceiptByVisitId = new Map()
@@ -328,9 +359,14 @@ export const trashRepo = {
       (tx) => !tx.visitId || !deletedVisitIds.has(tx.visitId)
     )
 
-    const items = [...visits, ...transactions, ...memberVisits, ...ledgerEntries, ...shifts].sort(
-      (a, b) => new Date(b.deletedAt) - new Date(a.deletedAt)
-    )
+    const items = [
+      ...visits,
+      ...transactions,
+      ...memberVisits,
+      ...ledgerEntries,
+      ...shifts,
+      ...inventoryItems,
+    ].sort((a, b) => new Date(b.deletedAt) - new Date(a.deletedAt))
 
     return {
       visits,
@@ -338,6 +374,7 @@ export const trashRepo = {
       memberVisits,
       ledgerEntries,
       shifts,
+      inventoryItems,
       items,
     }
   },
