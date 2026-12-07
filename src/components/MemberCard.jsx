@@ -31,7 +31,7 @@ export function MemberCard({ member, lang = 'id' }) {
         }
 
   const remainingLabel = isExpired
-    ? `${Math.abs(rem)} ${t(lang, 'daysAgo')}`
+    ? t(lang, 'expired')
     : rem === 0
       ? t(lang, 'endsToday')
       : `${rem} ${t(lang, 'days')}`
