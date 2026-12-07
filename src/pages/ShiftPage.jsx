@@ -1,11 +1,8 @@
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { shiftRepo } from '../repositories/shiftRepo'
 import { formatDate, formatRupiah } from '../utils/formatters'
 import { t } from '../utils/i18n'
-
-function wibToday() {
-  return new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10)
-}
+import { useTodayKey } from '../utils/useTodayKey'
 
 export function ShiftPage({
   lang = 'id',
@@ -16,14 +13,23 @@ export function ShiftPage({
   onRefresh,
 }) {
   const formId = useId()
+  const todayKey = useTodayKey()
+  const prevTodayRef = useRef(todayKey)
   const [form, setForm] = useState(() => ({
-    date: wibToday(),
+    date: todayKey,
     startTime: '07:00',
     endTime: '18:00',
     openingCash: '',
     actualCash: '',
     notes: '',
   }))
+
+  useEffect(() => {
+    const prevToday = prevTodayRef.current
+    if (prevToday === todayKey) return
+    prevTodayRef.current = todayKey
+    setForm((prev) => (prev.date === prevToday ? { ...prev, date: todayKey } : prev))
+  }, [todayKey])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')

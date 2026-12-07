@@ -97,13 +97,17 @@ export function MemberDetailModal({
 
   const handleSaveProfile = async (e) => {
     e.preventDefault()
+    if (!editForm.name.trim() || !editForm.phone.trim()) {
+      setFeedback({ type: 'error', text: 'Nama dan nomor HP wajib diisi.' })
+      return
+    }
     setSavingProfile(true)
     setFeedback({ type: '', text: '' })
     try {
       await onUpdateMember(member.id, {
-        name: editForm.name,
-        phone: editForm.phone,
-        notes: editForm.notes,
+        name: editForm.name.trim(),
+        phone: editForm.phone.trim(),
+        notes: editForm.notes.trim(),
       })
       setEditingProfile(false)
       setFeedback({ type: 'success', text: 'Profil member diperbarui.' })
@@ -335,7 +339,14 @@ export function MemberDetailModal({
               {canEditMembers ? (
                 <button
                   type="button"
-                  onClick={() => setEditingProfile((prev) => !prev)}
+                  onClick={() => {
+                    setEditForm({
+                      name: member.name || '',
+                      phone: member.phone || '',
+                      notes: member.notes || '',
+                    })
+                    setEditingProfile((prev) => !prev)
+                  }}
                   className="min-h-[42px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
                 >
                   {editingProfile ? t(lang, 'cancel') : t(lang, 'editBtn')}
@@ -344,7 +355,16 @@ export function MemberDetailModal({
               {canCorrect ? (
                 <button
                   type="button"
-                  onClick={() => setEditingPeriod((prev) => !prev)}
+                  onClick={() => {
+                    setPeriodForm({
+                      months: member.membershipPeriods?.[0]?.months || 1,
+                      endDate: member.endDate ? getLocalDateKey(member.endDate) : '',
+                      startDate: member.startDate
+                        ? getLocalDateKey(member.startDate)
+                        : getLocalDateKey(new Date().toISOString()),
+                    })
+                    setEditingPeriod((prev) => !prev)
+                  }}
                   className="min-h-[42px] rounded-md border border-amber-300 bg-[#FEF3C7] px-4 text-xs font-semibold text-[#92400E] hover:bg-amber-200"
                 >
                   {editingPeriod ? t(lang, 'cancel') : member.isFree ? 'Ubah Masa Akses' : 'Koreksi Masa Aktif (<24 Jam)'}
@@ -566,6 +586,7 @@ export function MemberDetailModal({
                   onChange={handlePhotoChange}
                   lang={lang}
                   maxWidth={600}
+                  maxPhotos={1}
                   compact
                   enableCamera
                   idPrefix="member-photo"

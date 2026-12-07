@@ -269,7 +269,9 @@ export function QrCheckInModal({ members = [], lang = 'id', onClose, onRecordVis
                   ) : (
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <p className="text-xs font-semibold text-[#92400E]">
-                        {t(lang, 'membershipExpiredWarning')}
+                        {result.status === 'belum_aktif'
+                          ? 'Masa aktif member belum dimulai.'
+                          : t(lang, 'membershipExpiredWarning')}
                       </p>
                       <button
                         type="button"

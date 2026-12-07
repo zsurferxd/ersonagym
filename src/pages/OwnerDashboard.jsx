@@ -780,6 +780,7 @@ export function OwnerDashboard({
                       value={ledgerReceiptWebp}
                       onChange={setLedgerReceiptWebp}
                       lang={lang}
+                      maxPhotos={1}
                       idPrefix="ledger-receipt"
                       compact
                       zoomable

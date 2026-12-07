@@ -201,7 +201,7 @@ export function VisitorsPage({
             ? breakdown.map((line) => ({ categoryId: line.categoryId, qty: line.qty }))
             : null,
           paymentMethod,
-          qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,
+          qrisProofWebp: ['QRIS', 'Transfer'].includes(paymentMethod) ? qrisProofWebp : null,
           discountAmount: discount,
         })
         setVisitorName('')
@@ -344,7 +344,6 @@ export function VisitorsPage({
               id={`${formId}-discount`}
               type="number"
               min={0}
-              max={grossTotal}
               step={1}
               value={discountInput}
               onChange={(e) => setDiscountInput(e.target.value.replace(/[^\d]/g, ''))}

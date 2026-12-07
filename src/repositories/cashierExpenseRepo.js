@@ -18,6 +18,7 @@ export const cashierExpenseRepo = {
       supabase
         .from('cashier_expenses')
         .select('id, title, amount, payment_method, notes, recorded_by_name, created_at')
+        .is('deleted_at', null)
         .order('created_at', { ascending: false })
         .order('id', { ascending: true })
         .range(from, to)
@@ -40,5 +41,16 @@ export const cashierExpenseRepo = {
       throw new Error(error?.message || 'Gagal menyimpan pengeluaran kasir.')
     }
     return mapExpense(data)
+  },
+
+  async remove(id, reason = '') {
+    const { error } = await supabase.rpc('delete_cashier_expense', {
+      p_id: id,
+      p_reason: String(reason || '').trim(),
+    })
+    if (error) {
+      throw new Error(error.message || 'Gagal menghapus pengeluaran kasir.')
+    }
+    return true
   },
 }

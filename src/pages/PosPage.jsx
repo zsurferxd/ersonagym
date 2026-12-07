@@ -8,6 +8,7 @@ import { posRepo } from '../repositories/posRepo'
 import { formatDateTime, formatRupiah, getLocalDateKey } from '../utils/formatters'
 import { t } from '../utils/i18n'
 import { useHistoryBack } from '../utils/useHistoryBack'
+import { useTodayKey } from '../utils/useTodayKey'
 
 export function PosPage({
   lang = 'id',
@@ -58,7 +59,8 @@ export function PosPage({
     })
   }, [transactions, txSearch, txDate])
 
-  const [todayKey] = useState(() => getLocalDateKey(new Date().toISOString()))
+  const todayKey = useTodayKey()
+  const [deletingExpenseId, setDeletingExpenseId] = useState(null)
   const todayExpenses = useMemo(
     () => cashierExpenses.filter((e) => getLocalDateKey(e.createdAt) === todayKey).slice(0, 5),
     [cashierExpenses, todayKey]
@@ -267,7 +269,7 @@ export function PosPage({
           requestId,
           customerName: customerSnapshot,
           paymentMethod,
-          qrisProofWebp: paymentMethod === 'QRIS' ? qrisProofWebp : null,
+          qrisProofWebp: ['QRIS', 'Transfer'].includes(paymentMethod) ? qrisProofWebp : null,
           items: saleItems,
           discountAmount: discount,
         })
@@ -280,6 +282,25 @@ export function PosPage({
         return { transaction: tx }
       },
     })
+  }
+
+  const handleDeleteExpense = async (expense) => {
+    if (!expense?.id || deletingExpenseId) return
+    if (!window.confirm(`Hapus pengeluaran "${expense.title}" (${formatRupiah(expense.amount)})?`)) {
+      return
+    }
+    setDeletingExpenseId(expense.id)
+    setError('')
+    setStatusMessage('')
+    try {
+      await cashierExpenseRepo.remove(expense.id, 'Hapus pengeluaran kasir')
+      setStatusMessage(`Pengeluaran "${expense.title}" dihapus.`)
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal menghapus pengeluaran kasir.')
+    } finally {
+      setDeletingExpenseId(null)
+    }
   }
 
   return (
@@ -491,34 +512,36 @@ export function PosPage({
                       </p>
                     </div>
                     <div className="flex items-center gap-1.5 pt-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowAddMenu(false)
-                          setEditingMenuItem({
-                            id: item.id,
-                            name: item.name,
-                            category: item.category || 'Minuman',
-                            price: String(item.price),
-                          })
-                        }}
-                        className="flex-1 min-h-[30px] rounded border border-border-subtle bg-surface px-2 text-[11px] font-semibold text-abyssal hover:bg-surface-muted"
-                      >
-                        Edit
-                      </button>
                       {stockLinkedIds.has(item.id) ? (
                         <span className="flex-1 min-h-[30px] rounded border border-border-subtle bg-canvas px-2 text-[11px] font-semibold text-ink-muted inline-flex items-center justify-center text-center">
                           Kelola di Stok
                         </span>
                       ) : (
-                        <button
-                          type="button"
-                          disabled={menuActionId === item.id}
-                          onClick={() => handleDeactivateMenuItem(item)}
-                          className="flex-1 min-h-[30px] rounded border border-red-200 bg-surface px-2 text-[11px] font-semibold text-signal-danger hover:bg-red-50 disabled:opacity-60"
-                        >
-                          {menuActionId === item.id ? '...' : 'Nonaktifkan'}
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowAddMenu(false)
+                              setEditingMenuItem({
+                                id: item.id,
+                                name: item.name,
+                                category: item.category || 'Minuman',
+                                price: String(item.price),
+                              })
+                            }}
+                            className="flex-1 min-h-[30px] rounded border border-border-subtle bg-surface px-2 text-[11px] font-semibold text-abyssal hover:bg-surface-muted"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={menuActionId === item.id}
+                            onClick={() => handleDeactivateMenuItem(item)}
+                            className="flex-1 min-h-[30px] rounded border border-red-200 bg-surface px-2 text-[11px] font-semibold text-signal-danger hover:bg-red-50 disabled:opacity-60"
+                          >
+                            {menuActionId === item.id ? '...' : 'Nonaktifkan'}
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
@@ -658,7 +681,6 @@ export function PosPage({
                 id={`${formId}-discount`}
                 type="number"
                 min={0}
-                max={cartTotal}
                 step={1}
                 value={discountInput}
                 onChange={(e) => setDiscountInput(e.target.value.replace(/[^\d]/g, ''))}
@@ -786,20 +808,38 @@ export function PosPage({
                   <th className="py-2 pr-4">Metode</th>
                   <th className="py-2 pr-4">Dicatat</th>
                   <th className="py-2 text-right">Nominal</th>
+                  <th className="py-2 pl-3 text-right">{t(lang, 'actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border-subtle">
-                {todayExpenses.map((e) => (
-                  <tr key={e.id}>
-                    <td className="py-2 pr-4 font-semibold text-abyssal">
-                      {e.title}
-                      {e.notes ? <span className="ml-1 font-normal text-ink-muted">({e.notes})</span> : null}
-                    </td>
-                    <td className="py-2 pr-4 text-ink-muted">{e.paymentMethod}</td>
-                    <td className="py-2 pr-4 font-mono text-ink-muted">{e.recordedByName || '-'}</td>
-                    <td className="py-2 text-right font-mono font-bold text-abyssal">{formatRupiah(e.amount)}</td>
-                  </tr>
-                ))}
+                {todayExpenses.map((e) => {
+                  const canDeleteExpense = canDirectDeleteHistory(profile, e.createdAt)
+                  return (
+                    <tr key={e.id}>
+                      <td className="py-2 pr-4 font-semibold text-abyssal">
+                        {e.title}
+                        {e.notes ? <span className="ml-1 font-normal text-ink-muted">({e.notes})</span> : null}
+                      </td>
+                      <td className="py-2 pr-4 text-ink-muted">{e.paymentMethod}</td>
+                      <td className="py-2 pr-4 font-mono text-ink-muted">{e.recordedByName || '-'}</td>
+                      <td className="py-2 text-right font-mono font-bold text-abyssal">{formatRupiah(e.amount)}</td>
+                      <td className="py-2 pl-3 text-right whitespace-nowrap">
+                        {canDeleteExpense ? (
+                          <button
+                            type="button"
+                            disabled={deletingExpenseId === e.id}
+                            onClick={() => handleDeleteExpense(e)}
+                            className="min-h-[28px] rounded border border-red-200 bg-surface px-2 text-[11px] font-semibold text-signal-danger hover:bg-red-50 disabled:opacity-60"
+                          >
+                            {deletingExpenseId === e.id ? '...' : t(lang, 'deleteBtn')}
+                          </button>
+                        ) : (
+                          <span className="text-[10px] text-ink-muted">&gt;1 jam</span>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

@@ -34,7 +34,8 @@ export function QrisProofUpload({
     .map((item) => item.trim())
     .filter(Boolean)
   const emitPhotos = (next) => onChange(next.length ? next.join('\n') : null)
-  const addPhoto = (dataUrl) => emitPhotos([...photos, dataUrl].slice(0, maxPhotos))
+  const addPhoto = (dataUrl) =>
+    emitPhotos(maxPhotos === 1 ? [dataUrl] : [...photos, dataUrl].slice(0, maxPhotos))
 
   const stopCameraStream = useCallback(() => {
     if (streamRef.current) {

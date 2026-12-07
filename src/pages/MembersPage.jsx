@@ -152,9 +152,9 @@ export function MembersPage({
   }, [todayKey])
 
   const activeRenewMember = useMemo(() => {
-    if (renewMember) return renewMember
-    if (!pendingRenewMemberId) return null
-    return members.find((m) => m.id === pendingRenewMemberId) || null
+    const targetId = renewMember?.id || pendingRenewMemberId
+    if (!targetId) return null
+    return members.find((m) => m.id === targetId) || renewMember || null
   }, [renewMember, pendingRenewMemberId, members])
 
   const renewForm = useMemo(() => {
@@ -340,6 +340,11 @@ export function MembersPage({
 
   const handleCreateSubmit = async (e) => {
     e.preventDefault()
+    if (!newForm.name.trim() || !newForm.phone.trim()) {
+      setFreeError('Nama dan nomor HP wajib diisi.')
+      return
+    }
+    setFreeError('')
 
     if (isFreeMember) {
       if (savingFree) return
@@ -771,7 +776,6 @@ export function MembersPage({
                       id={`${formId}-discount`}
                       type="number"
                       min={0}
-                      max={newMemberGross}
                       step={1}
                       value={newForm.discount}
                       onChange={(e) =>
@@ -792,6 +796,7 @@ export function MembersPage({
                 onChange={(webp) => setNewForm((p) => ({ ...p, photoWebp: webp }))}
                 lang={lang}
                 maxWidth={600}
+                maxPhotos={1}
                 enableCamera
                 idPrefix="new-member-photo"
               />
@@ -1188,7 +1193,7 @@ export function MembersPage({
                         </td>
                         <td className="py-3 px-4 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
-                            {tx.paymentMethod === 'QRIS' ? (
+                            {['QRIS', 'Transfer'].includes(tx.paymentMethod) ? (
                               <button
                                 type="button"
                                 onClick={() => setProofTransaction(tx)}
@@ -1580,7 +1585,6 @@ export function MembersPage({
                   id={`${formId}-rdiscount`}
                   type="number"
                   min={0}
-                  max={renewForm.months * monthlyPrice}
                   step={1}
                   value={renewForm.discount}
                   onChange={(e) =>
