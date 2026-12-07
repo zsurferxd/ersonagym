@@ -29,8 +29,8 @@ function formatTimeWib(iso) {
 
 function TxCategoryCard({ title, countLabel, subtotal, emptyText, rows, renderRow }) {
   return (
-    <div className="rounded-md border border-border-subtle bg-surface overflow-hidden flex flex-col">
-      <div className="border-b border-border-subtle bg-canvas/70 px-4 py-2.5 flex items-center justify-between gap-2">
+    <div className="h-[320px] rounded-md border border-border-subtle bg-surface overflow-hidden flex flex-col">
+      <div className="shrink-0 border-b border-border-subtle bg-canvas/70 px-4 py-2.5 flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <h3 className="text-xs font-bold uppercase tracking-wider text-abyssal truncate">
             {title}
@@ -45,9 +45,13 @@ function TxCategoryCard({ title, countLabel, subtotal, emptyText, rows, renderRo
       </div>
 
       {rows.length === 0 ? (
-        <p className="px-4 py-4 text-xs text-ink-muted">{emptyText}</p>
+        <div className="flex-1 flex items-center justify-center px-4 py-6 text-center text-xs text-ink-muted">
+          {emptyText}
+        </div>
       ) : (
-        <ul className="divide-y divide-border-subtle text-xs">{rows.map(renderRow)}</ul>
+        <ul className="flex-1 overflow-y-auto divide-y divide-border-subtle text-xs">
+          {rows.map(renderRow)}
+        </ul>
       )}
     </div>
   )
@@ -327,7 +331,7 @@ export function DailyBookkeepingSection({
                     </div>
 
                     {/* 3 Distinct Transaction Cards */}
-                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-start">
+                    <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 items-stretch">
                       {/* Card 1: Membership (Baru & Perpanjang + Free) */}
                       <TxCategoryCard
                         title="Membership"
@@ -554,7 +558,7 @@ export function DailyBookkeepingSection({
                                 -{formatRupiah(day.totalExpense)}
                               </span>
                             </div>
-                            <ul className="divide-y divide-border-subtle text-xs">
+                            <ul className="max-h-60 overflow-y-auto divide-y divide-border-subtle text-xs">
                               {day.expenses.map((exp) => (
                                 <li
                                   key={exp.id}
@@ -599,7 +603,7 @@ export function DailyBookkeepingSection({
                                 +{formatRupiah(day.manualIncomeTotal)}
                               </span>
                             </div>
-                            <ul className="divide-y divide-border-subtle text-xs">
+                            <ul className="max-h-60 overflow-y-auto divide-y divide-border-subtle text-xs">
                               {day.manualIncomes.map((inc) => (
                                 <li
                                   key={inc.id}
