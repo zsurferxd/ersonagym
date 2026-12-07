@@ -1,7 +1,9 @@
 import { useId, useMemo, useState } from 'react'
 import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { QrisProofUpload } from '../components/QrisProofUpload'
+import { TransactionHistoryPrintSheet } from '../components/TransactionHistoryPrintSheet'
 import { TransactionProofModal } from '../components/TransactionProofModal'
+import { normalizeTransactionsForPrint } from '../utils/printHelpers'
 import { canDirectDeleteHistory } from '../repositories/authRepo'
 import { cashierExpenseRepo } from '../repositories/cashierExpenseRepo'
 import { posRepo } from '../repositories/posRepo'
@@ -43,12 +45,20 @@ export function PosPage({
   const [savingExpense, setSavingExpense] = useState(false)
   const [showAllTransactions, setShowAllTransactions] = useState(false)
   const [txSearch, setTxSearch] = useState('')
-  const [txDate, setTxDate] = useState('')
+  const [txStartDate, setTxStartDate] = useState('')
+  const [txEndDate, setTxEndDate] = useState('')
+  const [printTxJob, setPrintTxJob] = useState(null)
 
   const filteredTransactions = useMemo(() => {
     const q = txSearch.trim().toLowerCase()
+    const [rangeStart, rangeEnd] =
+      txStartDate && txEndDate && txStartDate > txEndDate
+        ? [txEndDate, txStartDate]
+        : [txStartDate, txEndDate]
     return transactions.filter((tx) => {
-      if (txDate && getLocalDateKey(tx.createdAt) !== txDate) return false
+      const dateKey = getLocalDateKey(tx.createdAt)
+      if (rangeStart && dateKey < rangeStart) return false
+      if (rangeEnd && dateKey > rangeEnd) return false
       if (!q) return true
       return (
         (tx.customerName || '').toLowerCase().includes(q) ||
@@ -57,7 +67,12 @@ export function PosPage({
         (tx.category || '').toLowerCase().includes(q)
       )
     })
-  }, [transactions, txSearch, txDate])
+  }, [transactions, txSearch, txStartDate, txEndDate])
+
+  const printableTxRows = useMemo(
+    () => normalizeTransactionsForPrint(filteredTransactions),
+    [filteredTransactions]
+  )
 
   const todayKey = useTodayKey()
   const [deletingExpenseId, setDeletingExpenseId] = useState(null)
@@ -859,27 +874,46 @@ export function PosPage({
               value={txSearch}
               onChange={(e) => setTxSearch(e.target.value)}
               placeholder="Cari nama, no. struk, atau staf..."
-              className="w-full sm:w-64 min-h-[38px] rounded-md border border-border-subtle bg-canvas px-3 text-xs text-abyssal"
+              className="w-full sm:w-56 min-h-[38px] rounded-md border border-border-subtle bg-canvas px-3 text-xs text-abyssal"
             />
-            <input
-              type="date"
-              aria-label="Filter tanggal transaksi"
-              value={txDate}
-              onChange={(e) => setTxDate(e.target.value)}
-              className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-2.5 font-mono text-xs text-abyssal"
-            />
-            {txSearch || txDate ? (
+            <div className="flex items-center gap-1.5">
+              <input
+                type="date"
+                aria-label="Dari tanggal transaksi"
+                value={txStartDate}
+                onChange={(e) => setTxStartDate(e.target.value)}
+                className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-2.5 font-mono text-xs text-abyssal"
+              />
+              <span className="text-xs text-ink-muted">–</span>
+              <input
+                type="date"
+                aria-label="Sampai tanggal transaksi"
+                value={txEndDate}
+                onChange={(e) => setTxEndDate(e.target.value)}
+                className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-2.5 font-mono text-xs text-abyssal"
+              />
+            </div>
+            {txSearch || txStartDate || txEndDate ? (
               <button
                 type="button"
                 onClick={() => {
                   setTxSearch('')
-                  setTxDate('')
+                  setTxStartDate('')
+                  setTxEndDate('')
                 }}
                 className="min-h-[38px] rounded-md border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink-muted hover:text-abyssal"
               >
                 Reset
               </button>
             ) : null}
+            <button
+              type="button"
+              disabled={filteredTransactions.length === 0}
+              onClick={() => setPrintTxJob({ printedAt: new Date().toISOString() })}
+              className="min-h-[38px] rounded-md bg-abyssal px-3 text-xs font-semibold text-white hover:bg-abyssal/90 disabled:opacity-50"
+            >
+              Cetak / PDF
+            </button>
           </div>
         </div>
 
@@ -1021,6 +1055,17 @@ export function PosPage({
           setStatusMessage(msg)
           await onRefresh()
         }}
+      />
+
+      <TransactionHistoryPrintSheet
+        open={Boolean(printTxJob)}
+        title="Laporan Riwayat Transaksi Kasir"
+        subtitle={txSearch.trim() ? `Pencarian: "${txSearch.trim()}"` : 'Semua kategori transaksi'}
+        startDate={txStartDate && txEndDate && txStartDate > txEndDate ? txEndDate : txStartDate}
+        endDate={txStartDate && txEndDate && txStartDate > txEndDate ? txStartDate : txEndDate}
+        rows={printableTxRows}
+        printedAt={printTxJob?.printedAt || ''}
+        onAfterPrint={() => setPrintTxJob(null)}
       />
     </div>
   )

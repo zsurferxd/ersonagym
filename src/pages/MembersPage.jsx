@@ -3,7 +3,9 @@ import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { MemberDetailModal } from '../components/MemberDetailModal'
 import { QrCheckInModal } from '../components/QrCheckInModal'
 import { QrisProofUpload } from '../components/QrisProofUpload'
+import { TransactionHistoryPrintSheet } from '../components/TransactionHistoryPrintSheet'
 import { TransactionProofModal } from '../components/TransactionProofModal'
+import { normalizeTransactionsForPrint } from '../utils/printHelpers'
 import {
   canDirectDeleteHistory,
   canDirectDeleteMembershipTx,
@@ -86,7 +88,9 @@ export function MembersPage({
   const [sort, setSort] = useState({ key: null, dir: 'asc' })
   const [subTab, setSubTab] = useState('list')
   const [txSearch, setTxSearch] = useState('')
-  const [txDate, setTxDate] = useState('')
+  const [txStartDate, setTxStartDate] = useState('')
+  const [txEndDate, setTxEndDate] = useState('')
+  const [printMemberTxJob, setPrintMemberTxJob] = useState(null)
   const [showAllMemberTx, setShowAllMemberTx] = useState(false)
   const [proofTransaction, setProofTransaction] = useState(null)
 
@@ -304,8 +308,14 @@ export function MembersPage({
 
   const filteredMemberTransactions = useMemo(() => {
     const q = txSearch.trim().toLowerCase()
+    const [rangeStart, rangeEnd] =
+      txStartDate && txEndDate && txStartDate > txEndDate
+        ? [txEndDate, txStartDate]
+        : [txStartDate, txEndDate]
     return memberTransactions.filter((tx) => {
-      if (txDate && getLocalDateKey(tx.createdAt) !== txDate) return false
+      const dateKey = getLocalDateKey(tx.createdAt)
+      if (rangeStart && dateKey < rangeStart) return false
+      if (rangeEnd && dateKey > rangeEnd) return false
       if (!q) return true
       const itemSummary = (tx.items || []).map((i) => i.name).join(' ').toLowerCase()
       return (
@@ -315,7 +325,12 @@ export function MembersPage({
         itemSummary.includes(q)
       )
     })
-  }, [memberTransactions, txSearch, txDate])
+  }, [memberTransactions, txSearch, txStartDate, txEndDate])
+
+  const printableMemberTxRows = useMemo(
+    () => normalizeTransactionsForPrint(filteredMemberTransactions),
+    [filteredMemberTransactions]
+  )
 
   const handleOpenRenew = (m) => {
     setRenewFormDraft({
@@ -1108,27 +1123,46 @@ export function MembersPage({
                 value={txSearch}
                 onChange={(e) => setTxSearch(e.target.value)}
                 placeholder="Cari nama member, no. struk, atau staf..."
-                className="w-full sm:w-64 min-h-[38px] rounded-md border border-border-subtle bg-canvas px-3 text-xs text-abyssal"
+                className="w-full sm:w-56 min-h-[38px] rounded-md border border-border-subtle bg-canvas px-3 text-xs text-abyssal"
               />
-              <input
-                type="date"
-                aria-label="Filter tanggal transaksi member"
-                value={txDate}
-                onChange={(e) => setTxDate(e.target.value)}
-                className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-2.5 font-mono text-xs text-abyssal"
-              />
-              {txSearch || txDate ? (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="date"
+                  aria-label="Dari tanggal transaksi member"
+                  value={txStartDate}
+                  onChange={(e) => setTxStartDate(e.target.value)}
+                  className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-2.5 font-mono text-xs text-abyssal"
+                />
+                <span className="text-xs text-ink-muted">–</span>
+                <input
+                  type="date"
+                  aria-label="Sampai tanggal transaksi member"
+                  value={txEndDate}
+                  onChange={(e) => setTxEndDate(e.target.value)}
+                  className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-2.5 font-mono text-xs text-abyssal"
+                />
+              </div>
+              {txSearch || txStartDate || txEndDate ? (
                 <button
                   type="button"
                   onClick={() => {
                     setTxSearch('')
-                    setTxDate('')
+                    setTxStartDate('')
+                    setTxEndDate('')
                   }}
                   className="min-h-[38px] rounded-md border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink-muted hover:text-abyssal"
                 >
                   Reset
                 </button>
               ) : null}
+              <button
+                type="button"
+                disabled={filteredMemberTransactions.length === 0}
+                onClick={() => setPrintMemberTxJob({ printedAt: new Date().toISOString() })}
+                className="min-h-[38px] rounded-md bg-abyssal px-3 text-xs font-semibold text-white hover:bg-abyssal/90 disabled:opacity-50"
+              >
+                Cetak / PDF
+              </button>
             </div>
           </div>
 
@@ -1778,6 +1812,17 @@ export function MembersPage({
           setStatusMessage(msg)
           await onRefresh()
         }}
+      />
+
+      <TransactionHistoryPrintSheet
+        open={Boolean(printMemberTxJob)}
+        title="Laporan Riwayat Transaksi Member"
+        subtitle={txSearch.trim() ? `Pencarian: "${txSearch.trim()}"` : 'Daftar Baru & Perpanjangan Membership'}
+        startDate={txStartDate && txEndDate && txStartDate > txEndDate ? txEndDate : txStartDate}
+        endDate={txStartDate && txEndDate && txStartDate > txEndDate ? txStartDate : txEndDate}
+        rows={printableMemberTxRows}
+        printedAt={printMemberTxJob?.printedAt || ''}
+        onAfterPrint={() => setPrintMemberTxJob(null)}
       />
     </div>
   )

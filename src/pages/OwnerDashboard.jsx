@@ -4,6 +4,7 @@ import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { QrisProofUpload } from '../components/QrisProofUpload'
 import { QrisProofViewer } from '../components/QrisProofViewer'
 import { StaffManagementSection } from '../components/StaffManagementSection'
+import { TransactionHistoryPrintSheet } from '../components/TransactionHistoryPrintSheet'
 import { canDirectDeleteHistory, hasStaffPermission } from '../repositories/authRepo'
 import { ledgerRepo } from '../repositories/ledgerRepo'
 import { posRepo } from '../repositories/posRepo'
@@ -74,6 +75,7 @@ export function OwnerDashboard({
   const [customEnd, setCustomEnd] = useState(() => getPresetDates('monthThis', todayKey).endKey)
   const [txFilter, setTxFilter] = useState('all')
   const [showAllLedgerRows, setShowAllLedgerRows] = useState(false)
+  const [printCombinedJob, setPrintCombinedJob] = useState(null)
 
   const [ledgerType, setLedgerType] = useState('expense')
   const [ledgerTitle, setLedgerTitle] = useState('')
@@ -165,10 +167,14 @@ export function OwnerDashboard({
         kind: 'tx',
         id: tx.id,
         createdAt: tx.createdAt,
+        receiptNo: tx.receiptNo || '-',
+        customerName: tx.customerName || 'Tamu',
         title: `${tx.receiptNo} - ${tx.customerName || 'Tamu'}`,
         category: tx.category,
         type: 'income',
         amount: tx.totalAmount,
+        discountAmount: Number(tx.discountAmount || 0),
+        items: Array.isArray(tx.items) ? tx.items : [],
         paymentMethod: tx.paymentMethod,
         recordedByName: tx.recordedByName || '',
       }))
@@ -195,6 +201,38 @@ export function OwnerDashboard({
       })
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
   }, [transactions, ledgerEntries, startKey, endKey, txFilter])
+
+  const printableCombinedRows = useMemo(() => {
+    return combinedRows.map((row) => {
+      const itemsSummary =
+        row.kind === 'tx'
+          ? (row.items || [])
+              .map((item) => {
+                const qty = Number(item.qty || 1)
+                const lineTotal = Number(item.price || 0) * qty
+                return lineTotal > 0
+                  ? `${item.name} x${qty} (${formatRupiah(lineTotal)})`
+                  : `${item.name} x${qty}`
+              })
+              .join(', ')
+          : row.type === 'expense'
+            ? 'Pengeluaran Manual'
+            : 'Pemasukan Manual'
+      return {
+        id: `${row.kind}-${row.id}`,
+        createdAt: row.createdAt,
+        receiptNo: row.kind === 'tx' ? row.receiptNo : '-',
+        customerOrTitle: row.kind === 'tx' ? row.customerName : row.title,
+        category: row.category || (row.type === 'expense' ? 'Pengeluaran' : 'Lainnya'),
+        type: row.type,
+        paymentMethod: row.paymentMethod || '-',
+        recordedByName: row.recordedByName || 'Staf Costa Gym',
+        itemsSummary,
+        discountAmount: Number(row.discountAmount || 0),
+        amount: Number(row.amount || 0),
+      }
+    })
+  }, [combinedRows])
 
   const maxChartVal = Math.max(1, ...series.map((s) => s.total))
   const canManagePricing = hasStaffPermission(profile, 'manage_pricing')
@@ -856,7 +894,7 @@ export function OwnerDashboard({
                 <h2 className="text-base font-bold text-abyssal">
                   {t(lang, 'ledgerSectionTitle')}
                 </h2>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {[
                     { id: 'all', label: t(lang, 'all') },
                     { id: 'Tiket Harian', label: t(lang, 'dailyTicket') },
@@ -876,6 +914,14 @@ export function OwnerDashboard({
                       {f.label}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    disabled={combinedRows.length === 0}
+                    onClick={() => setPrintCombinedJob({ printedAt: new Date().toISOString() })}
+                    className="min-h-[32px] rounded bg-abyssal px-3 text-xs font-semibold text-white hover:bg-abyssal/90 disabled:opacity-50"
+                  >
+                    Cetak / PDF
+                  </button>
                 </div>
               </div>
 
@@ -1417,6 +1463,22 @@ export function OwnerDashboard({
           </div>
         </div>
       ) : null}
+      <TransactionHistoryPrintSheet
+        open={Boolean(printCombinedJob)}
+        title="Laporan Riwayat Transaksi & Kas"
+        subtitle={
+          txFilter === 'all'
+            ? 'Semua kategori transaksi & kas'
+            : txFilter === 'expense'
+              ? 'Filter: Pengeluaran'
+              : `Filter: ${txFilter}`
+        }
+        startDate={startKey}
+        endDate={endKey}
+        rows={printableCombinedRows}
+        printedAt={printCombinedJob?.printedAt || ''}
+        onAfterPrint={() => setPrintCombinedJob(null)}
+      />
     </div>
   )
 }
