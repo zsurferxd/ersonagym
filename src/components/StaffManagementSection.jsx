@@ -5,7 +5,6 @@ import { t } from '../utils/i18n'
 const PERMISSION_KEYS = [
   { key: 'dashboard', labelKey: 'permDashboard' },
   { key: 'view_shift_history', labelKey: 'permShiftHistory' },
-  { key: 'edit_members', labelKey: 'permEditMembers' },
   { key: 'edit_transactions', labelKey: 'permEditTransactions' },
   { key: 'manage_pricing', labelKey: 'permManagePricing' },
 ]

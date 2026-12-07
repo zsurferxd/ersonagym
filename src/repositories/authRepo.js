@@ -16,7 +16,7 @@ export function normalizePermissions(role, permissions = {}) {
   return {
     dashboard: Boolean(permissions?.dashboard),
     view_shift_history: Boolean(permissions?.view_shift_history),
-    edit_members: Boolean(permissions?.edit_members),
+    edit_members: true,
     edit_transactions: Boolean(permissions?.edit_transactions),
     manage_pricing: Boolean(permissions?.manage_pricing),
   }
@@ -24,7 +24,7 @@ export function normalizePermissions(role, permissions = {}) {
 
 export function hasStaffPermission(profile, permKey) {
   if (!profile || !profile.isActive) return false
-  if (profile.role === 'owner') return true
+  if (profile.role === 'owner' || permKey === 'edit_members') return true
   return Boolean(profile.permissions?.[permKey])
 }
 
