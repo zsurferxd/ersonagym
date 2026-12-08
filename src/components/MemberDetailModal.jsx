@@ -318,61 +318,31 @@ export function MemberDetailModal({
               </div>
             ) : null}
 
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={checkingIn}
-                onClick={handleRecordManualVisit}
-                className="min-h-[42px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
-              >
-                {checkingIn ? t(lang, 'saving') : t(lang, 'recordCheckIn')}
-              </button>
-              {!member.isFree ? (
-                <button
-                  type="button"
-                  onClick={() => onRenew(member)}
-                  className="min-h-[42px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
-                >
-                  {t(lang, 'renewMember')}
-                </button>
-              ) : null}
-              {canEditMembers ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditForm({
-                      name: member.name || '',
-                      phone: member.phone || '',
-                      notes: member.notes || '',
-                    })
-                    setEditingProfile((prev) => !prev)
-                  }}
-                  className="min-h-[42px] rounded-md border border-border-subtle bg-surface px-4 text-xs font-semibold text-abyssal hover:bg-surface-muted"
-                >
-                  {editingProfile ? t(lang, 'cancel') : t(lang, 'editBtn')}
-                </button>
-              ) : null}
-              {canCorrect ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setPeriodForm({
-                      months: member.membershipPeriods?.[0]?.months || 1,
-                      endDate: member.endDate ? getLocalDateKey(member.endDate) : '',
-                      startDate: member.startDate
-                        ? getLocalDateKey(member.startDate)
-                        : getLocalDateKey(new Date().toISOString()),
-                    })
-                    setEditingPeriod((prev) => !prev)
-                  }}
-                  className="min-h-[42px] rounded-md border border-amber-300 bg-[#FEF3C7] px-4 text-xs font-semibold text-[#92400E] hover:bg-amber-200"
-                >
-                  {editingPeriod ? t(lang, 'cancel') : member.isFree ? 'Ubah Masa Akses' : 'Koreksi Masa Aktif (<24 Jam)'}
-                </button>
-              ) : null}
-            </div>
+            {/* Section 1: Data Member & Edit Profil */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                  Data Member
+                </h3>
+                {canEditMembers ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditForm({
+                        name: member.name || '',
+                        phone: member.phone || '',
+                        notes: member.notes || '',
+                      })
+                      setEditingProfile((prev) => !prev)
+                    }}
+                    className="min-h-[34px] rounded-md border border-border-subtle bg-surface px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                  >
+                    {editingProfile ? t(lang, 'cancel') : 'Edit Profil'}
+                  </button>
+                ) : null}
+              </div>
 
-            {editingProfile && canEditMembers ? (
+              {editingProfile && canEditMembers ? (
               <form
                 onSubmit={handleSaveProfile}
                 className="rounded-md border border-border-subtle bg-canvas p-4 space-y-3"
@@ -495,88 +465,7 @@ export function MemberDetailModal({
                 </div>
               </div>
             )}
-
-            {editingPeriod && canCorrect ? (
-              <form
-                onSubmit={handleSavePeriodCorrection}
-                className="rounded-md border border-amber-300 bg-[#FEF3C7]/60 p-4 space-y-3"
-              >
-                <div>
-                  <p className="text-xs font-bold text-[#92400E]">
-                    Koreksi masa aktif (24 jam pertama)
-                  </p>
-                  <p className="text-[11px] text-[#92400E] mt-0.5">
-                    {dateOnly ? 'Hanya tanggal yang berubah. Tidak ada perubahan pembayaran.' : 'Perubahan ini memperbaiki masa aktif dan nominal transaksi pendaftaran awal.'}
-                  </p>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {!dateOnly && <div>
-                    <label
-                      htmlFor={`${formId}-corr-months`}
-                      className="block text-xs font-semibold text-abyssal mb-1"
-                    >
-                      Durasi (Bulan)
-                    </label>
-                    <select
-                      id={`${formId}-corr-months`}
-                      value={periodForm.months}
-                      onChange={(e) =>
-                        setPeriodForm((p) => ({ ...p, months: Number(e.target.value) }))
-                      }
-                      className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-2.5 text-xs font-semibold text-abyssal"
-                    >
-                      {[1, 2, 3, 6, 12].map((m) => (
-                        <option key={m} value={m}>
-                          {m} Bulan
-                        </option>
-                      ))}
-                    </select>
-                  </div>}
-                  <div>
-                    <label
-                      htmlFor={`${formId}-corr-start`}
-                      className="block text-xs font-semibold text-abyssal mb-1"
-                    >
-                      Tanggal Mulai
-                    </label>
-                    <input
-                      id={`${formId}-corr-start`}
-                      type="date"
-                      required
-                      value={periodForm.startDate}
-                      onChange={(e) => setPeriodForm((p) => ({ ...p, startDate: e.target.value }))}
-                      className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-2.5 text-xs text-abyssal"
-                    />
-                  </div>
-                  <div>
-                    {dateOnly ? <label className="block text-xs font-semibold text-abyssal">Aktif Sampai
-                      <input required type="date" value={periodForm.endDate} min={periodForm.startDate}
-                        onChange={e => setPeriodForm(p => ({ ...p, endDate: e.target.value }))}
-                        className="mt-1 w-full min-h-[38px] rounded border border-border-subtle bg-white px-2.5" />
-                    </label> : <><p className="text-xs font-semibold text-abyssal mb-1">Berakhir Baru</p>
-                    <p className="min-h-[38px] flex items-center rounded border border-border-subtle bg-white px-2.5 font-mono text-xs font-semibold text-abyssal">
-                      {formatDate(correctedEndKey)}
-                    </p></>}
-                  </div>
-                </div>
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setEditingPeriod(false)}
-                    className="min-h-[36px] rounded border border-border-subtle bg-white px-3 text-xs font-semibold text-abyssal"
-                  >
-                    {t(lang, 'cancel')}
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={savingPeriod}
-                    className="min-h-[36px] rounded bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
-                  >
-                    {savingPeriod ? t(lang, 'saving') : member.isFree ? 'Simpan Masa Akses' : 'Simpan Koreksi'}
-                  </button>
-                </div>
-              </form>
-            ) : null}
+            </div>
 
             {canEditMembers ? (
               <div className="space-y-1.5">
@@ -594,14 +483,25 @@ export function MemberDetailModal({
               </div>
             ) : null}
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                  {t(lang, 'visitHistoryMember')}
-                </h3>
-                <span className="font-mono text-xs font-semibold text-abyssal tabular-nums">
-                  {member.visitCount || 0} {t(lang, 'visitsCountLabel')}
-                </span>
+            {/* Section 2: Kunjungan Gym */}
+            <div className="space-y-2.5 pt-4 border-t border-border-subtle">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                    {t(lang, 'visitHistoryMember')}
+                  </h3>
+                  <p className="font-mono text-[11px] font-semibold text-abyssal tabular-nums mt-0.5">
+                    {member.visitCount || 0} {t(lang, 'visitsCountLabel')}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={checkingIn}
+                  onClick={handleRecordManualVisit}
+                  className="min-h-[38px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                >
+                  {checkingIn ? t(lang, 'saving') : t(lang, 'recordCheckIn')}
+                </button>
               </div>
               {member.visitHistory && member.visitHistory.length > 0 ? (
                 <ul className="max-h-36 overflow-y-auto divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface">
@@ -631,43 +531,166 @@ export function MemberDetailModal({
               )}
             </div>
 
-            {!member.isFree ? (
-            <div className="space-y-2">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                {t(lang, 'activeHistory')} ({periodsToShow.length} Catatan)
-              </h3>
-              <ul className="max-h-44 overflow-y-auto divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface">
-                {periodsToShow.map((period) => (
-                  <li key={period.id} className="px-3 py-2.5 text-xs space-y-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-abyssal">
-                        {period.actionType === 'renew'
-                          ? 'Perpanjangan'
-                          : period.actionType === 'correction'
-                            ? 'Koreksi Masa Aktif'
-                            : 'Pendaftaran Baru'}{' '}
-                        ({period.months} {t(lang, 'months')})
-                      </span>
-                      <span className="font-mono text-ink-muted tabular-nums whitespace-nowrap">
-                        {formatDate(period.startDate)} - {formatDate(period.endDate)}
-                      </span>
+            {/* Section 3: Masa Aktif & Perpanjangan */}
+            {!member.isFree || canCorrect ? (
+            <div className="space-y-2.5 pt-4 border-t border-border-subtle">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
+                  {member.isFree
+                    ? 'Masa Akses Free'
+                    : `${t(lang, 'activeHistory')} (${periodsToShow.length} Catatan)`}
+                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  {canCorrect ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPeriodForm({
+                          months: member.membershipPeriods?.[0]?.months || 1,
+                          endDate: member.endDate ? getLocalDateKey(member.endDate) : '',
+                          startDate: member.startDate
+                            ? getLocalDateKey(member.startDate)
+                            : getLocalDateKey(new Date().toISOString()),
+                        })
+                        setEditingPeriod((prev) => !prev)
+                      }}
+                      className="min-h-[38px] rounded-md border border-amber-300 bg-[#FEF3C7] px-3 text-xs font-semibold text-[#92400E] hover:bg-amber-200"
+                    >
+                      {editingPeriod
+                        ? t(lang, 'cancel')
+                        : member.isFree
+                          ? 'Ubah Masa Akses'
+                          : 'Koreksi Masa Aktif (<24 Jam)'}
+                    </button>
+                  ) : null}
+                  {!member.isFree ? (
+                    <button
+                      type="button"
+                      onClick={() => onRenew(member)}
+                      className="min-h-[38px] rounded-md bg-abyssal px-4 text-xs font-semibold text-white hover:bg-abyssal/90"
+                    >
+                      {t(lang, 'renewMember')}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+
+              {editingPeriod && canCorrect ? (
+                <form
+                  onSubmit={handleSavePeriodCorrection}
+                  className="rounded-md border border-amber-300 bg-[#FEF3C7]/60 p-4 space-y-3"
+                >
+                  <div>
+                    <p className="text-xs font-bold text-[#92400E]">
+                      Koreksi masa aktif (24 jam pertama)
+                    </p>
+                    <p className="text-[11px] text-[#92400E] mt-0.5">
+                      {dateOnly ? 'Hanya tanggal yang berubah. Tidak ada perubahan pembayaran.' : 'Perubahan ini memperbaiki masa aktif dan nominal transaksi pendaftaran awal.'}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    {!dateOnly && <div>
+                      <label
+                        htmlFor={`${formId}-corr-months`}
+                        className="block text-xs font-semibold text-abyssal mb-1"
+                      >
+                        Durasi (Bulan)
+                      </label>
+                      <select
+                        id={`${formId}-corr-months`}
+                        value={periodForm.months}
+                        onChange={(e) =>
+                          setPeriodForm((p) => ({ ...p, months: Number(e.target.value) }))
+                        }
+                        className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-2.5 text-xs font-semibold text-abyssal"
+                      >
+                        {[1, 2, 3, 6, 12].map((m) => (
+                          <option key={m} value={m}>
+                            {m} Bulan
+                          </option>
+                        ))}
+                      </select>
+                    </div>}
+                    <div>
+                      <label
+                        htmlFor={`${formId}-corr-start`}
+                        className="block text-xs font-semibold text-abyssal mb-1"
+                      >
+                        Tanggal Mulai
+                      </label>
+                      <input
+                        id={`${formId}-corr-start`}
+                        type="date"
+                        required
+                        value={periodForm.startDate}
+                        onChange={(e) => setPeriodForm((p) => ({ ...p, startDate: e.target.value }))}
+                        className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-2.5 text-xs text-abyssal"
+                      />
                     </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted">
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        <span>
-                          {period.totalAmount > 0 ? `${formatRupiah(period.totalAmount)} (${period.paymentMethod})` : period.notes || 'Tercatat'}
+                    <div>
+                      {dateOnly ? <label className="block text-xs font-semibold text-abyssal">Aktif Sampai
+                        <input required type="date" value={periodForm.endDate} min={periodForm.startDate}
+                          onChange={e => setPeriodForm(p => ({ ...p, endDate: e.target.value }))}
+                          className="mt-1 w-full min-h-[38px] rounded border border-border-subtle bg-white px-2.5" />
+                      </label> : <><p className="text-xs font-semibold text-abyssal mb-1">Berakhir Baru</p>
+                      <p className="min-h-[38px] flex items-center rounded border border-border-subtle bg-white px-2.5 font-mono text-xs font-semibold text-abyssal">
+                        {formatDate(correctedEndKey)}
+                      </p></>}
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setEditingPeriod(false)}
+                      className="min-h-[36px] rounded border border-border-subtle bg-white px-3 text-xs font-semibold text-abyssal"
+                    >
+                      {t(lang, 'cancel')}
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingPeriod}
+                      className="min-h-[36px] rounded bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                    >
+                      {savingPeriod ? t(lang, 'saving') : member.isFree ? 'Simpan Masa Akses' : 'Simpan Koreksi'}
+                    </button>
+                  </div>
+                </form>
+              ) : null}
+
+              {!member.isFree ? (
+                <ul className="max-h-44 overflow-y-auto divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface">
+                  {periodsToShow.map((period) => (
+                    <li key={period.id} className="px-3 py-2.5 text-xs space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-semibold text-abyssal">
+                          {period.actionType === 'renew'
+                            ? 'Perpanjangan'
+                            : period.actionType === 'correction'
+                              ? 'Koreksi Masa Aktif'
+                              : 'Pendaftaran Baru'}{' '}
+                          ({period.months} {t(lang, 'months')})
                         </span>
-                        {Number(period.discountAmount || 0) > 0 ? (
-                          <span className="inline-block rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700">
-                            Diskon -{formatRupiah(period.discountAmount)}
+                        <span className="font-mono text-ink-muted tabular-nums whitespace-nowrap">
+                          {formatDate(period.startDate)} - {formatDate(period.endDate)}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted">
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          <span>
+                            {period.totalAmount > 0 ? `${formatRupiah(period.totalAmount)} (${period.paymentMethod})` : period.notes || 'Tercatat'}
                           </span>
-                        ) : null}
-                      </span>
-                      <span>Dicatat: {period.recordedByName || 'Staf Costa Gym'}</span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
+                          {Number(period.discountAmount || 0) > 0 ? (
+                            <span className="inline-block rounded border border-emerald-200 bg-emerald-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-emerald-700">
+                              Diskon -{formatRupiah(period.discountAmount)}
+                            </span>
+                          ) : null}
+                        </span>
+                        <span>Dicatat: {period.recordedByName || 'Staf Costa Gym'}</span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
             ) : null}
 
