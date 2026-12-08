@@ -371,6 +371,14 @@ internal sealed class ScannerInput : IDisposable
         if (!active && !_down.Add(vk)) return false;
         if (active) _down.Add(vk);
 
+        // Track Shift synchronously inside the hook because swallowing VK_SHIFT/VK_LSHIFT/VK_RSHIFT
+        // prevents Windows from updating GetAsyncKeyState(0x10) during fast HID scanner bursts.
+        if (IsShiftKey(vk))
+        {
+            var suppressShift = active && _config.SuppressScannerKeys;
+            return suppressShift && Swallow(vk);
+        }
+
         if (_learning)
         {
             // Learning lets everything through; Enter is not added to the token buffer.
@@ -488,7 +496,11 @@ internal sealed class ScannerInput : IDisposable
         return name;
     }
 
-    private static bool IsShiftDown() => (NativeInput.GetAsyncKeyState(0x10) & 0x8000) != 0;
+    private bool IsShiftDown() =>
+        _down.Contains(0x10) || _down.Contains(0xA0) || _down.Contains(0xA1) ||
+        (NativeInput.GetAsyncKeyState(0x10) & 0x8000) != 0;
+
+    private static bool IsShiftKey(int vk) => vk is 0x10 or 0xA0 or 0xA1;
 
     private static bool IsModifier(int vk) =>
         vk is 0x10 or 0x11 or 0x12 or 0x14 or 0x5B or 0x5C || (vk >= 0xA0 && vk <= 0xA5);
