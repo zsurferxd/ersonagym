@@ -1,23 +1,22 @@
 using System.IO;
 using System.Media;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Text;
 
 namespace CostaGym.ScannerTray;
 
 /// <summary>
-/// Plays distinct check-in sound effects + Indonesian voice prompts through the Windows PC speaker:
+/// Plays distinct check-in sound effects + Indonesian voice prompts through the Windows PC speaker
+/// using pure PCM WAV + SoundPlayer (no MCI/DirectShow codec dependency):
 /// - Active check-in: "ting-ting" + "Scan berhasil"
 /// - Expired: "tet-toot" + "Member expired"
 /// - Not started: "tet-toot" + "Member belum aktif"
 /// - Unknown QR: "tet-toot" + "Harap scan ulang"
-/// Supports optional custom audio overrides in %AppData%\CostaGymScanner\ (e.g. expired.wav / expired.mp3).
+/// Supports optional custom WAV overrides in AppConfig.Dir (e.g. expired.wav).
 /// </summary>
 internal static class SoundFx
 {
     private static readonly object PlayLock = new();
-    private static readonly HashSet<string> Extracted = new(StringComparer.OrdinalIgnoreCase);
 
     private static readonly byte[] ExpiredSfxWav = BuildBuzzerWav(
         (310.0, 150, 0.55, true),
@@ -30,9 +29,6 @@ internal static class SoundFx
         (0.0, 30, 0.0, false),
         (1174.66, 130, 0.32, false)
     );
-
-    [DllImport("winmm.dll", CharSet = CharSet.Unicode)]
-    private static extern int mciSendString(string command, StringBuilder? returnValue, int returnLength, IntPtr winHandle);
 
     public static void PlaySuccess() => PlayCueAsync("success", SuccessSfxWav);
 
@@ -64,10 +60,17 @@ internal static class SoundFx
                         sfxPlayer.PlaySync();
                     }
 
-                    var voicePath = ResolveVoiceMp3Path(cueName);
-                    if (!string.IsNullOrEmpty(voicePath))
+                    var asm = Assembly.GetExecutingAssembly();
+                    var resourceName = $"CostaGym.ScannerTray.audio.{cueName}.wav";
+                    using var voiceStream = asm.GetManifestResourceStream(resourceName);
+                    if (voiceStream != null)
                     {
-                        PlayMp3Sync(voicePath);
+                        using var voicePlayer = new SoundPlayer(voiceStream);
+                        voicePlayer.PlaySync();
+                    }
+                    else
+                    {
+                        Log.Write($"voice resource tidak ditemukan: {resourceName}");
                     }
                 }
                 catch (Exception ex)
@@ -78,62 +81,50 @@ internal static class SoundFx
         });
     }
 
-    private static string? ResolveVoiceMp3Path(string cueName)
-    {
-        var customMp3 = Path.Combine(AppConfig.Dir, cueName + ".mp3");
-        if (File.Exists(customMp3)) return customMp3;
-
-        var cacheDir = Path.Combine(AppConfig.Dir, "audio");
-        var cachedFile = Path.Combine(cacheDir, cueName + ".mp3");
-        if (Extracted.Contains(cueName) && File.Exists(cachedFile) && new FileInfo(cachedFile).Length > 0)
-            return cachedFile;
-
-        var asm = Assembly.GetExecutingAssembly();
-        var resourceName = $"CostaGym.ScannerTray.audio.{cueName}.mp3";
-        using var stream = asm.GetManifestResourceStream(resourceName);
-        if (stream == null) return null;
-
-        Directory.CreateDirectory(cacheDir);
-        var tmp = cachedFile + ".tmp";
-        using (var fs = File.Create(tmp))
-            stream.CopyTo(fs);
-        File.Move(tmp, cachedFile, overwrite: true);
-        Extracted.Add(cueName);
-        return cachedFile;
-    }
-
-    private static void PlayMp3Sync(string filePath)
-    {
-        const string alias = "cgvoice";
-        mciSendString($"close {alias}", null, 0, IntPtr.Zero);
-        var openErr = mciSendString($"open \"{filePath}\" type mpegvideo alias {alias}", null, 0, IntPtr.Zero);
-        if (openErr != 0) return;
-        try
-        {
-            mciSendString($"play {alias} wait", null, 0, IntPtr.Zero);
-        }
-        finally
-        {
-            mciSendString($"close {alias}", null, 0, IntPtr.Zero);
-        }
-    }
-
-    private static byte[] BuildBuzzerWav(params (double FreqHz, int DurationMs, double Volume, bool Harsh)[] segments)
+    private static byte[] BuildBuzzerWav(params (double FreqHz, int DurationMs, double Gain, bool Harsh)[] segments)
     {
         const int sampleRate = 22050;
-        var totalSamples = 0;
-        foreach (var seg in segments)
-            totalSamples += (int)(sampleRate * seg.DurationMs / 1000.0);
+        var samples = new List<short>(sampleRate);
 
-        var dataBytes = totalSamples * 2;
+        foreach (var (freqHz, durationMs, gain, harsh) in segments)
+        {
+            var count = (int)(sampleRate * (durationMs / 1000.0));
+            var fade = Math.Min(count / 8, (int)(sampleRate * 0.008));
+
+            for (var i = 0; i < count; i++)
+            {
+                if (freqHz <= 0.0 || gain <= 0.0)
+                {
+                    samples.Add(0);
+                    continue;
+                }
+
+                var t = i / (double)sampleRate;
+                var phase = 2.0 * Math.PI * freqHz * t;
+                var wave = harsh
+                    ? (Math.Sin(phase) + 0.35 * Math.Sin(3.0 * phase) + 0.18 * Math.Sin(5.0 * phase)) / 1.53
+                    : Math.Sin(phase);
+
+                var env = 1.0;
+                if (fade > 0)
+                {
+                    if (i < fade) env = i / (double)fade;
+                    else if (i >= count - fade) env = (count - 1 - i) / (double)fade;
+                }
+
+                var v = Math.Clamp(wave * gain * env, -1.0, 1.0);
+                samples.Add((short)(v * short.MaxValue));
+            }
+        }
+
+        var dataBytes = samples.Count * 2;
         using var ms = new MemoryStream(44 + dataBytes);
-        using var bw = new BinaryWriter(ms);
+        using var bw = new BinaryWriter(ms, Encoding.ASCII, leaveOpen: true);
 
-        // Standard 16-bit mono PCM WAV header
-        bw.Write("RIFF".ToCharArray());
+        bw.Write(Encoding.ASCII.GetBytes("RIFF"));
         bw.Write(36 + dataBytes);
-        bw.Write("WAVE".ToCharArray());
-        bw.Write("fmt ".ToCharArray());
+        bw.Write(Encoding.ASCII.GetBytes("WAVE"));
+        bw.Write(Encoding.ASCII.GetBytes("fmt "));
         bw.Write(16);
         bw.Write((short)1);
         bw.Write((short)1);
@@ -141,37 +132,10 @@ internal static class SoundFx
         bw.Write(sampleRate * 2);
         bw.Write((short)2);
         bw.Write((short)16);
-        bw.Write("data".ToCharArray());
+        bw.Write(Encoding.ASCII.GetBytes("data"));
         bw.Write(dataBytes);
-
-        foreach (var (freqHz, durationMs, volume, harsh) in segments)
-        {
-            var count = (int)(sampleRate * durationMs / 1000.0);
-            var fade = Math.Min(count / 6, (int)(sampleRate * 0.015));
-
-            for (var i = 0; i < count; i++)
-            {
-                if (freqHz <= 0 || volume <= 0)
-                {
-                    bw.Write((short)0);
-                    continue;
-                }
-
-                var env = 1.0;
-                if (fade > 0 && i < fade) env = (double)i / fade;
-                else if (fade > 0 && i > count - fade) env = (double)(count - i) / fade;
-
-                var t = (double)i / sampleRate;
-                var phase = 2.0 * Math.PI * freqHz * t;
-                var wave = harsh
-                    ? (Math.Sin(phase) + 0.45 * Math.Sin(3.0 * phase) + 0.25 * Math.Sin(5.0 * phase)) / 1.7
-                    : Math.Sin(phase);
-
-                var sample = (short)Math.Clamp(wave * volume * env * short.MaxValue, short.MinValue, short.MaxValue);
-                bw.Write(sample);
-            }
-        }
-
+        foreach (var s in samples) bw.Write(s);
+        bw.Flush();
         return ms.ToArray();
     }
 }
