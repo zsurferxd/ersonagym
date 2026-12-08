@@ -99,8 +99,12 @@ export function formatStaffName(name) {
 
 export function isWithinDirectDeleteWindow(iso, hours = 8) {
   if (!iso) return false
-  const diff = Date.now() - new Date(iso).getTime()
-  return diff >= 0 && diff < hours * 60 * 60 * 1000
+  const ts = new Date(iso).getTime()
+  if (Number.isNaN(ts)) return false
+  const diff = Date.now() - ts
+  // Tolerate up to 5 minutes of client/server clock skew so newly created records
+  // immediately qualify for direct delete without waiting for a refresh.
+  return diff >= -5 * 60 * 1000 && diff < hours * 60 * 60 * 1000
 }
 
 export function isWithinOneHour(iso) {

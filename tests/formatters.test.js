@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildWhatsAppUrl, computeMembershipEndDateKey, daysRemaining, getLocalDateKey, getMemberStatus, reportStartKey } from '../src/utils/formatters.js'
+import { buildWhatsAppUrl, computeMembershipEndDateKey, daysRemaining, getLocalDateKey, getMemberStatus, isWithinDirectDeleteWindow, reportStartKey } from '../src/utils/formatters.js'
 
 test('nomor WhatsApp Indonesia dan luar negeri diarahkan dengan benar', () => {
   const message = 'halo'
@@ -29,4 +29,13 @@ test('masa aktif mengikuti kalender WIB termasuk tahun kabisat', () => {
 test('status berubah pada tanggal mulai WIB', () => {
   assert.equal(getMemberStatus('2027-01-01', '2026-12-06', '2026-12-05T16:59:59Z'), 'belum_aktif')
   assert.equal(getMemberStatus('2027-01-01', '2026-12-06', '2026-12-05T17:00:00Z'), 'aktif')
+})
+
+test('batas hapus langsung mentoleransi selisih jam client vs server beberapa detik', () => {
+  const slightlyAheadIso = new Date(Date.now() + 5000).toISOString()
+  const tenMinutesAgoIso = new Date(Date.now() - 10 * 60 * 1000).toISOString()
+  const nineHoursAgoIso = new Date(Date.now() - 9 * 60 * 60 * 1000).toISOString()
+  assert.equal(isWithinDirectDeleteWindow(slightlyAheadIso, 8), true)
+  assert.equal(isWithinDirectDeleteWindow(tenMinutesAgoIso, 8), true)
+  assert.equal(isWithinDirectDeleteWindow(nineHoursAgoIso, 8), false)
 })
