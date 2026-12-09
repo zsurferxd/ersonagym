@@ -762,136 +762,210 @@ export function DailyBookkeepingSection({
           ? createPortal(
               <div
                 id="bookkeeping-print-sheet"
-                className="hidden font-sans text-[11px] leading-snug text-abyssal"
+                className="hidden text-[11px] leading-snug text-black"
               >
-                {/* Print Header */}
-                <div className="flex items-start justify-between border-b-2 border-slate-800 pb-2.5 mb-3">
-                  <div>
-                    <p className="text-base font-extrabold tracking-[0.14em] uppercase">
-                      COSTA GYM · PEMBUKUAN {printMode === 'detailed' ? 'RINCI' : 'RINGKAS'}
-                    </p>
-                    <p className="text-[11px] text-slate-600 mt-0.5">
-                      Periode:{' '}
-                      <span className="font-semibold text-slate-900">{resolvedPeriodText}</span> (
-                      <span className="font-mono">{startKey} s/d {endKey}</span> · {visibleDays.length} hari)
-                    </p>
-                  </div>
-                  <div className="text-right text-[10px] text-slate-600">
-                    <p>Dicetak: {formatDateTime(printJob?.printedAt)}</p>
+                {/* Kop Laporan Resmi */}
+                <div className="text-center border-b-[3px] border-double border-black pb-2.5 mb-3">
+                  <p className="text-[18px] font-bold tracking-[0.18em] uppercase text-black">
+                    COSTA GYM
+                  </p>
+                  <p className="text-[13px] font-bold uppercase tracking-[0.06em] text-black mt-0.5">
+                    LAPORAN PEMBUKUAN KEUANGAN ({printMode === 'detailed' ? 'RINCI' : 'RINGKAS'})
+                  </p>
+                  <p className="text-[10.5px] text-slate-700 mt-0.5">
+                    Periode: <span className="font-bold text-black">{resolvedPeriodText}</span>
+                  </p>
+                </div>
+
+                {/* Metadata Dokumen */}
+                <div className="grid grid-cols-2 gap-4 text-[10.5px] mb-3 pb-2 border-b border-slate-400">
+                  <div className="space-y-0.5">
                     <p>
-                      Mode: {printMode === 'detailed' ? 'Rinci per Hari & Item' : 'List Ringkas Harian'}
+                      <span className="inline-block w-28 text-slate-700">Rentang Tanggal</span>:{' '}
+                      <span className="font-bold text-black tabular-nums">
+                        {formatDate(startKey)} s/d {formatDate(endKey)}
+                      </span>
+                    </p>
+                    <p>
+                      <span className="inline-block w-28 text-slate-700">Cakupan Data</span>:{' '}
+                      <span className="font-bold text-black tabular-nums">
+                        {showMonthlyList
+                          ? `${visibleMonths.length} bulan`
+                          : `${visibleDays.length} hari (${totals.activeDays} hari aktif)`}
+                      </span>
+                    </p>
+                  </div>
+                  <div className="space-y-0.5 text-right">
+                    <p>
+                      <span className="text-slate-700">Format Laporan: </span>
+                      <span className="font-bold text-black">
+                        {printMode === 'detailed'
+                          ? 'Rinci per Hari & Transaksi'
+                          : showMonthlyList
+                            ? 'Rekapitulasi Bulanan'
+                            : 'Rekapitulasi Harian'}
+                      </span>
+                    </p>
+                    <p>
+                      <span className="text-slate-700">Tanggal Cetak: </span>
+                      <span className="font-bold text-black tabular-nums">
+                        {formatDateTime(printJob?.printedAt)}
+                      </span>
                     </p>
                   </div>
                 </div>
 
-                {/* Compact Executive Totals */}
-                <div className="grid grid-cols-4 gap-2 mb-3">
-                  <div className="rounded border border-slate-300 px-2.5 py-2">
-                    <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
-                      Total Pendapatan
-                    </p>
-                    <p className="font-mono text-sm font-extrabold text-slate-900 tabular-nums mt-0.5">
-                      {formatRupiah(totals.totalIncome)}
-                    </p>
-                    <p className="text-[9px] text-slate-500">
-                      {totals.transactionCount} transaksi · {totals.activeDays} hari aktif
-                    </p>
-                  </div>
-                  <div className="rounded border border-slate-300 px-2.5 py-2">
-                    <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
-                      Total Pengeluaran
-                    </p>
-                    <p className="font-mono text-sm font-extrabold text-red-700 tabular-nums mt-0.5">
-                      {formatRupiah(totals.totalExpense)}
-                    </p>
-                    <p className="text-[9px] text-slate-500">Buku Kas + Pengeluaran Kasir</p>
-                  </div>
-                  <div className="rounded border border-slate-300 px-2.5 py-2">
-                    <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
-                      Saldo Bersih
-                    </p>
-                    <p className="font-mono text-sm font-extrabold text-slate-900 tabular-nums mt-0.5">
-                      {formatSignedRupiah(totals.netBalance)}
-                    </p>
-                    <p className="text-[9px] text-slate-500">Total Saldo reset tiap bulan</p>
-                  </div>
-                  <div className="rounded border border-slate-300 px-2.5 py-2">
-                    <p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">
-                      Aktivitas Member
-                    </p>
-                    <p className="font-mono text-sm font-extrabold text-slate-900 tabular-nums mt-0.5">
-                      {totals.newMemberCount + totals.renewCount} Membership
-                    </p>
-                    <p className="text-[9px] text-slate-500">
-                      {totals.visitorPeopleCount} pengunjung harian
-                    </p>
-                  </div>
-                </div>
+                {/* Ringkasan Eksekutif Resmi */}
+                <table className="w-full border-collapse border border-black mb-3 text-[10.5px] break-inside-avoid">
+                  <thead>
+                    <tr className="bg-slate-100 border-b border-black uppercase text-[9.5px] font-bold text-black">
+                      <th className="border-r border-black px-2.5 py-1.5 text-left w-1/4">
+                        Total Pendapatan
+                      </th>
+                      <th className="border-r border-black px-2.5 py-1.5 text-left w-1/4">
+                        Total Pengeluaran
+                      </th>
+                      <th className="border-r border-black px-2.5 py-1.5 text-left w-1/4">
+                        Saldo Bersih
+                      </th>
+                      <th className="px-2.5 py-1.5 text-left w-1/4">Aktivitas Member</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className="border-r border-black px-2.5 py-2 align-top">
+                        <p className="text-[13px] font-bold text-black tabular-nums">
+                          {formatRupiah(totals.totalIncome)}
+                        </p>
+                        <p className="text-[9.5px] text-slate-700 mt-0.5">
+                          {totals.transactionCount} transaksi · {totals.activeDays} hari aktif
+                        </p>
+                      </td>
+                      <td className="border-r border-black px-2.5 py-2 align-top">
+                        <p className="text-[13px] font-bold text-red-800 tabular-nums">
+                          {formatRupiah(totals.totalExpense)}
+                        </p>
+                        <p className="text-[9.5px] text-slate-700 mt-0.5">
+                          Buku Kas &amp; Pengeluaran Kasir
+                        </p>
+                      </td>
+                      <td className="border-r border-black px-2.5 py-2 align-top">
+                        <p className="text-[13px] font-bold text-black tabular-nums">
+                          {formatSignedRupiah(totals.netBalance)}
+                        </p>
+                        <p className="text-[9.5px] text-slate-700 mt-0.5">
+                          Pendapatan dikurangi pengeluaran
+                        </p>
+                      </td>
+                      <td className="px-2.5 py-2 align-top">
+                        <p className="text-[13px] font-bold text-black tabular-nums">
+                          {totals.newMemberCount + totals.renewCount} Membership
+                        </p>
+                        <p className="text-[9.5px] text-slate-700 mt-0.5">
+                          {totals.visitorPeopleCount} pengunjung harian
+                        </p>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
 
-                {/* Split Summary: Sumber Pendapatan vs Metode Bayar */}
-                <div className="grid grid-cols-2 gap-2 mb-3 text-[10px]">
-                  <div className="rounded border border-slate-300 px-2.5 py-1.5">
-                    <span className="font-bold uppercase text-slate-600">Sumber Pendapatan: </span>
-                    <span className="font-mono">
-                      Membership {formatRupiah(rangeBreakdown.membership)} · Kasir{' '}
-                      {formatRupiah(rangeBreakdown.belanja)} · Pengunjung Harian{' '}
-                      {formatRupiah(rangeBreakdown.tiketHarian)}
-                      {rangeBreakdown.manualIncome > 0
-                        ? ` · Manual ${formatRupiah(rangeBreakdown.manualIncome)}`
-                        : ''}
-                    </span>
-                  </div>
-                  <div className="rounded border border-slate-300 px-2.5 py-1.5">
-                    <span className="font-bold uppercase text-slate-600">Metode Pembayaran: </span>
-                    <span className="font-mono">
-                      Tunai {formatRupiah(rangeBreakdown.tunai)} · QRIS{' '}
-                      {formatRupiah(rangeBreakdown.qris)} · Transfer{' '}
-                      {formatRupiah(rangeBreakdown.transfer)}
-                    </span>
-                  </div>
-                </div>
+                {/* Rincian Sumber Pendapatan & Metode Pembayaran */}
+                <table className="w-full border-collapse border border-black mb-3.5 text-[10px] break-inside-avoid">
+                  <tbody>
+                    <tr className="border-b border-slate-400">
+                      <td className="bg-slate-100 font-bold uppercase px-2.5 py-1.5 w-44 border-r border-black">
+                        Sumber Pendapatan
+                      </td>
+                      <td className="px-2.5 py-1.5 tabular-nums">
+                        Membership: <strong>{formatRupiah(rangeBreakdown.membership)}</strong>
+                        <span className="mx-2 text-slate-400">|</span>
+                        Belanja Kasir: <strong>{formatRupiah(rangeBreakdown.belanja)}</strong>
+                        <span className="mx-2 text-slate-400">|</span>
+                        Pengunjung Harian:{' '}
+                        <strong>{formatRupiah(rangeBreakdown.tiketHarian)}</strong>
+                        {rangeBreakdown.manualIncome > 0 ? (
+                          <>
+                            <span className="mx-2 text-slate-400">|</span>
+                            Manual: <strong>{formatRupiah(rangeBreakdown.manualIncome)}</strong>
+                          </>
+                        ) : null}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="bg-slate-100 font-bold uppercase px-2.5 py-1.5 border-r border-black">
+                        Metode Pembayaran
+                      </td>
+                      <td className="px-2.5 py-1.5 tabular-nums">
+                        Tunai: <strong>{formatRupiah(rangeBreakdown.tunai)}</strong>
+                        <span className="mx-2 text-slate-400">|</span>
+                        QRIS: <strong>{formatRupiah(rangeBreakdown.qris)}</strong>
+                        <span className="mx-2 text-slate-400">|</span>
+                        Transfer: <strong>{formatRupiah(rangeBreakdown.transfer)}</strong>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
 
                 {printMode === 'summary' ? (
-                  /* MODE 1: RINGKAS (Compact Monthly or Daily List Table with Running Total Saldo) */
-                  <table className="w-full text-left border-collapse text-[9.5px]">
+                  /* MODE 1: RINGKAS (Tabel Rekapitulasi Bulanan / Harian Resmi) */
+                  <table className="w-full text-left border-collapse border border-black text-[10px]">
                     <thead>
-                      <tr className="border-y border-slate-700 bg-slate-100 uppercase text-[8px] text-slate-700">
-                        <th className="py-1.5 px-1.5">{showMonthlyList ? 'Bulan' : 'Tanggal'}</th>
-                        <th className="py-1.5 px-1 text-right whitespace-nowrap">Transaksi</th>
-                        <th className="py-1.5 px-1 text-right whitespace-nowrap">Membership</th>
-                        <th className="py-1.5 px-1 text-right whitespace-nowrap">Pengunjung Harian</th>
-                        <th className="py-1.5 px-1.5 text-right whitespace-nowrap">Pendapatan</th>
-                        <th className="py-1.5 px-1.5 text-right whitespace-nowrap">Pengeluaran</th>
-                        <th className="py-1.5 px-1.5 text-right whitespace-nowrap">Bersih</th>
-                        <th className="py-1.5 px-1.5 text-right whitespace-nowrap">Total Saldo</th>
+                      <tr className="border-b-2 border-black bg-slate-100 uppercase text-[9px] font-bold text-black">
+                        <th className="border-r border-slate-700 py-1.5 px-2">
+                          {showMonthlyList ? 'Bulan' : 'Tanggal'}
+                        </th>
+                        <th className="border-r border-slate-700 py-1.5 px-1.5 text-right whitespace-nowrap">
+                          Transaksi
+                        </th>
+                        <th className="border-r border-slate-700 py-1.5 px-1.5 text-right whitespace-nowrap">
+                          Membership
+                        </th>
+                        <th className="border-r border-slate-700 py-1.5 px-1.5 text-right whitespace-nowrap">
+                          Pengunjung Harian
+                        </th>
+                        <th className="border-r border-slate-700 py-1.5 px-2 text-right whitespace-nowrap">
+                          Pendapatan
+                        </th>
+                        <th className="border-r border-slate-700 py-1.5 px-2 text-right whitespace-nowrap">
+                          Pengeluaran
+                        </th>
+                        <th className="border-r border-slate-700 py-1.5 px-2 text-right whitespace-nowrap">
+                          Bersih
+                        </th>
+                        <th className="py-1.5 px-2 text-right whitespace-nowrap">Total Saldo</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-200">
+                    <tbody>
                       {showMonthlyList
                         ? visibleMonths.map((month) => (
-                            <tr key={month.monthKey} className="break-inside-avoid">
-                              <td className="py-1.5 px-1.5 font-semibold whitespace-nowrap">
+                            <tr
+                              key={month.monthKey}
+                              className="border-b border-slate-400 break-inside-avoid"
+                            >
+                              <td className="border-r border-slate-400 py-1.5 px-2 font-bold whitespace-nowrap">
                                 {formatMonthHeading(month.monthKey)}
                               </td>
-                              <td className="py-1.5 px-1 text-right font-mono tabular-nums">
+                              <td className="border-r border-slate-400 py-1.5 px-1.5 text-right tabular-nums">
                                 {month.transactionCount}
                               </td>
-                              <td className="py-1.5 px-1 text-right font-mono tabular-nums">
+                              <td className="border-r border-slate-400 py-1.5 px-1.5 text-right tabular-nums">
                                 {month.membershipCount}
                               </td>
-                              <td className="py-1.5 px-1 text-right font-mono tabular-nums">
+                              <td className="border-r border-slate-400 py-1.5 px-1.5 text-right tabular-nums">
                                 {month.visitorPeopleCount}
                               </td>
-                              <td className="py-1.5 px-1.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
+                              <td className="border-r border-slate-400 py-1.5 px-2 text-right font-bold tabular-nums whitespace-nowrap">
                                 {formatRupiah(month.totalIncome)}
                               </td>
-                              <td className="py-1.5 px-1.5 text-right font-mono text-red-700 tabular-nums whitespace-nowrap">
-                                {month.totalExpense > 0 ? `-${formatRupiah(month.totalExpense)}` : 'Rp 0'}
+                              <td className="border-r border-slate-400 py-1.5 px-2 text-right text-red-800 tabular-nums whitespace-nowrap">
+                                {month.totalExpense > 0
+                                  ? `-${formatRupiah(month.totalExpense)}`
+                                  : 'Rp 0'}
                               </td>
-                              <td className="py-1.5 px-1.5 text-right font-mono tabular-nums whitespace-nowrap">
+                              <td className="border-r border-slate-400 py-1.5 px-2 text-right tabular-nums whitespace-nowrap">
                                 {formatSignedRupiah(month.netBalance)}
                               </td>
-                              <td className="py-1.5 px-1.5 text-right font-mono font-bold tabular-nums whitespace-nowrap">
+                              <td className="py-1.5 px-2 text-right font-bold tabular-nums whitespace-nowrap">
                                 {formatSignedRupiah(month.runningYearBalance)}
                               </td>
                             </tr>
@@ -901,53 +975,66 @@ export function DailyBookkeepingSection({
                               <Fragment key={group.monthKey}>
                                 {groupIdx > 0 ? (
                                   <tr className="border-0">
-                                    <td colSpan={8} className="h-3 border-0 bg-white p-0" />
+                                    <td
+                                      colSpan={8}
+                                      className="h-3 border-x border-black bg-white p-0"
+                                    />
                                   </tr>
                                 ) : null}
-                                <tr className="border-y border-slate-500 bg-slate-100 break-after-avoid">
-                                  <td colSpan={4} className="py-1.5 px-1.5 font-extrabold uppercase tracking-wider text-[9px] text-slate-800">
+                                <tr className="border-y border-black bg-slate-100 break-after-avoid">
+                                  <td
+                                    colSpan={4}
+                                    className="border-r border-slate-700 py-1.5 px-2 font-bold uppercase tracking-wider text-[9.5px] text-black"
+                                  >
                                     {formatMonthHeading(group.monthKey)}
-                                    <span className="ml-1.5 font-normal normal-case text-slate-500">
+                                    <span className="ml-1.5 font-normal normal-case text-slate-700">
                                       ({group.activeDays} hari aktif)
                                     </span>
                                   </td>
-                                  <td className="py-1.5 px-1.5 text-right font-mono font-bold tabular-nums whitespace-nowrap text-slate-900">
+                                  <td className="border-r border-slate-700 py-1.5 px-2 text-right font-bold tabular-nums whitespace-nowrap text-black">
                                     {formatRupiah(group.totalIncome)}
                                   </td>
-                                  <td className="py-1.5 px-1.5 text-right font-mono font-bold tabular-nums whitespace-nowrap text-red-700">
-                                    {group.totalExpense > 0 ? `-${formatRupiah(group.totalExpense)}` : 'Rp 0'}
+                                  <td className="border-r border-slate-700 py-1.5 px-2 text-right font-bold tabular-nums whitespace-nowrap text-red-800">
+                                    {group.totalExpense > 0
+                                      ? `-${formatRupiah(group.totalExpense)}`
+                                      : 'Rp 0'}
                                   </td>
-                                  <td className="py-1.5 px-1.5 text-right font-mono font-bold tabular-nums whitespace-nowrap text-slate-900">
+                                  <td className="border-r border-slate-700 py-1.5 px-2 text-right font-bold tabular-nums whitespace-nowrap text-black">
                                     {formatSignedRupiah(group.netBalance)}
                                   </td>
-                                  <td className="py-1.5 px-1.5 text-right font-mono text-[8.5px] text-slate-500 whitespace-nowrap">
-                                    Reset bulanan
+                                  <td className="py-1.5 px-2 text-right text-slate-600 whitespace-nowrap">
+                                    —
                                   </td>
                                 </tr>
                                 {group.days.map((day) => (
-                                  <tr key={day.dateKey} className="break-inside-avoid">
-                                    <td className="py-1.5 px-1.5 font-semibold whitespace-nowrap">
+                                  <tr
+                                    key={day.dateKey}
+                                    className="border-b border-slate-300 break-inside-avoid"
+                                  >
+                                    <td className="border-r border-slate-300 py-1.5 px-2 font-semibold whitespace-nowrap">
                                       {formatDayHeading(day.dateKey)}
                                     </td>
-                                    <td className="py-1.5 px-1 text-right font-mono tabular-nums">
+                                    <td className="border-r border-slate-300 py-1.5 px-1.5 text-right tabular-nums">
                                       {day.transactionCount}
                                     </td>
-                                    <td className="py-1.5 px-1 text-right font-mono tabular-nums">
+                                    <td className="border-r border-slate-300 py-1.5 px-1.5 text-right tabular-nums">
                                       {day.newMemberCount + day.renewCount}
                                     </td>
-                                    <td className="py-1.5 px-1 text-right font-mono tabular-nums">
+                                    <td className="border-r border-slate-300 py-1.5 px-1.5 text-right tabular-nums">
                                       {day.visitorPeopleCount}
                                     </td>
-                                    <td className="py-1.5 px-1.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
+                                    <td className="border-r border-slate-300 py-1.5 px-2 text-right font-semibold tabular-nums whitespace-nowrap">
                                       {formatRupiah(day.totalIncome)}
                                     </td>
-                                    <td className="py-1.5 px-1.5 text-right font-mono text-red-700 tabular-nums whitespace-nowrap">
-                                      {day.totalExpense > 0 ? `-${formatRupiah(day.totalExpense)}` : 'Rp 0'}
+                                    <td className="border-r border-slate-300 py-1.5 px-2 text-right text-red-800 tabular-nums whitespace-nowrap">
+                                      {day.totalExpense > 0
+                                        ? `-${formatRupiah(day.totalExpense)}`
+                                        : 'Rp 0'}
                                     </td>
-                                    <td className="py-1.5 px-1.5 text-right font-mono tabular-nums whitespace-nowrap">
+                                    <td className="border-r border-slate-300 py-1.5 px-2 text-right tabular-nums whitespace-nowrap">
                                       {formatSignedRupiah(day.netBalance)}
                                     </td>
-                                    <td className="py-1.5 px-1.5 text-right font-mono font-bold tabular-nums whitespace-nowrap">
+                                    <td className="py-1.5 px-2 text-right font-bold tabular-nums whitespace-nowrap">
                                       {formatSignedRupiah(day.runningBalance)}
                                     </td>
                                   </tr>
@@ -955,98 +1042,116 @@ export function DailyBookkeepingSection({
                               </Fragment>
                             ))
                           : visibleDays.map((day) => (
-                            <tr key={day.dateKey} className="break-inside-avoid">
-                              <td className="py-1.5 px-1.5 font-semibold whitespace-nowrap">
-                                {formatDayHeading(day.dateKey)}
-                              </td>
-                              <td className="py-1.5 px-1 text-right font-mono tabular-nums">
-                                {day.transactionCount}
-                              </td>
-                              <td className="py-1.5 px-1 text-right font-mono tabular-nums">
-                                {day.newMemberCount + day.renewCount}
-                              </td>
-                              <td className="py-1.5 px-1 text-right font-mono tabular-nums">
-                                {day.visitorPeopleCount}
-                              </td>
-                              <td className="py-1.5 px-1.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
-                                {formatRupiah(day.totalIncome)}
-                              </td>
-                              <td className="py-1.5 px-1.5 text-right font-mono text-red-700 tabular-nums whitespace-nowrap">
-                                {day.totalExpense > 0 ? `-${formatRupiah(day.totalExpense)}` : 'Rp 0'}
-                              </td>
-                              <td className="py-1.5 px-1.5 text-right font-mono tabular-nums whitespace-nowrap">
-                                {formatSignedRupiah(day.netBalance)}
-                              </td>
-                              <td className="py-1.5 px-1.5 text-right font-mono font-bold tabular-nums whitespace-nowrap">
-                                {formatSignedRupiah(day.runningBalance)}
-                              </td>
-                            </tr>
-                          ))}
+                              <tr
+                                key={day.dateKey}
+                                className="border-b border-slate-300 break-inside-avoid"
+                              >
+                                <td className="border-r border-slate-300 py-1.5 px-2 font-semibold whitespace-nowrap">
+                                  {formatDayHeading(day.dateKey)}
+                                </td>
+                                <td className="border-r border-slate-300 py-1.5 px-1.5 text-right tabular-nums">
+                                  {day.transactionCount}
+                                </td>
+                                <td className="border-r border-slate-300 py-1.5 px-1.5 text-right tabular-nums">
+                                  {day.newMemberCount + day.renewCount}
+                                </td>
+                                <td className="border-r border-slate-300 py-1.5 px-1.5 text-right tabular-nums">
+                                  {day.visitorPeopleCount}
+                                </td>
+                                <td className="border-r border-slate-300 py-1.5 px-2 text-right font-semibold tabular-nums whitespace-nowrap">
+                                  {formatRupiah(day.totalIncome)}
+                                </td>
+                                <td className="border-r border-slate-300 py-1.5 px-2 text-right text-red-800 tabular-nums whitespace-nowrap">
+                                  {day.totalExpense > 0
+                                    ? `-${formatRupiah(day.totalExpense)}`
+                                    : 'Rp 0'}
+                                </td>
+                                <td className="border-r border-slate-300 py-1.5 px-2 text-right tabular-nums whitespace-nowrap">
+                                  {formatSignedRupiah(day.netBalance)}
+                                </td>
+                                <td className="py-1.5 px-2 text-right font-bold tabular-nums whitespace-nowrap">
+                                  {formatSignedRupiah(day.runningBalance)}
+                                </td>
+                              </tr>
+                            ))}
                     </tbody>
                     <tfoot>
-                      <tr className="border-t-2 border-slate-800 bg-slate-100 font-bold">
-                        <td className="py-1.5 px-1.5">TOTAL</td>
-                        <td className="py-1.5 px-1 text-right font-mono">{totals.transactionCount}</td>
-                        <td className="py-1.5 px-1 text-right font-mono">
+                      <tr className="border-t-2 border-black bg-slate-100 font-bold text-[10px]">
+                        <td className="border-r border-slate-700 py-2 px-2 uppercase">TOTAL</td>
+                        <td className="border-r border-slate-700 py-2 px-1.5 text-right tabular-nums">
+                          {totals.transactionCount}
+                        </td>
+                        <td className="border-r border-slate-700 py-2 px-1.5 text-right tabular-nums">
                           {totals.newMemberCount + totals.renewCount}
                         </td>
-                        <td className="py-1.5 px-1 text-right font-mono">{totals.visitorPeopleCount}</td>
-                        <td className="py-1.5 px-1.5 text-right font-mono whitespace-nowrap">
+                        <td className="border-r border-slate-700 py-2 px-1.5 text-right tabular-nums">
+                          {totals.visitorPeopleCount}
+                        </td>
+                        <td className="border-r border-slate-700 py-2 px-2 text-right tabular-nums whitespace-nowrap">
                           {formatRupiah(totals.totalIncome)}
                         </td>
-                        <td className="py-1.5 px-1.5 text-right font-mono text-red-700 whitespace-nowrap">
-                          {totals.totalExpense > 0 ? `-${formatRupiah(totals.totalExpense)}` : 'Rp 0'}
+                        <td className="border-r border-slate-700 py-2 px-2 text-right text-red-800 tabular-nums whitespace-nowrap">
+                          {totals.totalExpense > 0
+                            ? `-${formatRupiah(totals.totalExpense)}`
+                            : 'Rp 0'}
                         </td>
-                        <td className="py-1.5 px-1.5 text-right font-mono whitespace-nowrap">
+                        <td className="border-r border-slate-700 py-2 px-2 text-right tabular-nums whitespace-nowrap">
                           {formatSignedRupiah(totals.netBalance)}
                         </td>
-                        <td className="py-1.5 px-1.5 text-right font-mono whitespace-nowrap">
+                        <td className="py-2 px-2 text-right tabular-nums whitespace-nowrap">
                           {showMonthlyList
                             ? formatSignedRupiah(totals.netBalance)
                             : visibleDays.length > 0
-                              ? formatSignedRupiah(visibleDays[visibleDays.length - 1].runningBalance)
+                              ? formatSignedRupiah(
+                                  visibleDays[visibleDays.length - 1].runningBalance
+                                )
                               : 'Rp 0'}
                         </td>
                       </tr>
                     </tfoot>
                   </table>
                 ) : (
-                  /* MODE 2: RINCI (Compact Per-Day Breakdown with Item Details & Running Total Saldo) */
+                  /* MODE 2: RINCI (Rincian Harian & Item Transaksi Resmi) */
                   <div className="space-y-2.5">
                     {visibleDays.map((day, dayIdx) => {
-                      const prevMonthKey = dayIdx > 0 ? visibleDays[dayIdx - 1].dateKey.slice(0, 7) : null
+                      const prevMonthKey =
+                        dayIdx > 0 ? visibleDays[dayIdx - 1].dateKey.slice(0, 7) : null
                       const currentMonthKey = day.dateKey.slice(0, 7)
                       const showMonthBanner = isMultiMonth && currentMonthKey !== prevMonthKey
                       const monthSummary = showMonthBanner
                         ? visibleDaysByMonth.find((g) => g.monthKey === currentMonthKey)
                         : null
-                      const membershipTxs = day.transactions.filter((tx) => tx.category === 'Membership')
+                      const membershipTxs = day.transactions.filter(
+                        (tx) => tx.category === 'Membership'
+                      )
                       const posTxs = day.transactions.filter((tx) => tx.category === 'Belanja')
-                      const dailyTxs = day.transactions.filter((tx) => tx.category === 'Tiket Harian')
+                      const dailyTxs = day.transactions.filter(
+                        (tx) => tx.category === 'Tiket Harian'
+                      )
                       const freeNewMembers = day.newMembers.filter((m) => m.isFree)
 
                       return (
                         <Fragment key={day.dateKey}>
                           {showMonthBanner ? (
                             <div
-                              className={`flex flex-wrap items-center justify-between gap-2 rounded border-l-4 border-slate-800 bg-slate-100 px-3 py-1.5 break-after-avoid ${
+                              className={`flex flex-wrap items-center justify-between gap-2 border-y-2 border-black bg-slate-100 px-3 py-1.5 break-after-avoid ${
                                 dayIdx > 0 ? 'mt-5' : ''
                               }`}
                             >
-                              <div className="font-extrabold uppercase tracking-wider text-[10px] text-slate-900">
+                              <div className="font-bold uppercase tracking-wider text-[10.5px] text-black">
                                 {formatMonthHeading(currentMonthKey)}
                                 {monthSummary ? (
-                                  <span className="ml-2 font-normal normal-case text-slate-600">
+                                  <span className="ml-2 font-normal normal-case text-slate-700">
                                     ({monthSummary.activeDays} hari aktif)
                                   </span>
                                 ) : null}
                               </div>
                               {monthSummary ? (
-                                <div className="font-mono text-[9.5px] tabular-nums text-slate-700">
-                                  Masuk: <strong>{formatRupiah(monthSummary.totalIncome)}</strong>
+                                <div className="text-[10px] tabular-nums text-black">
+                                  Pendapatan: <strong>{formatRupiah(monthSummary.totalIncome)}</strong>
                                   <span className="mx-1.5 text-slate-400">|</span>
-                                  Keluar:{' '}
-                                  <strong className="text-red-700">
+                                  Pengeluaran:{' '}
+                                  <strong className="text-red-800">
                                     {monthSummary.totalExpense > 0
                                       ? `-${formatRupiah(monthSummary.totalExpense)}`
                                       : 'Rp 0'}
@@ -1057,213 +1162,245 @@ export function DailyBookkeepingSection({
                               ) : null}
                             </div>
                           ) : null}
-                          <div
-                            className="rounded border border-slate-300 overflow-hidden break-inside-avoid"
-                          >
-                          <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-100 border-b border-slate-300 px-2.5 py-1.5">
-                            <div>
-                              <span className="font-bold text-[11px]">
-                                {formatDayHeading(day.dateKey)}
-                              </span>
-                              <span className="ml-2 text-[10px] text-slate-600">
-                                {day.hasActivity
-                                  ? `${day.transactionCount} transaksi · ${day.newMemberCount + day.renewCount} membership · ${day.visitorPeopleCount} pengunjung harian`
-                                  : 'Tidak ada aktivitas'}
-                              </span>
-                            </div>
-                            <div className="font-mono text-[9.5px] tabular-nums">
-                              <span>Masuk: <strong>{formatRupiah(day.totalIncome)}</strong></span>
-                              <span className="mx-1 text-slate-400">|</span>
-                              <span className="text-red-700">
-                                Keluar: <strong>{formatRupiah(day.totalExpense)}</strong>
-                              </span>
-                              <span className="mx-1 text-slate-400">|</span>
-                              <span>
-                                Bersih: <strong>{formatSignedRupiah(day.netBalance)}</strong>
-                              </span>
-                              <span className="mx-1 text-slate-400">|</span>
-                              <span>
-                                Saldo: <strong>{formatSignedRupiah(day.runningBalance)}</strong>
-                              </span>
-                            </div>
-                          </div>
-
-                          {day.hasActivity ? (
-                            <div className="p-2 space-y-1.5 text-[10px]">
-                              <div className="flex flex-wrap justify-between gap-2 text-[9px] text-slate-600 border-b border-slate-200 pb-1">
-                                <span>
-                                  <strong>Sumber:</strong> Membership {formatRupiah(day.byCategory.membership)} · Kasir{' '}
-                                  {formatRupiah(day.byCategory.belanja)} · Pengunjung Harian{' '}
-                                  {formatRupiah(day.byCategory.tiketHarian)}
-                                  {day.manualIncomeTotal > 0
-                                    ? ` · Manual ${formatRupiah(day.manualIncomeTotal)}`
-                                    : ''}
+                          <div className="border border-black break-inside-avoid">
+                            <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-100 border-b border-black px-2.5 py-1.5">
+                              <div>
+                                <span className="font-bold text-[11px] text-black">
+                                  {formatDayHeading(day.dateKey)}
                                 </span>
-                                <span>
-                                  <strong>Bayar:</strong> Tunai {formatRupiah(day.byMethod.Tunai)} · QRIS{' '}
-                                  {formatRupiah(day.byMethod.QRIS)} · Transfer{' '}
-                                  {formatRupiah(day.byMethod.Transfer)}
+                                <span className="ml-2 text-[10px] text-slate-700">
+                                  {day.hasActivity
+                                    ? `${day.transactionCount} transaksi · ${day.newMemberCount + day.renewCount} membership · ${day.visitorPeopleCount} pengunjung harian`
+                                    : 'Tidak ada aktivitas'}
                                 </span>
                               </div>
-
-                              {membershipTxs.length > 0 || freeNewMembers.length > 0 ? (
-                                <div>
-                                  <p className="font-bold uppercase text-[9px] text-slate-700 mb-0.5">
-                                    Membership ({membershipTxs.length + freeNewMembers.length})
-                                  </p>
-                                  <table className="w-full text-left border-collapse">
-                                    <tbody className="divide-y divide-slate-100">
-                                      {membershipTxs.map((tx) => (
-                                        <tr key={tx.id}>
-                                          <td className="py-0.5 pr-2 font-mono text-slate-500 w-11">
-                                            {formatTimeWib(tx.createdAt)}
-                                          </td>
-                                          <td className="py-0.5 pr-2 font-semibold">
-                                            {tx.customerName || 'Member'}
-                                          </td>
-                                          <td className="py-0.5 pr-2 text-slate-600">
-                                            {tx.items?.[0]?.name || 'Membership'} ({tx.paymentMethod})
-                                            {Number(tx.discountAmount || 0) > 0
-                                              ? ` · Diskon -${formatRupiah(tx.discountAmount)}`
-                                              : ''}
-                                          </td>
-                                          <td className="py-0.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
-                                            {formatRupiah(tx.totalAmount)}
-                                          </td>
-                                        </tr>
-                                      ))}
-                                      {freeNewMembers.map((m) => (
-                                        <tr key={`f-${m.id}`}>
-                                          <td className="py-0.5 pr-2 font-mono text-slate-500 w-11">
-                                            {formatTimeWib(m.createdAt)}
-                                          </td>
-                                          <td className="py-0.5 pr-2 font-semibold">{m.name}</td>
-                                          <td className="py-0.5 pr-2 text-slate-600">
-                                            Member Free ({m.memberCode}) · {formatDate(m.startDate)} – {formatDate(m.endDate)}
-                                          </td>
-                                          <td className="py-0.5 text-right font-mono font-semibold">Rp0</td>
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
-                                </div>
-                              ) : null}
-
-                              {posTxs.length > 0 ? (
-                                <div>
-                                  <p className="font-bold uppercase text-[9px] text-slate-700 mb-0.5">
-                                    Belanja Kasir ({posTxs.length})
-                                  </p>
-                                  <table className="w-full text-left border-collapse">
-                                    <tbody className="divide-y divide-slate-100">
-                                      {posTxs.map((tx) => (
-                                        <tr key={tx.id}>
-                                          <td className="py-0.5 pr-2 font-mono text-slate-500 w-11">
-                                            {formatTimeWib(tx.createdAt)}
-                                          </td>
-                                          <td className="py-0.5 pr-2 font-semibold">
-                                            {tx.customerName || 'Pelanggan Kasir'}
-                                          </td>
-                                          <td className="py-0.5 pr-2 text-slate-600">
-                                            {(tx.items || []).map((i) => `${i.name} x${i.qty}`).join(', ')} ({tx.paymentMethod})
-                                            {Number(tx.discountAmount || 0) > 0
-                                              ? ` · Diskon -${formatRupiah(tx.discountAmount)}`
-                                              : ''}
-                                          </td>
-                                          <td className="py-0.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
-                                            {formatRupiah(tx.totalAmount)}
-                                          </td>
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
-                                </div>
-                              ) : null}
-
-                              {dailyTxs.length > 0 ? (
-                                <div>
-                                  <p className="font-bold uppercase text-[9px] text-slate-700 mb-0.5">
-                                    Pengunjung Harian ({day.visitorPeopleCount} org)
-                                  </p>
-                                  <table className="w-full text-left border-collapse">
-                                    <tbody className="divide-y divide-slate-100">
-                                      {dailyTxs.map((tx) => (
-                                        <tr key={tx.id}>
-                                          <td className="py-0.5 pr-2 font-mono text-slate-500 w-11">
-                                            {formatTimeWib(tx.createdAt)}
-                                          </td>
-                                          <td className="py-0.5 pr-2 font-semibold">
-                                            {tx.customerName || 'Pengunjung Harian'}
-                                          </td>
-                                          <td className="py-0.5 pr-2 text-slate-600">
-                                            {(tx.items || []).map((i) => `${i.name} x${i.qty}`).join(', ')} ({tx.paymentMethod})
-                                            {Number(tx.discountAmount || 0) > 0
-                                              ? ` · Diskon -${formatRupiah(tx.discountAmount)}`
-                                              : ''}
-                                          </td>
-                                          <td className="py-0.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
-                                            {formatRupiah(tx.totalAmount)}
-                                          </td>
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
-                                </div>
-                              ) : null}
-
-                              {day.expenses.length > 0 ? (
-                                <div>
-                                  <p className="font-bold uppercase text-[9px] text-red-700 mb-0.5">
-                                    Pengeluaran ({day.expenses.length})
-                                  </p>
-                                  <table className="w-full text-left border-collapse">
-                                    <tbody className="divide-y divide-slate-100">
-                                      {day.expenses.map((exp) => (
-                                        <tr key={exp.id}>
-                                          <td className="py-0.5 pr-2 font-semibold">{exp.title}</td>
-                                          <td className="py-0.5 pr-2 text-slate-600">
-                                            {exp.source} · {exp.category} ({exp.paymentMethod})
-                                          </td>
-                                          <td className="py-0.5 text-right font-mono font-semibold text-red-700 tabular-nums whitespace-nowrap">
-                                            -{formatRupiah(exp.amount)}
-                                          </td>
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
-                                </div>
-                              ) : null}
-
-                              {day.manualIncomes.length > 0 ? (
-                                <div>
-                                  <p className="font-bold uppercase text-[9px] text-emerald-700 mb-0.5">
-                                    Pemasukan Manual ({day.manualIncomes.length})
-                                  </p>
-                                  <table className="w-full text-left border-collapse">
-                                    <tbody className="divide-y divide-slate-100">
-                                      {day.manualIncomes.map((inc) => (
-                                        <tr key={inc.id}>
-                                          <td className="py-0.5 pr-2 font-semibold">{inc.title}</td>
-                                          <td className="py-0.5 pr-2 text-slate-600">
-                                            {inc.category} ({inc.paymentMethod})
-                                          </td>
-                                          <td className="py-0.5 text-right font-mono font-semibold text-emerald-700 tabular-nums whitespace-nowrap">
-                                            +{formatRupiah(inc.amount)}
-                                          </td>
-                                        </tr>
-                                      ))}
-                                    </tbody>
-                                  </table>
-                                </div>
-                              ) : null}
+                              <div className="text-[10px] tabular-nums text-black">
+                                <span>
+                                  Masuk: <strong>{formatRupiah(day.totalIncome)}</strong>
+                                </span>
+                                <span className="mx-1.5 text-slate-400">|</span>
+                                <span className="text-red-800">
+                                  Keluar: <strong>{formatRupiah(day.totalExpense)}</strong>
+                                </span>
+                                <span className="mx-1.5 text-slate-400">|</span>
+                                <span>
+                                  Bersih: <strong>{formatSignedRupiah(day.netBalance)}</strong>
+                                </span>
+                                <span className="mx-1.5 text-slate-400">|</span>
+                                <span>
+                                  Saldo: <strong>{formatSignedRupiah(day.runningBalance)}</strong>
+                                </span>
+                              </div>
                             </div>
-                          ) : null}
-                        </div>
+
+                            {day.hasActivity ? (
+                              <div className="p-2.5 space-y-2 text-[10px]">
+                                <div className="flex flex-wrap justify-between gap-2 text-[9.5px] text-slate-700 border-b border-slate-300 pb-1">
+                                  <span>
+                                    <strong className="text-black">Sumber:</strong> Membership{' '}
+                                    {formatRupiah(day.byCategory.membership)} · Belanja Kasir{' '}
+                                    {formatRupiah(day.byCategory.belanja)} · Pengunjung Harian{' '}
+                                    {formatRupiah(day.byCategory.tiketHarian)}
+                                    {day.manualIncomeTotal > 0
+                                      ? ` · Manual ${formatRupiah(day.manualIncomeTotal)}`
+                                      : ''}
+                                  </span>
+                                  <span>
+                                    <strong className="text-black">Metode:</strong> Tunai{' '}
+                                    {formatRupiah(day.byMethod.Tunai)} · QRIS{' '}
+                                    {formatRupiah(day.byMethod.QRIS)} · Transfer{' '}
+                                    {formatRupiah(day.byMethod.Transfer)}
+                                  </span>
+                                </div>
+
+                                {membershipTxs.length > 0 || freeNewMembers.length > 0 ? (
+                                  <div>
+                                    <p className="font-bold uppercase text-[9.5px] text-black mb-0.5">
+                                      Membership ({membershipTxs.length + freeNewMembers.length})
+                                    </p>
+                                    <table className="w-full text-left border-collapse">
+                                      <tbody className="divide-y divide-slate-200">
+                                        {membershipTxs.map((tx) => (
+                                          <tr key={tx.id}>
+                                            <td className="py-0.5 pr-2 text-slate-700 tabular-nums w-12">
+                                              {formatTimeWib(tx.createdAt)}
+                                            </td>
+                                            <td className="py-0.5 pr-2 font-bold text-black">
+                                              {tx.customerName || 'Member'}
+                                            </td>
+                                            <td className="py-0.5 pr-2 text-slate-700">
+                                              {tx.items?.[0]?.name || 'Membership'} (
+                                              {tx.paymentMethod})
+                                              {Number(tx.discountAmount || 0) > 0
+                                                ? ` · Diskon -${formatRupiah(tx.discountAmount)}`
+                                                : ''}
+                                            </td>
+                                            <td className="py-0.5 text-right font-bold tabular-nums whitespace-nowrap">
+                                              {formatRupiah(tx.totalAmount)}
+                                            </td>
+                                          </tr>
+                                        ))}
+                                        {freeNewMembers.map((m) => (
+                                          <tr key={`f-${m.id}`}>
+                                            <td className="py-0.5 pr-2 text-slate-700 tabular-nums w-12">
+                                              {formatTimeWib(m.createdAt)}
+                                            </td>
+                                            <td className="py-0.5 pr-2 font-bold text-black">
+                                              {m.name}
+                                            </td>
+                                            <td className="py-0.5 pr-2 text-slate-700">
+                                              Member Free ({m.memberCode}) ·{' '}
+                                              {formatDate(m.startDate)} – {formatDate(m.endDate)}
+                                            </td>
+                                            <td className="py-0.5 text-right font-bold tabular-nums">
+                                              Rp 0
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                ) : null}
+
+                                {posTxs.length > 0 ? (
+                                  <div>
+                                    <p className="font-bold uppercase text-[9.5px] text-black mb-0.5">
+                                      Belanja Kasir ({posTxs.length})
+                                    </p>
+                                    <table className="w-full text-left border-collapse">
+                                      <tbody className="divide-y divide-slate-200">
+                                        {posTxs.map((tx) => (
+                                          <tr key={tx.id}>
+                                            <td className="py-0.5 pr-2 text-slate-700 tabular-nums w-12">
+                                              {formatTimeWib(tx.createdAt)}
+                                            </td>
+                                            <td className="py-0.5 pr-2 font-bold text-black">
+                                              {tx.customerName || 'Pelanggan Kasir'}
+                                            </td>
+                                            <td className="py-0.5 pr-2 text-slate-700">
+                                              {(tx.items || [])
+                                                .map((i) => `${i.name} x${i.qty}`)
+                                                .join(', ')}{' '}
+                                              ({tx.paymentMethod})
+                                              {Number(tx.discountAmount || 0) > 0
+                                                ? ` · Diskon -${formatRupiah(tx.discountAmount)}`
+                                                : ''}
+                                            </td>
+                                            <td className="py-0.5 text-right font-bold tabular-nums whitespace-nowrap">
+                                              {formatRupiah(tx.totalAmount)}
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                ) : null}
+
+                                {dailyTxs.length > 0 ? (
+                                  <div>
+                                    <p className="font-bold uppercase text-[9.5px] text-black mb-0.5">
+                                      Pengunjung Harian ({day.visitorPeopleCount} orang)
+                                    </p>
+                                    <table className="w-full text-left border-collapse">
+                                      <tbody className="divide-y divide-slate-200">
+                                        {dailyTxs.map((tx) => (
+                                          <tr key={tx.id}>
+                                            <td className="py-0.5 pr-2 text-slate-700 tabular-nums w-12">
+                                              {formatTimeWib(tx.createdAt)}
+                                            </td>
+                                            <td className="py-0.5 pr-2 font-bold text-black">
+                                              {tx.customerName || 'Pengunjung Harian'}
+                                            </td>
+                                            <td className="py-0.5 pr-2 text-slate-700">
+                                              {(tx.items || [])
+                                                .map((i) => `${i.name} x${i.qty}`)
+                                                .join(', ')}{' '}
+                                              ({tx.paymentMethod})
+                                              {Number(tx.discountAmount || 0) > 0
+                                                ? ` · Diskon -${formatRupiah(tx.discountAmount)}`
+                                                : ''}
+                                            </td>
+                                            <td className="py-0.5 text-right font-bold tabular-nums whitespace-nowrap">
+                                              {formatRupiah(tx.totalAmount)}
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                ) : null}
+
+                                {day.expenses.length > 0 ? (
+                                  <div>
+                                    <p className="font-bold uppercase text-[9.5px] text-red-800 mb-0.5">
+                                      Pengeluaran ({day.expenses.length})
+                                    </p>
+                                    <table className="w-full text-left border-collapse">
+                                      <tbody className="divide-y divide-slate-200">
+                                        {day.expenses.map((exp) => (
+                                          <tr key={exp.id}>
+                                            <td className="py-0.5 pr-2 font-bold text-black">
+                                              {exp.title}
+                                            </td>
+                                            <td className="py-0.5 pr-2 text-slate-700">
+                                              {exp.source} · {exp.category} ({exp.paymentMethod})
+                                            </td>
+                                            <td className="py-0.5 text-right font-bold text-red-800 tabular-nums whitespace-nowrap">
+                                              -{formatRupiah(exp.amount)}
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                ) : null}
+
+                                {day.manualIncomes.length > 0 ? (
+                                  <div>
+                                    <p className="font-bold uppercase text-[9.5px] text-black mb-0.5">
+                                      Pemasukan Manual ({day.manualIncomes.length})
+                                    </p>
+                                    <table className="w-full text-left border-collapse">
+                                      <tbody className="divide-y divide-slate-200">
+                                        {day.manualIncomes.map((inc) => (
+                                          <tr key={inc.id}>
+                                            <td className="py-0.5 pr-2 font-bold text-black">
+                                              {inc.title}
+                                            </td>
+                                            <td className="py-0.5 pr-2 text-slate-700">
+                                              {inc.category} ({inc.paymentMethod})
+                                            </td>
+                                            <td className="py-0.5 text-right font-bold text-black tabular-nums whitespace-nowrap">
+                                              +{formatRupiah(inc.amount)}
+                                            </td>
+                                          </tr>
+                                        ))}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                ) : null}
+                              </div>
+                            ) : null}
+                          </div>
                         </Fragment>
                       )
                     })}
                   </div>
                 )}
+
+                {/* Kolom Pengesahan & Footer Resmi */}
+                <div className="mt-6 flex justify-end break-inside-avoid">
+                  <div className="w-56 text-center text-[10.5px]">
+                    <p>Dicetak pada {formatDate(printJob?.printedAt || endKey)}</p>
+                    <p className="mt-1">Mengetahui,</p>
+                    <div className="h-14" />
+                    <p className="font-bold border-t border-black pt-1">Owner Costa Gym</p>
+                  </div>
+                </div>
+                <div className="mt-4 pt-1.5 border-t border-slate-400 text-[9px] text-slate-600 flex justify-between">
+                  <span>Dokumen Resmi · Sistem Operasional Costa Gym</span>
+                  <span>Periode: {resolvedPeriodText}</span>
+                </div>
               </div>,
               document.body
             )

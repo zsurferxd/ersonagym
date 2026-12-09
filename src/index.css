@@ -119,7 +119,8 @@
 
 @media print {
   @page {
-    margin: 10mm;
+    size: A4 portrait;
+    margin: 14mm 12mm;
   }
   #root {
     display: none !important;
@@ -138,11 +139,28 @@
   #transaction-history-print-sheet {
     display: block !important;
     width: 100%;
-    max-width: 190mm;
+    max-width: 186mm;
     margin: 0 auto;
     background: #ffffff;
-    color: #0B2B33;
+    color: #000000;
+    font-family: "Times New Roman", Times, Georgia, serif !important;
+    line-height: 1.38;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
+  }
+  #stock-report-print-sheet *,
+  #bookkeeping-print-sheet *,
+  #transaction-history-print-sheet * {
+    font-family: "Times New Roman", Times, Georgia, serif !important;
+  }
+  #stock-report-print-sheet thead,
+  #bookkeeping-print-sheet thead,
+  #transaction-history-print-sheet thead {
+    display: table-header-group;
+  }
+  #stock-report-print-sheet tfoot,
+  #bookkeeping-print-sheet tfoot,
+  #transaction-history-print-sheet tfoot {
+    display: table-row-group;
   }
 }

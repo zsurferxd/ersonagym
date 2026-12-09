@@ -4,6 +4,7 @@ import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { hasStaffPermission } from '../repositories/authRepo'
 import { inventoryRepo } from '../repositories/inventoryRepo'
 import {
+  formatDate,
   formatDateTime,
   formatRupiah,
   isWithinDirectDeleteWindow,
@@ -683,45 +684,118 @@ export function InventoryPage({ lang = 'id', profile, items = [], movements = []
 
       {tab === 'report'
         ? createPortal(
-        <div id="stock-report-print-sheet" className="hidden font-sans text-abyssal">
-          <div className="text-center border-b border-slate-400 pb-2 mb-3">
-            <p className="text-base font-extrabold tracking-[0.14em] uppercase">COSTA GYM</p>
-            <p className="text-xs font-semibold">Laporan Stok</p>
-            <p className="text-[11px] font-mono">
-              {startKey} s/d {endKey}
-            </p>
-          </div>
-          <table className="w-full text-left border-collapse text-[11px]">
-            <thead>
-              <tr className="border-b border-slate-400">
-                <th className="py-1 pr-2">Barang</th>
-                <th className="py-1 px-2 text-right">Awal</th>
-                <th className="py-1 px-2 text-right">Masuk</th>
-                <th className="py-1 px-2 text-right">Keluar</th>
-                <th className="py-1 px-2 text-right">Terjual</th>
-                <th className="py-1 px-2 text-right">Opname</th>
-                <th className="py-1 pl-2 text-right">Akhir</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report.map((row) => (
-                <tr key={row.id} className="border-b border-slate-200">
-                  <td className="py-1 pr-2">
-                    {row.name} <span className="text-slate-500">({row.unit})</span>
-                  </td>
-                  <td className="py-1 px-2 text-right font-mono">{formatQty(row.opening)}</td>
-                  <td className="py-1 px-2 text-right font-mono">{formatQty(row.masuk)}</td>
-                  <td className="py-1 px-2 text-right font-mono">{formatQty(row.keluar)}</td>
-                  <td className="py-1 px-2 text-right font-mono">{formatQty(row.penjualan)}</td>
-                  <td className="py-1 px-2 text-right font-mono">{formatQty(row.opname)}</td>
-                  <td className="py-1 pl-2 text-right font-mono font-bold">{formatQty(row.closing)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>,
-        document.body
-      )
+            <div id="stock-report-print-sheet" className="hidden text-[11px] leading-snug text-black">
+              {/* Kop Laporan Resmi */}
+              <div className="text-center border-b-[3px] border-double border-black pb-2.5 mb-3">
+                <p className="text-[18px] font-bold tracking-[0.18em] uppercase text-black">
+                  COSTA GYM
+                </p>
+                <p className="text-[13px] font-bold uppercase tracking-[0.06em] text-black mt-0.5">
+                  LAPORAN MUTASI DAN STOK BARANG
+                </p>
+                <p className="text-[10.5px] text-slate-700 mt-0.5 tabular-nums">
+                  Periode:{' '}
+                  <span className="font-bold text-black">
+                    {formatDate(startKey)} s/d {formatDate(endKey)}
+                  </span>
+                </p>
+              </div>
+
+              {/* Metadata Dokumen */}
+              <div className="flex items-center justify-between text-[10.5px] mb-3 pb-2 border-b border-slate-400">
+                <p>
+                  <span className="text-slate-700">Jumlah Barang: </span>
+                  <span className="font-bold text-black tabular-nums">{report.length} item</span>
+                </p>
+                <p>
+                  <span className="text-slate-700">Tanggal Cetak: </span>
+                  <span className="font-bold text-black tabular-nums">
+                    {formatDate(todayKey)}
+                  </span>
+                </p>
+              </div>
+
+              <table className="w-full text-left border-collapse border border-black text-[10.5px]">
+                <thead>
+                  <tr className="border-b-2 border-black bg-slate-100 uppercase text-[9.5px] font-bold text-black">
+                    <th className="border-r border-slate-700 py-1.5 px-1.5 w-8 text-center">No</th>
+                    <th className="border-r border-slate-700 py-1.5 px-2">Nama Barang</th>
+                    <th className="border-r border-slate-700 py-1.5 px-2 text-right whitespace-nowrap">
+                      Stok Awal
+                    </th>
+                    <th className="border-r border-slate-700 py-1.5 px-2 text-right whitespace-nowrap">
+                      Masuk
+                    </th>
+                    <th className="border-r border-slate-700 py-1.5 px-2 text-right whitespace-nowrap">
+                      Keluar
+                    </th>
+                    <th className="border-r border-slate-700 py-1.5 px-2 text-right whitespace-nowrap">
+                      Terjual
+                    </th>
+                    <th className="border-r border-slate-700 py-1.5 px-2 text-right whitespace-nowrap">
+                      Opname
+                    </th>
+                    <th className="py-1.5 px-2 text-right whitespace-nowrap">Stok Akhir</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="py-4 text-center text-slate-600">
+                        Tidak ada data stok barang.
+                      </td>
+                    </tr>
+                  ) : (
+                    report.map((row, idx) => (
+                      <tr key={row.id} className="border-b border-slate-300 break-inside-avoid">
+                        <td className="border-r border-slate-300 py-1.5 px-1.5 text-center tabular-nums">
+                          {idx + 1}
+                        </td>
+                        <td className="border-r border-slate-300 py-1.5 px-2 font-semibold">
+                          {row.name} <span className="font-normal text-slate-700">({row.unit})</span>
+                        </td>
+                        <td className="border-r border-slate-300 py-1.5 px-2 text-right tabular-nums">
+                          {formatQty(row.opening)}
+                        </td>
+                        <td className="border-r border-slate-300 py-1.5 px-2 text-right tabular-nums">
+                          {formatQty(row.masuk)}
+                        </td>
+                        <td className="border-r border-slate-300 py-1.5 px-2 text-right tabular-nums">
+                          {formatQty(row.keluar)}
+                        </td>
+                        <td className="border-r border-slate-300 py-1.5 px-2 text-right tabular-nums">
+                          {formatQty(row.penjualan)}
+                        </td>
+                        <td className="border-r border-slate-300 py-1.5 px-2 text-right tabular-nums">
+                          {formatQty(row.opname)}
+                        </td>
+                        <td className="py-1.5 px-2 text-right font-bold tabular-nums">
+                          {formatQty(row.closing)}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+
+              {/* Kolom Pengesahan & Footer Resmi */}
+              <div className="mt-6 flex justify-end break-inside-avoid">
+                <div className="w-56 text-center text-[10.5px]">
+                  <p>Dicetak pada {formatDate(todayKey)}</p>
+                  <p className="mt-1">Mengetahui,</p>
+                  <div className="h-14" />
+                  <p className="font-bold border-t border-black pt-1">Owner Costa Gym</p>
+                </div>
+              </div>
+              <div className="mt-4 pt-1.5 border-t border-slate-400 text-[9px] text-slate-600 flex justify-between">
+                <span>Dokumen Resmi · Sistem Operasional Costa Gym</span>
+                <span>
+                  Periode: {formatDate(startKey)} s/d {formatDate(endKey)}
+                </span>
+              </div>
+            </div>,
+            document.body
+          )
         : null}
 
       <DeleteOrRequestModal

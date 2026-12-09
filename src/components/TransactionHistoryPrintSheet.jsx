@@ -83,185 +83,190 @@ export function TransactionHistoryPrintSheet({
   const periodText = buildPeriodText(startDate, endDate)
 
   return createPortal(
-    <div id="transaction-history-print-sheet" className="hidden font-sans text-abyssal">
-      {/* Header */}
-      <div className="flex items-start justify-between border-b-2 border-[#0B2B33] pb-2.5 mb-3">
+    <div id="transaction-history-print-sheet" className="hidden text-[11px] leading-snug text-black">
+      {/* Kop Laporan Resmi */}
+      <div className="text-center border-b-[3px] border-double border-black pb-2.5 mb-3">
+        <p className="text-[18px] font-bold tracking-[0.18em] uppercase text-black">COSTA GYM</p>
+        <h1 className="text-[13px] font-bold uppercase tracking-[0.06em] text-black mt-0.5">
+          {title}
+        </h1>
+        <p className="mt-0.5 text-[10.5px] text-slate-700">
+          Periode: <span className="font-bold text-black">{periodText}</span>
+          {subtitle ? ` · ${subtitle}` : ''}
+        </p>
+      </div>
+
+      {/* Metadata Dokumen */}
+      <div className="flex items-start justify-between text-[10.5px] mb-3 pb-2 border-b border-slate-400">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#475569]">
-            COSTA GYM · OPERASIONAL
-          </p>
-          <h1 className="text-base font-extrabold tracking-tight text-[#0B2B33]">{title}</h1>
-          <p className="mt-0.5 text-[10px] text-[#334155]">
-            Periode: <span className="font-semibold text-[#0B2B33]">{periodText}</span>
-            {subtitle ? ` · ${subtitle}` : ''}
-          </p>
-        </div>
-        <div className="text-right text-[9.5px] text-[#475569] leading-relaxed">
           <p>
-            Total Data: <span className="font-mono font-bold text-[#0B2B33]">{rows.length}</span>
-          </p>
-          <p>Dicetak: {printedAt ? formatDateTime(printedAt) : '-'}</p>
-        </div>
-      </div>
-
-      {/* Executive Totals */}
-      <div
-        className={`grid gap-2 mb-3 break-inside-avoid ${
-          stats.hasExpense ? 'grid-cols-4' : 'grid-cols-3'
-        }`}
-      >
-        <div className="rounded border border-slate-300 px-2.5 py-2">
-          <p className="text-[8.5px] font-bold uppercase tracking-wider text-[#475569]">
-            Total Pemasukan
-          </p>
-          <p className="mt-0.5 font-mono text-xs font-extrabold text-[#0B2B33] tabular-nums">
-            {formatRupiah(stats.totalIncome)}
+            <span className="text-slate-700">Total Catatan: </span>
+            <span className="font-bold text-black tabular-nums">{rows.length} transaksi</span>
           </p>
         </div>
-        {stats.hasExpense ? (
-          <div className="rounded border border-slate-300 px-2.5 py-2">
-            <p className="text-[8.5px] font-bold uppercase tracking-wider text-[#475569]">
-              Total Pengeluaran
-            </p>
-            <p className="mt-0.5 font-mono text-xs font-extrabold text-[#B91C1C] tabular-nums">
-              -{formatRupiah(stats.totalExpense)}
-            </p>
-          </div>
-        ) : null}
-        <div className="rounded border border-slate-300 bg-slate-50 px-2.5 py-2">
-          <p className="text-[8.5px] font-bold uppercase tracking-wider text-[#475569]">
-            {stats.hasExpense ? 'Saldo Bersih' : 'Total Diskon'}
-          </p>
-          <p className="mt-0.5 font-mono text-xs font-extrabold text-[#047857] tabular-nums">
-            {stats.hasExpense
-              ? formatRupiah(stats.netTotal)
-              : stats.totalDiscount > 0
-                ? `-${formatRupiah(stats.totalDiscount)}`
-                : 'Rp 0'}
-          </p>
-        </div>
-        <div className="rounded border border-slate-300 px-2.5 py-2">
-          <p className="text-[8.5px] font-bold uppercase tracking-wider text-[#475569]">
-            Jumlah Catatan
-          </p>
-          <p className="mt-0.5 font-mono text-xs font-extrabold text-[#0B2B33] tabular-nums">
-            {rows.length} transaksi
+        <div className="text-right">
+          <p>
+            <span className="text-slate-700">Tanggal Cetak: </span>
+            <span className="font-bold text-black tabular-nums">
+              {printedAt ? formatDateTime(printedAt) : '-'}
+            </span>
           </p>
         </div>
       </div>
 
-      {/* Separated Breakdown: Category vs Payment Method */}
-      <div className="grid grid-cols-2 gap-2 mb-3 break-inside-avoid">
-        <div className="rounded border border-slate-300 px-2.5 py-2">
-          <p className="text-[8.5px] font-bold uppercase tracking-wider text-[#475569] mb-1">
-            Ringkasan Per Kategori
-          </p>
-          {stats.byCategory.length === 0 ? (
-            <p className="text-[9.5px] text-[#64748B]">Tidak ada data.</p>
-          ) : (
-            <div className="space-y-0.5 text-[9.5px]">
-              {stats.byCategory.map(([cat, info]) => (
-                <div key={cat} className="flex items-center justify-between gap-2">
-                  <span className="text-[#334155] truncate">
-                    {cat} ({info.count})
-                  </span>
-                  <span
-                    className={`font-mono font-bold tabular-nums whitespace-nowrap ${
-                      info.type === 'expense' ? 'text-[#B91C1C]' : 'text-[#0B2B33]'
-                    }`}
-                  >
-                    {info.type === 'expense' ? '-' : ''}
-                    {formatRupiah(info.amount)}
-                  </span>
+      {/* Ringkasan Eksekutif Resmi */}
+      <table className="w-full border-collapse border border-black mb-3 text-[10.5px] break-inside-avoid">
+        <thead>
+          <tr className="bg-slate-100 border-b border-black uppercase text-[9.5px] font-bold text-black">
+            <th className="border-r border-black px-2.5 py-1.5 text-left">Total Pemasukan</th>
+            {stats.hasExpense ? (
+              <th className="border-r border-black px-2.5 py-1.5 text-left">Total Pengeluaran</th>
+            ) : null}
+            <th className="border-r border-black px-2.5 py-1.5 text-left">
+              {stats.hasExpense ? 'Saldo Bersih' : 'Total Diskon'}
+            </th>
+            <th className="px-2.5 py-1.5 text-left">Jumlah Catatan</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td className="border-r border-black px-2.5 py-2 text-[12.5px] font-bold text-black tabular-nums">
+              {formatRupiah(stats.totalIncome)}
+            </td>
+            {stats.hasExpense ? (
+              <td className="border-r border-black px-2.5 py-2 text-[12.5px] font-bold text-red-800 tabular-nums">
+                -{formatRupiah(stats.totalExpense)}
+              </td>
+            ) : null}
+            <td className="border-r border-black px-2.5 py-2 text-[12.5px] font-bold text-black tabular-nums">
+              {stats.hasExpense
+                ? formatRupiah(stats.netTotal)
+                : stats.totalDiscount > 0
+                  ? `-${formatRupiah(stats.totalDiscount)}`
+                  : 'Rp 0'}
+            </td>
+            <td className="px-2.5 py-2 text-[12.5px] font-bold text-black tabular-nums">
+              {rows.length} transaksi
+            </td>
+          </tr>
+        </tbody>
+      </table>
+
+      {/* Rincian Kategori & Metode Pembayaran */}
+      <table className="w-full border-collapse border border-black mb-3.5 text-[10px] break-inside-avoid">
+        <thead>
+          <tr className="bg-slate-100 border-b border-black uppercase text-[9px] font-bold text-black">
+            <th className="border-r border-black px-2.5 py-1.5 text-left w-1/2">
+              Ringkasan Per Kategori
+            </th>
+            <th className="px-2.5 py-1.5 text-left w-1/2">Metode Pembayaran (Pemasukan)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td className="border-r border-black px-2.5 py-2 align-top">
+              {stats.byCategory.length === 0 ? (
+                <p className="text-slate-600">Tidak ada data.</p>
+              ) : (
+                <div className="space-y-0.5">
+                  {stats.byCategory.map(([cat, info]) => (
+                    <div key={cat} className="flex items-center justify-between gap-2">
+                      <span className="text-black">
+                        {cat} ({info.count})
+                      </span>
+                      <span
+                        className={`font-bold tabular-nums whitespace-nowrap ${
+                          info.type === 'expense' ? 'text-red-800' : 'text-black'
+                        }`}
+                      >
+                        {info.type === 'expense' ? '-' : ''}
+                        {formatRupiah(info.amount)}
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-          )}
-        </div>
+              )}
+            </td>
+            <td className="px-2.5 py-2 align-top">
+              <div className="space-y-0.5 tabular-nums">
+                <div className="flex items-center justify-between">
+                  <span>Tunai</span>
+                  <span className="font-bold">{formatRupiah(stats.byPayment.Tunai)}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span>QRIS</span>
+                  <span className="font-bold">{formatRupiah(stats.byPayment.QRIS)}</span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span>Transfer</span>
+                  <span className="font-bold">{formatRupiah(stats.byPayment.Transfer)}</span>
+                </div>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
 
-        <div className="rounded border border-slate-300 px-2.5 py-2">
-          <p className="text-[8.5px] font-bold uppercase tracking-wider text-[#475569] mb-1">
-            Metode Pembayaran (Pemasukan)
-          </p>
-          <div className="grid grid-cols-3 gap-1.5 text-[9.5px]">
-            <div>
-              <p className="text-[8.5px] text-[#64748B]">Tunai</p>
-              <p className="font-mono font-bold text-[#0B2B33] tabular-nums">
-                {formatRupiah(stats.byPayment.Tunai)}
-              </p>
-            </div>
-            <div>
-              <p className="text-[8.5px] text-[#64748B]">QRIS</p>
-              <p className="font-mono font-bold text-[#0B2B33] tabular-nums">
-                {formatRupiah(stats.byPayment.QRIS)}
-              </p>
-            </div>
-            <div>
-              <p className="text-[8.5px] text-[#64748B]">Transfer</p>
-              <p className="font-mono font-bold text-[#0B2B33] tabular-nums">
-                {formatRupiah(stats.byPayment.Transfer)}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Detailed Table */}
-      <table className="w-full border-collapse text-left text-[9.5px]">
-        <thead className="table-header-group">
-          <tr className="border-y border-[#0B2B33] bg-slate-100 text-[8.5px] font-bold uppercase tracking-wider text-[#334155]">
-            <th className="py-1.5 px-1.5 w-6 text-center">No</th>
-            <th className="py-1.5 px-1.5 whitespace-nowrap">Waktu</th>
-            <th className="py-1.5 px-1.5 whitespace-nowrap">No. Struk</th>
-            <th className="py-1.5 px-1.5">Pelanggan / Keterangan &amp; Detail</th>
-            <th className="py-1.5 px-1.5 whitespace-nowrap">Kategori</th>
-            <th className="py-1.5 px-1.5 whitespace-nowrap">Metode</th>
-            <th className="py-1.5 px-1.5 whitespace-nowrap">Staf</th>
+      {/* Tabel Rincian Transaksi */}
+      <table className="w-full border-collapse border border-black text-left text-[10px]">
+        <thead>
+          <tr className="border-b-2 border-black bg-slate-100 text-[9px] font-bold uppercase text-black">
+            <th className="border-r border-slate-700 py-1.5 px-1.5 w-7 text-center">No</th>
+            <th className="border-r border-slate-700 py-1.5 px-1.5 whitespace-nowrap">Waktu</th>
+            <th className="border-r border-slate-700 py-1.5 px-1.5 whitespace-nowrap">No. Struk</th>
+            <th className="border-r border-slate-700 py-1.5 px-1.5">
+              Pelanggan / Keterangan &amp; Detail
+            </th>
+            <th className="border-r border-slate-700 py-1.5 px-1.5 whitespace-nowrap">Kategori</th>
+            <th className="border-r border-slate-700 py-1.5 px-1.5 whitespace-nowrap">Metode</th>
+            <th className="border-r border-slate-700 py-1.5 px-1.5 whitespace-nowrap">Staf</th>
             <th className="py-1.5 px-1.5 text-right whitespace-nowrap">Nominal</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-200">
+        <tbody>
           {rows.length === 0 ? (
             <tr>
-              <td colSpan={8} className="py-4 text-center text-[#64748B]">
+              <td colSpan={8} className="py-4 text-center text-slate-600">
                 Tidak ada transaksi pada rentang waktu ini.
               </td>
             </tr>
           ) : (
             rows.map((row, idx) => (
-              <tr key={row.id || idx} className="break-inside-avoid align-top">
-                <td className="py-1.5 px-1.5 text-center font-mono text-[#64748B] tabular-nums">
+              <tr key={row.id || idx} className="border-b border-slate-300 break-inside-avoid align-top">
+                <td className="border-r border-slate-300 py-1.5 px-1.5 text-center tabular-nums">
                   {idx + 1}
                 </td>
-                <td className="py-1.5 px-1.5 font-mono text-[#334155] tabular-nums whitespace-nowrap">
+                <td className="border-r border-slate-300 py-1.5 px-1.5 tabular-nums whitespace-nowrap">
                   {formatDateTime(row.createdAt)}
                 </td>
-                <td className="py-1.5 px-1.5 font-mono font-semibold text-[#0B2B33] whitespace-nowrap">
+                <td className="border-r border-slate-300 py-1.5 px-1.5 font-bold whitespace-nowrap">
                   {row.receiptNo || '-'}
                 </td>
-                <td className="py-1.5 px-1.5">
-                  <p className="font-semibold text-[#0B2B33] leading-snug">{row.customerOrTitle}</p>
+                <td className="border-r border-slate-300 py-1.5 px-1.5">
+                  <p className="font-bold text-black leading-snug">{row.customerOrTitle}</p>
                   {row.itemsSummary ? (
-                    <p className="mt-0.5 text-[8.5px] text-[#475569] leading-snug">
+                    <p className="mt-0.5 text-[9px] text-slate-700 leading-snug">
                       {row.itemsSummary}
                     </p>
                   ) : null}
                   {Number(row.discountAmount || 0) > 0 ? (
-                    <p className="mt-0.5 font-mono text-[8.5px] text-[#047857]">
+                    <p className="mt-0.5 text-[9px] text-slate-700 tabular-nums">
                       Diskon: -{formatRupiah(row.discountAmount)}
                     </p>
                   ) : null}
                 </td>
-                <td className="py-1.5 px-1.5 text-[#334155] whitespace-nowrap">{row.category}</td>
-                <td className="py-1.5 px-1.5 text-[#334155] whitespace-nowrap">
+                <td className="border-r border-slate-300 py-1.5 px-1.5 whitespace-nowrap">
+                  {row.category}
+                </td>
+                <td className="border-r border-slate-300 py-1.5 px-1.5 whitespace-nowrap">
                   {row.paymentMethod || '-'}
                 </td>
-                <td className="py-1.5 px-1.5 text-[#475569] whitespace-nowrap">
+                <td className="border-r border-slate-300 py-1.5 px-1.5 whitespace-nowrap">
                   {row.recordedByName || '-'}
                 </td>
                 <td
-                  className={`py-1.5 px-1.5 text-right font-mono font-bold tabular-nums whitespace-nowrap ${
-                    row.type === 'expense' ? 'text-[#B91C1C]' : 'text-[#0B2B33]'
+                  className={`py-1.5 px-1.5 text-right font-bold tabular-nums whitespace-nowrap ${
+                    row.type === 'expense' ? 'text-red-800' : 'text-black'
                   }`}
                 >
                   {row.type === 'expense' ? '-' : stats.hasExpense ? '+' : ''}
@@ -273,11 +278,11 @@ export function TransactionHistoryPrintSheet({
         </tbody>
         {rows.length > 0 ? (
           <tfoot>
-            <tr className="border-t-2 border-[#0B2B33] bg-slate-50 font-bold text-[10px]">
-              <td colSpan={7} className="py-2 px-1.5 text-right uppercase tracking-wider text-[#334155]">
+            <tr className="border-t-2 border-black bg-slate-100 font-bold text-[10.5px]">
+              <td colSpan={7} className="border-r border-slate-700 py-2 px-2 text-right uppercase">
                 {stats.hasExpense ? 'Total Bersih' : 'Grand Total'}
               </td>
-              <td className="py-2 px-1.5 text-right font-mono font-extrabold text-[#0B2B33] tabular-nums whitespace-nowrap">
+              <td className="py-2 px-1.5 text-right font-bold text-black tabular-nums whitespace-nowrap">
                 {formatRupiah(stats.hasExpense ? stats.netTotal : stats.totalIncome)}
               </td>
             </tr>
@@ -285,10 +290,19 @@ export function TransactionHistoryPrintSheet({
         ) : null}
       </table>
 
-      <p className="mt-3 pt-2 border-t border-slate-200 text-[8.5px] text-[#64748B] flex justify-between">
-        <span>Dicetak dari Sistem Operasional Costa Gym</span>
+      {/* Kolom Pengesahan & Footer Resmi */}
+      <div className="mt-6 flex justify-end break-inside-avoid">
+        <div className="w-56 text-center text-[10.5px]">
+          <p>Dicetak pada {printedAt ? formatDate(printedAt) : '-'}</p>
+          <p className="mt-1">Mengetahui,</p>
+          <div className="h-14" />
+          <p className="font-bold border-t border-black pt-1">Owner Costa Gym</p>
+        </div>
+      </div>
+      <div className="mt-4 pt-1.5 border-t border-slate-400 text-[9px] text-slate-600 flex justify-between">
+        <span>Dokumen Resmi · Sistem Operasional Costa Gym</span>
         <span>Periode: {periodText}</span>
-      </p>
+      </div>
     </div>,
     document.body
   )
