@@ -186,18 +186,114 @@ export const posRepo = {
     return breakdown
   },
 
-  computeRevenueSeries(transactions = [], ledgerEntries = [], startKey, endKey) {
-    const txs = transactions.filter((tx) => inDateRange(tx.createdAt, startKey, endKey))
-    const manualIncomes = ledgerEntries.filter(
-      (e) => e.type === 'income' && inDateRange(e.createdAt, startKey, endKey)
-    )
+  computeRevenueSeries(transactions = [], ledgerEntries = [], startKey, endKey, granularity = 'auto') {
+    const start = new Date(`${startKey}T12:00:00Z`)
+    const end = new Date(`${endKey}T12:00:00Z`)
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || start > end) return []
 
-    const start = new Date(startKey)
-    const end = new Date(endKey)
+    const dailyTotals = new Map()
+    for (const tx of transactions) {
+      const k = getLocalDateKey(tx.createdAt)
+      if (k >= startKey && k <= endKey) {
+        dailyTotals.set(k, (dailyTotals.get(k) || 0) + (Number(tx.totalAmount) || 0))
+      }
+    }
+    for (const e of ledgerEntries) {
+      if (e.type !== 'income') continue
+      const k = getLocalDateKey(e.createdAt)
+      if (k >= startKey && k <= endKey) {
+        dailyTotals.set(k, (dailyTotals.get(k) || 0) + (Number(e.amount) || 0))
+      }
+    }
+
     const totalDays = Math.max(1, Math.round((end - start) / (1000 * 60 * 60 * 24)) + 1)
+    const mode =
+      granularity && granularity !== 'auto'
+        ? granularity
+        : totalDays <= 31
+          ? 'daily'
+          : totalDays <= 180
+            ? 'weekly'
+            : totalDays <= 730
+              ? 'monthly'
+              : 'yearly'
 
-    if (totalDays > 14) {
+    const sumRange = (aKey, bKey) => {
+      let sum = 0
+      for (const [k, val] of dailyTotals.entries()) {
+        if (k >= aKey && k <= bKey) sum += val
+      }
+      return sum
+    }
+
+    if (mode === 'yearly') {
+      const years = []
+      const startYear = Number(startKey.slice(0, 4))
+      const endYear = Number(endKey.slice(0, 4))
+      for (let y = startYear; y <= endYear; y += 1) {
+        const yStr = String(y)
+        const bStart = `${yStr}-01-01` < startKey ? startKey : `${yStr}-01-01`
+        const bEnd = `${yStr}-12-31` > endKey ? endKey : `${yStr}-12-31`
+        years.push({
+          key: yStr,
+          startKey: bStart,
+          endKey: bEnd,
+          label: yStr,
+          tooltip: `Tahun ${yStr}`,
+          total: sumRange(bStart, bEnd),
+        })
+      }
+      return years
+    }
+
+    if (mode === 'monthly') {
+      const months = []
+      const monthFmt = new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        month: 'short',
+        year: '2-digit',
+      })
+      const tooltipFmt = new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        month: 'long',
+        year: 'numeric',
+      })
+      let y = Number(startKey.slice(0, 4))
+      let m = Number(startKey.slice(5, 7))
+      const endY = Number(endKey.slice(0, 4))
+      const endM = Number(endKey.slice(5, 7))
+      while (y < endY || (y === endY && m <= endM)) {
+        const mStr = String(m).padStart(2, '0')
+        const lastDay = String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')
+        const rawStart = `${y}-${mStr}-01`
+        const rawEnd = `${y}-${mStr}-${lastDay}`
+        const bStart = rawStart < startKey ? startKey : rawStart
+        const bEnd = rawEnd > endKey ? endKey : rawEnd
+        const dt = new Date(`${y}-${mStr}-15T12:00:00Z`)
+        months.push({
+          key: `${y}-${mStr}`,
+          startKey: bStart,
+          endKey: bEnd,
+          label: monthFmt.format(dt),
+          tooltip: tooltipFmt.format(dt),
+          total: sumRange(bStart, bEnd),
+        })
+        m += 1
+        if (m > 12) {
+          m = 1
+          y += 1
+        }
+      }
+      return months
+    }
+
+    if (mode === 'weekly') {
       const weeks = []
+      const shortFmt = new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        day: 'numeric',
+        month: 'short',
+      })
       const cursor = new Date(start)
       let weekNum = 1
       while (cursor <= end) {
@@ -206,20 +302,15 @@ export const posRepo = {
         bucketEnd.setUTCDate(bucketEnd.getUTCDate() + 6)
         if (bucketEnd > end) bucketEnd.setTime(end.getTime())
 
-        const bStartKey = getLocalDateKey(bucketStart.toISOString())
-        const bEndKey = getLocalDateKey(bucketEnd.toISOString())
-        const txTotal = txs
-          .filter((tx) => inDateRange(tx.createdAt, bStartKey, bEndKey))
-          .reduce((sum, tx) => sum + tx.totalAmount, 0)
-        const manualTotal = manualIncomes
-          .filter((e) => inDateRange(e.createdAt, bStartKey, bEndKey))
-          .reduce((sum, e) => sum + e.amount, 0)
-
+        const bStartKey = bucketStart.toISOString().slice(0, 10)
+        const bEndKey = bucketEnd.toISOString().slice(0, 10)
         weeks.push({
           key: `${bStartKey}_${bEndKey}`,
+          startKey: bStartKey,
+          endKey: bEndKey,
           label: `Mg ${weekNum}`,
-          tooltip: `${bucketStart.getUTCDate()}-${bucketEnd.getUTCDate()}`,
-          total: txTotal + manualTotal,
+          tooltip: `${shortFmt.format(bucketStart)} – ${shortFmt.format(bucketEnd)}`,
+          total: sumRange(bStartKey, bEndKey),
         })
 
         cursor.setUTCDate(cursor.getUTCDate() + 7)
@@ -229,22 +320,21 @@ export const posRepo = {
     }
 
     const days = []
-    const labelFmt = new Intl.DateTimeFormat('id-ID', { timeZone: 'Asia/Jakarta', day: 'numeric', month: 'short' })
+    const labelFmt = new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      day: 'numeric',
+      month: 'short',
+    })
     const cursor = new Date(start)
     while (cursor <= end) {
-      const key = getLocalDateKey(cursor.toISOString())
-      const txTotal = txs
-        .filter((tx) => getLocalDateKey(tx.createdAt) === key)
-        .reduce((sum, tx) => sum + tx.totalAmount, 0)
-      const manualTotal = manualIncomes
-        .filter((e) => getLocalDateKey(e.createdAt) === key)
-        .reduce((sum, e) => sum + e.amount, 0)
-
+      const key = cursor.toISOString().slice(0, 10)
       days.push({
         key,
+        startKey: key,
+        endKey: key,
         label: labelFmt.format(cursor),
         tooltip: labelFmt.format(cursor),
-        total: txTotal + manualTotal,
+        total: dailyTotals.get(key) || 0,
       })
       cursor.setUTCDate(cursor.getUTCDate() + 1)
     }

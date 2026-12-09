@@ -103,6 +103,7 @@ export function OwnerDashboard({
   const prevTodayRef = useRef(todayKey)
   const [dashboardSection, setDashboardSection] = useState('finance')
   const [selectedChartDate, setSelectedChartDate] = useState(null)
+  const [chartGranularity, setChartGranularity] = useState(null) // null (auto) | 'daily' | 'weekly' | 'monthly' | 'yearly'
 
   const [bookkeepingMode, setBookkeepingMode] = useState('month') // 'month' | 'year'
   const [bookkeepingYear, setBookkeepingYear] = useState(() => todayKey.slice(0, 4))
@@ -180,9 +181,30 @@ export function OwnerDashboard({
     [transactions, ledgerEntries, startKey, endKey, cashierExpenses]
   )
 
+  const effectiveChartGranularity = useMemo(() => {
+    if (chartGranularity) return chartGranularity
+    const s = new Date(`${startKey}T12:00:00Z`)
+    const e = new Date(`${endKey}T12:00:00Z`)
+    const totalDays =
+      Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())
+        ? 1
+        : Math.max(1, Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1)
+    if (totalDays <= 31) return 'daily'
+    if (totalDays <= 180) return 'weekly'
+    if (totalDays <= 730) return 'monthly'
+    return 'yearly'
+  }, [chartGranularity, startKey, endKey])
+
   const series = useMemo(
-    () => posRepo.computeRevenueSeries(transactions, ledgerEntries, startKey, endKey),
-    [transactions, ledgerEntries, startKey, endKey]
+    () =>
+      posRepo.computeRevenueSeries(
+        transactions,
+        ledgerEntries,
+        startKey,
+        endKey,
+        effectiveChartGranularity
+      ),
+    [transactions, ledgerEntries, startKey, endKey, effectiveChartGranularity]
   )
 
   const visitorCount = useMemo(
@@ -765,28 +787,38 @@ export function OwnerDashboard({
 
           {/* Revenue Chart */}
           <section className="rounded-lg border border-border-subtle bg-surface p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-abyssal">{t(lang, 'revenueChart')}</h2>
                 <p className="text-xs text-ink-muted mt-0.5">
-                  Klik batang tanggal pada grafik untuk melihat rincian transaksi hari tersebut di bawah.
+                  {effectiveChartGranularity === 'daily'
+                    ? 'Klik batang tanggal pada grafik untuk melihat rincian transaksi hari tersebut di bawah.'
+                    : 'Ubah ke tampilan Harian untuk melihat rincian transaksi per tanggal.'}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setDashboardSection('bookkeeping')}
-                  className="min-h-[36px] rounded-md border border-brand-border bg-brand-tint px-3 text-xs font-semibold text-brand-primary-hover hover:bg-brand-primary hover:text-white"
-                >
-                  Buka Pembukuan
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setDashboardSection('ledger')}
-                  className="min-h-[36px] rounded-md border border-border-subtle bg-canvas px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
-                >
-                  Catat Kas Manual
-                </button>
+              <div className="inline-flex flex-wrap rounded-md border border-border-subtle bg-canvas p-1 gap-1">
+                {[
+                  { id: 'daily', label: 'Harian' },
+                  { id: 'weekly', label: 'Mingguan' },
+                  { id: 'monthly', label: 'Bulanan' },
+                  { id: 'yearly', label: 'Tahunan' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setChartGranularity(opt.id)
+                      if (opt.id !== 'daily') setSelectedChartDate(null)
+                    }}
+                    className={`min-h-[32px] rounded px-2.5 text-xs font-semibold ${
+                      effectiveChartGranularity === opt.id
+                        ? 'bg-abyssal text-white'
+                        : 'text-ink-muted hover:text-abyssal'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
               </div>
             </div>
             {series.length === 0 ? (
