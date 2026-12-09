@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { computeStockReport } from '../src/utils/inventoryReport.js'
-import { resolveDayPricing } from '../src/utils/pricing.js'
+import { DEFAULT_PRICING_CONFIG, resolveDayPricing } from '../src/utils/pricing.js'
 
 const CONFIG = {
   categories: [{ id: 'anak', name: 'Anak-anak' }],
@@ -20,6 +20,15 @@ test('tarif mengikuti hari dan override tanggal', () => {
   assert.equal(holiday.override.note, 'Libur Natal')
   assert.equal(holiday.label, 'Libur Natal')
   assert.equal(resolveDayPricing(CONFIG, '2026-12-05').label, 'Senin - Sabtu')
+})
+
+test('tarif default pengunjung harian: Gym 30rb Sen-Sab / 40rb Minggu & Anak Sekolah 20rb', () => {
+  const weekday = resolveDayPricing(DEFAULT_PRICING_CONFIG, '2026-12-05') // Sabtu
+  const sunday = resolveDayPricing(DEFAULT_PRICING_CONFIG, '2026-12-06') // Minggu
+  assert.equal(weekday.prices.gym, 30000)
+  assert.equal(weekday.prices.anak_sekolah, 20000)
+  assert.equal(sunday.prices.gym, 40000)
+  assert.equal(sunday.prices.anak_sekolah, 20000)
 })
 
 test('laporan stok menghitung saldo awal, mutasi, dan saldo akhir', () => {
