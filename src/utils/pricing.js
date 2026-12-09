@@ -1,22 +1,22 @@
 export const DEFAULT_PRICING_CONFIG = {
   categories: [
-    { id: 'anak', name: 'Anak-anak' },
     { id: 'dewasa', name: 'Dewasa' },
+    { id: 'gym', name: 'GYM' },
+    { id: 'anak', name: 'Anak-anak' },
     { id: 'anak_sekolah', name: 'Anak Sekolah' },
-    { id: 'gym', name: 'Gym' },
   ],
   schedules: [
     {
       id: 'reguler',
       name: 'Senin - Sabtu',
       days: [1, 2, 3, 4, 5, 6],
-      prices: { anak: 25000, dewasa: 30000, anak_sekolah: 20000, gym: 30000 },
+      prices: { dewasa: 30000, gym: 30000, anak: 25000, anak_sekolah: 20000 },
     },
     {
       id: 'minggu',
       name: 'Minggu',
       days: [0],
-      prices: { anak: 30000, dewasa: 40000, anak_sekolah: 20000, gym: 40000 },
+      prices: { dewasa: 40000, gym: 40000, anak: 30000, anak_sekolah: 20000 },
     },
   ],
   overrides: [],

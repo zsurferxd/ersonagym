@@ -22,17 +22,21 @@ test('tarif mengikuti hari dan override tanggal', () => {
   assert.equal(resolveDayPricing(CONFIG, '2026-12-05').label, 'Senin - Sabtu')
 })
 
-test('tarif default pengunjung harian: Anak-anak, Dewasa, Anak Sekolah 20rb & Gym 30rb/40rb', () => {
+test('tarif default pengunjung harian: Dewasa, GYM, Anak-anak, Anak Sekolah', () => {
+  assert.deepEqual(
+    DEFAULT_PRICING_CONFIG.categories.map((c) => c.name),
+    ['Dewasa', 'GYM', 'Anak-anak', 'Anak Sekolah']
+  )
   const weekday = resolveDayPricing(DEFAULT_PRICING_CONFIG, '2026-12-05') // Sabtu
   const sunday = resolveDayPricing(DEFAULT_PRICING_CONFIG, '2026-12-06') // Minggu
-  assert.equal(weekday.prices.anak, 25000)
   assert.equal(weekday.prices.dewasa, 30000)
-  assert.equal(weekday.prices.anak_sekolah, 20000)
   assert.equal(weekday.prices.gym, 30000)
-  assert.equal(sunday.prices.anak, 30000)
+  assert.equal(weekday.prices.anak, 25000)
+  assert.equal(weekday.prices.anak_sekolah, 20000)
   assert.equal(sunday.prices.dewasa, 40000)
-  assert.equal(sunday.prices.anak_sekolah, 20000)
   assert.equal(sunday.prices.gym, 40000)
+  assert.equal(sunday.prices.anak, 30000)
+  assert.equal(sunday.prices.anak_sekolah, 20000)
 })
 
 test('laporan stok menghitung saldo awal, mutasi, dan saldo akhir', () => {
