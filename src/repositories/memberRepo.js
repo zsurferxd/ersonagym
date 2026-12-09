@@ -16,7 +16,24 @@ export function canModifyNewMember(member) {
   if (!member?.createdAt) return false
   const createdMs = new Date(member.createdAt).getTime()
   if (Number.isNaN(createdMs)) return false
-  return Date.now() - createdMs < DAY_MS
+  const diff = Date.now() - createdMs
+  return diff >= -5 * 60 * 1000 && diff < DAY_MS
+}
+
+export function canDeleteNewMember(member) {
+  if (!member?.createdAt) return false
+  const createdMs = new Date(member.createdAt).getTime()
+  if (Number.isNaN(createdMs)) return false
+  const diff = Date.now() - createdMs
+  return diff >= -5 * 60 * 1000 && diff < 5 * DAY_MS
+}
+
+export function canDeleteMembershipPeriod(period) {
+  if (!period?.id || period.actionType !== 'renew' || !period.createdAt) return false
+  const createdMs = new Date(period.createdAt).getTime()
+  if (Number.isNaN(createdMs)) return false
+  const diff = Date.now() - createdMs
+  return diff >= -5 * 60 * 1000 && diff < 5 * DAY_MS
 }
 
 function mapPeriodRow(row) {
@@ -289,6 +306,14 @@ export const memberRepo = {
   async deleteMember(memberId) {
     const { error } = await supabase.rpc('delete_new_member_atomic', { p_member_id: memberId })
     if (error) throw new Error(error.message || 'Gagal menghapus member.')
+    return true
+  },
+
+  async deleteMembershipPeriod(periodId) {
+    const { error } = await supabase.rpc('delete_membership_period_atomic', {
+      p_period_id: periodId,
+    })
+    if (error) throw new Error(error.message || 'Gagal menghapus perpanjangan member.')
     return true
   },
 

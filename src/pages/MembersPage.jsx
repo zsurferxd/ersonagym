@@ -1791,6 +1791,10 @@ export function MembersPage({
             await memberRepo.deleteMember(id)
             await onRefresh()
           }}
+          onDeletePeriod={async (periodId) => {
+            await memberRepo.deleteMembershipPeriod(periodId)
+            await onRefresh()
+          }}
           onRecordVisit={handleRecordVisit}
         />
       ) : null}

@@ -77,19 +77,13 @@ function DeleteOrRequestDialog({ item, profile, onClose, onSuccess }) {
         <div className="flex items-start justify-between gap-2 border-b border-border-subtle pb-3">
           <div>
             <h3 id={`${inputId}-title`} className="text-base font-bold text-abyssal">
-              {canDirectDelete
-                ? item.isNewMemberTx
-                  ? 'Hapus Transaksi & Member'
-                  : 'Pindahkan ke Tong Sampah'
-                : 'Ajukan Hapus Riwayat'}
+              {canDirectDelete ? 'Pindahkan ke Tong Sampah' : 'Ajukan Hapus Riwayat'}
             </h3>
             <p className="text-xs text-ink-muted mt-0.5">
               {item.isMembershipTx
                 ? canDirectDelete
-                  ? item.isNewMemberTx
-                    ? 'Transaksi pendaftaran ini dan data member terkait akan dihapus.'
-                    : 'Transaksi perpanjangan akan dihapus dan masa aktif member disesuaikan.'
-                  : 'Penghapusan transaksi ini memerlukan persetujuan Owner.'
+                  ? 'Hanya riwayat transaksi yang dipindahkan ke Tong Sampah (dapat dipulihkan). Data & masa aktif member tidak berubah.'
+                  : 'Penghapusan riwayat transaksi ini memerlukan persetujuan Owner. Data & masa aktif member tidak berubah.'
                 : isOwner
                   ? 'Laporan keuangan otomatis menyesuaikan dan data dapat dipulihkan dari Tong Sampah.'
                   : canDirectDelete
