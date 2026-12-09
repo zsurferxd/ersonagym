@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { DailyBookkeepingSection } from '../components/DailyBookkeepingSection'
+import { DayDetailPanel } from '../components/DayDetailPanel'
 import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { QrisProofUpload } from '../components/QrisProofUpload'
 import { QrisProofViewer } from '../components/QrisProofViewer'
@@ -16,6 +17,7 @@ import {
 } from '../repositories/settingsRepo'
 import { shiftRepo } from '../repositories/shiftRepo'
 import { visitRepo } from '../repositories/visitRepo'
+import { buildDailyBookkeeping } from '../utils/bookkeeping'
 import {
   formatDateTime,
   formatRupiah,
@@ -24,6 +26,38 @@ import {
 } from '../utils/formatters'
 import { t } from '../utils/i18n'
 import { useTodayKey } from '../utils/useTodayKey'
+
+const MONTH_OPTIONS = [
+  { value: '01', label: 'Januari' },
+  { value: '02', label: 'Februari' },
+  { value: '03', label: 'Maret' },
+  { value: '04', label: 'April' },
+  { value: '05', label: 'Mei' },
+  { value: '06', label: 'Juni' },
+  { value: '07', label: 'Juli' },
+  { value: '08', label: 'Agustus' },
+  { value: '09', label: 'September' },
+  { value: '10', label: 'Oktober' },
+  { value: '11', label: 'November' },
+  { value: '12', label: 'Desember' },
+]
+
+function getLastDayOfMonth(year, month) {
+  const d = new Date(Date.UTC(Number(year), Number(month), 0))
+  return String(d.getUTCDate()).padStart(2, '0')
+}
+
+function formatDayHeadingId(dateKey) {
+  const dt = new Date(`${dateKey}T12:00:00+07:00`)
+  if (Number.isNaN(dt.getTime())) return dateKey
+  return new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long',
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'Asia/Jakarta',
+  }).format(dt)
+}
 
 function getPresetDates(preset, todayKey) {
   return { startKey: reportStartKey(preset, todayKey), endKey: todayKey }
@@ -68,7 +102,11 @@ export function OwnerDashboard({
   const todayKey = useTodayKey()
   const prevTodayRef = useRef(todayKey)
   const [dashboardSection, setDashboardSection] = useState('finance')
-  const [focusedBookkeepingDate, setFocusedBookkeepingDate] = useState(null)
+  const [selectedChartDate, setSelectedChartDate] = useState(null)
+
+  const [bookkeepingMode, setBookkeepingMode] = useState('month') // 'month' | 'year'
+  const [bookkeepingYear, setBookkeepingYear] = useState(() => todayKey.slice(0, 4))
+  const [bookkeepingMonth, setBookkeepingMonth] = useState(() => todayKey.slice(5, 7))
 
   const [preset, setPreset] = useState('monthThis')
   const [customStart, setCustomStart] = useState(() => getPresetDates('monthThis', todayKey).startKey)
@@ -242,10 +280,59 @@ export function OwnerDashboard({
 
   const dashboardTabs = [
     { id: 'finance', label: 'Ringkasan' },
+    { id: 'bookkeeping', label: 'Pembukuan' },
     { id: 'ledger', label: 'Catat Pengeluaran' },
     { id: 'pricing', label: 'Pengaturan' },
     ...(isOwner ? [{ id: 'staff', label: 'Pengaturan Akun Karyawan' }] : []),
   ]
+
+  const availableYears = useMemo(() => {
+    const currentYear = Number(todayKey.slice(0, 4)) || 2026
+    const set = new Set([currentYear - 1, currentYear, currentYear + 1])
+    transactions.forEach((tx) => {
+      const y = Number(getLocalDateKey(tx.createdAt).slice(0, 4))
+      if (y >= 2020 && y <= 2100) set.add(y)
+    })
+    ledgerEntries.forEach((e) => {
+      const y = Number(getLocalDateKey(e.createdAt).slice(0, 4))
+      if (y >= 2020 && y <= 2100) set.add(y)
+    })
+    return Array.from(set).sort((a, b) => b - a).map(String)
+  }, [todayKey, transactions, ledgerEntries])
+
+  const bookkeepingRange = useMemo(() => {
+    const curYear = todayKey.slice(0, 4)
+    const curMonth = todayKey.slice(5, 7)
+    if (bookkeepingMode === 'year') {
+      const start = `${bookkeepingYear}-01-01`
+      const end = bookkeepingYear === curYear ? todayKey : `${bookkeepingYear}-12-31`
+      return { startKey: start, endKey: end, label: `Tahun ${bookkeepingYear}` }
+    }
+    const start = `${bookkeepingYear}-${bookkeepingMonth}-01`
+    const monthEnd = `${bookkeepingYear}-${bookkeepingMonth}-${getLastDayOfMonth(bookkeepingYear, bookkeepingMonth)}`
+    const end = bookkeepingYear === curYear && bookkeepingMonth === curMonth ? todayKey : monthEnd
+    const monthName = MONTH_OPTIONS.find((m) => m.value === bookkeepingMonth)?.label || bookkeepingMonth
+    return { startKey: start, endKey: end, label: `${monthName} ${bookkeepingYear}` }
+  }, [bookkeepingMode, bookkeepingYear, bookkeepingMonth, todayKey])
+
+  const activeChartDate =
+    selectedChartDate && selectedChartDate >= startKey && selectedChartDate <= endKey
+      ? selectedChartDate
+      : null
+
+  const selectedChartDay = useMemo(() => {
+    if (!activeChartDate) return null
+    const { days } = buildDailyBookkeeping({
+      startKey: activeChartDate,
+      endKey: activeChartDate,
+      transactions,
+      members,
+      visits,
+      ledgerEntries,
+      cashierExpenses,
+    })
+    return days[0] || null
+  }, [activeChartDate, transactions, members, visits, ledgerEntries, cashierExpenses])
 
   const handleSaveLedger = async (e) => {
     e.preventDefault()
@@ -682,16 +769,25 @@ export function OwnerDashboard({
               <div>
                 <h2 className="text-base font-bold text-abyssal">{t(lang, 'revenueChart')}</h2>
                 <p className="text-xs text-ink-muted mt-0.5">
-                  Klik batang tanggal untuk langsung membuka rincian hari tersebut di pembukuan di bawah.
+                  Klik batang tanggal pada grafik untuk melihat rincian transaksi hari tersebut di bawah.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setDashboardSection('ledger')}
-                className="min-h-[36px] rounded-md border border-border-subtle bg-canvas px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
-              >
-                Catat Kas Manual
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDashboardSection('bookkeeping')}
+                  className="min-h-[36px] rounded-md border border-brand-border bg-brand-tint px-3 text-xs font-semibold text-brand-primary-hover hover:bg-brand-primary hover:text-white"
+                >
+                  Buka Pembukuan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDashboardSection('ledger')}
+                  className="min-h-[36px] rounded-md border border-border-subtle bg-canvas px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
+                >
+                  Catat Kas Manual
+                </button>
+              </div>
             </div>
             {series.length === 0 ? (
               <p className="text-sm text-ink-muted py-8 text-center">
@@ -702,28 +798,43 @@ export function OwnerDashboard({
                 {series.map((bar) => {
                   const pct = Math.max(4, Math.round((bar.total / maxChartVal) * 100))
                   const isDateKey = /^\d{4}-\d{2}-\d{2}$/.test(bar.key)
+                  const isSelected = isDateKey && activeChartDate === bar.key
                   return (
                     <button
                       key={bar.key}
                       type="button"
                       onClick={() => {
-                        if (isDateKey) setFocusedBookkeepingDate(bar.key)
+                        if (isDateKey) {
+                          setSelectedChartDate((prev) => (prev === bar.key ? null : bar.key))
+                        }
                       }}
                       className="flex-1 min-w-[34px] h-full flex flex-col justify-end items-center gap-1.5 group cursor-pointer"
                       title={`${bar.tooltip}: ${formatRupiah(bar.total)} (klik untuk detail)`}
                     >
-                      <span className="font-mono text-[10px] text-ink-muted opacity-0 group-hover:opacity-100 transition-opacity tabular-nums">
+                      <span
+                        className={`font-mono text-[10px] transition-opacity tabular-nums ${
+                          isSelected
+                            ? 'text-brand-primary-hover font-bold opacity-100'
+                            : 'text-ink-muted opacity-0 group-hover:opacity-100'
+                        }`}
+                      >
                         {bar.total > 0 ? Math.round(bar.total / 1000) + 'k' : '0'}
                       </span>
                       <div
                         className={`w-full max-w-[36px] rounded-t transition-colors ${
-                          bar.total > 0
-                            ? 'bg-abyssal group-hover:bg-brand-primary'
-                            : 'bg-surface-muted'
+                          isSelected
+                            ? 'bg-brand-primary ring-2 ring-brand-primary/30'
+                            : bar.total > 0
+                              ? 'bg-abyssal group-hover:bg-brand-primary'
+                              : 'bg-surface-muted group-hover:bg-border-subtle'
                         }`}
                         style={{ height: `${bar.total > 0 ? pct : 3}%` }}
                       />
-                      <span className="font-mono text-[11px] font-medium text-ink-muted">
+                      <span
+                        className={`font-mono text-[11px] ${
+                          isSelected ? 'font-bold text-brand-primary-hover' : 'font-medium text-ink-muted'
+                        }`}
+                      >
                         {bar.label}
                       </span>
                     </button>
@@ -733,18 +844,141 @@ export function OwnerDashboard({
             )}
           </section>
 
-          {/* Daily Bookkeeping directly below Revenue Chart */}
+          {/* Selected Day Detail directly below Revenue Chart */}
+          {selectedChartDay ? (
+            <section className="rounded-lg border border-brand-border bg-surface overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-canvas/70 px-5 py-3.5">
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-brand-primary-hover">
+                    Detail Hari Terpilih
+                  </p>
+                  <h3 className="text-base font-bold text-abyssal">
+                    {formatDayHeadingId(selectedChartDay.dateKey)}
+                  </h3>
+                </div>
+                <div className="flex flex-wrap items-center gap-4">
+                  <div className="flex items-center gap-4 text-right text-xs">
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase text-ink-muted">Pendapatan</p>
+                      <p className="font-mono font-bold text-abyssal tabular-nums">
+                        {formatRupiah(selectedChartDay.totalIncome)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase text-ink-muted">Pengeluaran</p>
+                      <p className="font-mono font-bold text-signal-danger tabular-nums">
+                        {selectedChartDay.totalExpense > 0
+                          ? `-${formatRupiah(selectedChartDay.totalExpense)}`
+                          : 'Rp0'}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="text-[10px] font-semibold uppercase text-ink-muted">Bersih</p>
+                      <p className="font-mono font-extrabold text-signal-success tabular-nums">
+                        {selectedChartDay.netBalance < 0 ? '-' : ''}
+                        {formatRupiah(Math.abs(selectedChartDay.netBalance))}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedChartDate(null)}
+                    className="min-h-[32px] rounded-md border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink-muted hover:text-abyssal"
+                  >
+                    Tutup
+                  </button>
+                </div>
+              </div>
+              <div className="p-5 bg-canvas/40">
+                <DayDetailPanel
+                  day={selectedChartDay}
+                  lang={lang}
+                  onOpenSavedReceipt={onOpenSavedReceipt}
+                  onViewReceiptUrl={setActiveReceiptUrl}
+                />
+              </div>
+            </section>
+          ) : (
+            <div className="rounded-lg border border-dashed border-border-subtle bg-surface/60 px-5 py-4 text-center text-xs text-ink-muted">
+              Klik salah satu batang tanggal pada <strong className="text-abyssal">Grafik Pendapatan</strong> di atas untuk melihat detail transaksi pada hari tersebut.
+            </div>
+          )}
+        </div>
+      ) : effectiveSection === 'bookkeeping' ? (
+        <div className="space-y-5">
+          {/* Bookkeeping Month / Year Toolbar */}
+          <div className="rounded-lg border border-border-subtle bg-surface p-4 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-md border border-border-subtle bg-canvas p-1 gap-1">
+                <button
+                  type="button"
+                  onClick={() => setBookkeepingMode('month')}
+                  className={`min-h-[34px] rounded px-3 text-xs font-semibold ${
+                    bookkeepingMode === 'month'
+                      ? 'bg-abyssal text-white'
+                      : 'text-ink-muted hover:text-abyssal'
+                  }`}
+                >
+                  Per Bulan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBookkeepingMode('year')}
+                  className={`min-h-[34px] rounded px-3 text-xs font-semibold ${
+                    bookkeepingMode === 'year'
+                      ? 'bg-abyssal text-white'
+                      : 'text-ink-muted hover:text-abyssal'
+                  }`}
+                >
+                  Per Tahun
+                </button>
+              </div>
+
+              {bookkeepingMode === 'month' ? (
+                <select
+                  aria-label="Pilih bulan pembukuan"
+                  value={bookkeepingMonth}
+                  onChange={(e) => setBookkeepingMonth(e.target.value)}
+                  className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-3 text-xs font-semibold text-abyssal"
+                >
+                  {MONTH_OPTIONS.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
+
+              <select
+                aria-label="Pilih tahun pembukuan"
+                value={bookkeepingYear}
+                onChange={(e) => setBookkeepingYear(e.target.value)}
+                className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-3 font-mono text-xs font-semibold text-abyssal"
+              >
+                {availableYears.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <span className="font-mono text-xs font-medium text-ink-muted">
+              {bookkeepingRange.startKey} – {bookkeepingRange.endKey}
+            </span>
+          </div>
+
           <DailyBookkeepingSection
             lang={lang}
             todayKey={todayKey}
-            startKey={startKey}
-            endKey={endKey}
+            startKey={bookkeepingRange.startKey}
+            endKey={bookkeepingRange.endKey}
+            periodLabel={bookkeepingRange.label}
             transactions={transactions}
             members={members}
             visits={visits}
             ledgerEntries={ledgerEntries}
             cashierExpenses={cashierExpenses}
-            focusedDate={focusedBookkeepingDate}
             onOpenSavedReceipt={onOpenSavedReceipt}
             onViewReceiptUrl={setActiveReceiptUrl}
           />

@@ -75,6 +75,65 @@ test('pembukuan harian mengelompokkan transaksi, member baru, pendapatan, dan pe
   assert.equal(days[1].totalIncome, 200000)
   assert.equal(days[1].totalExpense, 60000)
   assert.equal(days[1].netBalance, 140000)
+  assert.equal(days[1].runningBalance, 140000)
   assert.equal(totals.activeDays, 1)
   assert.equal(totals.netBalance, 140000)
+})
+
+test('total saldo pembukuan terakumulasi harian dan reset otomatis setiap ganti bulan', () => {
+  const { days } = buildDailyBookkeeping({
+    startKey: '2026-12-30',
+    endKey: '2027-01-01',
+    transactions: [
+      {
+        id: 't1',
+        receiptNo: 'INV-1',
+        category: 'Belanja',
+        customerName: 'A',
+        paymentMethod: 'Tunai',
+        totalAmount: 100000,
+        items: [],
+        createdAt: '2026-12-30T03:00:00Z', // 30 Des WIB
+      },
+      {
+        id: 't2',
+        receiptNo: 'INV-2',
+        category: 'Belanja',
+        customerName: 'B',
+        paymentMethod: 'Tunai',
+        totalAmount: 200000,
+        items: [],
+        createdAt: '2026-12-31T03:00:00Z', // 31 Des WIB
+      },
+      {
+        id: 't3',
+        receiptNo: 'INV-3',
+        category: 'Belanja',
+        customerName: 'C',
+        paymentMethod: 'Tunai',
+        totalAmount: 50000,
+        items: [],
+        createdAt: '2027-01-01T03:00:00Z', // 1 Jan WIB
+      },
+    ],
+    ledgerEntries: [
+      {
+        id: 'e1',
+        type: 'expense',
+        title: 'Air',
+        category: 'Operasional',
+        paymentMethod: 'Tunai',
+        amount: 50000,
+        createdAt: '2026-12-31T04:00:00Z', // 31 Des WIB
+      },
+    ],
+  })
+
+  assert.equal(days.length, 3)
+  assert.equal(days[0].dateKey, '2026-12-30')
+  assert.equal(days[0].runningBalance, 100000)
+  assert.equal(days[1].dateKey, '2026-12-31')
+  assert.equal(days[1].runningBalance, 250000) // 100k + (200k - 50k)
+  assert.equal(days[2].dateKey, '2027-01-01')
+  assert.equal(days[2].runningBalance, 50000) // reset di bulan baru
 })

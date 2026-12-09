@@ -149,6 +149,9 @@ export function buildDailyBookkeeping({
     day.totalExpense += amt
   }
 
+  let currentMonthKey = ''
+  let runningMonthBalance = 0
+
   const days = Array.from(dayMap.values())
     .sort((a, b) => (a.dateKey < b.dateKey ? -1 : a.dateKey > b.dateKey ? 1 : 0))
     .map((day) => {
@@ -158,6 +161,15 @@ export function buildDailyBookkeeping({
       day.expenses.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
       day.totalIncome = day.incomeFromTx + day.manualIncomeTotal
       day.netBalance = day.totalIncome - day.totalExpense
+
+      const monthKey = day.dateKey.slice(0, 7)
+      if (monthKey !== currentMonthKey) {
+        currentMonthKey = monthKey
+        runningMonthBalance = 0
+      }
+      runningMonthBalance += day.netBalance
+      day.runningBalance = runningMonthBalance
+
       day.hasActivity =
         day.transactionCount > 0 ||
         day.newMemberCount > 0 ||
