@@ -67,14 +67,14 @@ test('pembukuan harian mengelompokkan transaksi, member baru, pendapatan, dan pe
   })
 
   assert.equal(days.length, 2)
-  assert.equal(days[0].dateKey, '2026-12-07')
-  assert.equal(days[0].transactionCount, 2)
-  assert.equal(days[0].newMemberCount, 1) // legacy migration excluded
-  assert.equal(days[0].totalIncome, 200000)
-  assert.equal(days[0].totalExpense, 60000)
-  assert.equal(days[0].netBalance, 140000)
-  assert.equal(days[1].dateKey, '2026-12-06')
-  assert.equal(days[1].hasActivity, false)
+  assert.equal(days[0].dateKey, '2026-12-06')
+  assert.equal(days[0].hasActivity, false)
+  assert.equal(days[1].dateKey, '2026-12-07')
+  assert.equal(days[1].transactionCount, 2)
+  assert.equal(days[1].newMemberCount, 1) // legacy migration excluded
+  assert.equal(days[1].totalIncome, 200000)
+  assert.equal(days[1].totalExpense, 60000)
+  assert.equal(days[1].netBalance, 140000)
   assert.equal(totals.activeDays, 1)
   assert.equal(totals.netBalance, 140000)
 })

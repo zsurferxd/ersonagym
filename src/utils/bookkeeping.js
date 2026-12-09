@@ -150,7 +150,7 @@ export function buildDailyBookkeeping({
   }
 
   const days = Array.from(dayMap.values())
-    .sort((a, b) => (a.dateKey < b.dateKey ? 1 : -1))
+    .sort((a, b) => (a.dateKey < b.dateKey ? -1 : a.dateKey > b.dateKey ? 1 : 0))
     .map((day) => {
       day.transactions.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
       day.newMembers.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
