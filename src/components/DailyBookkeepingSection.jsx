@@ -58,7 +58,9 @@ export function DailyBookkeepingSection({
   onViewReceiptUrl,
 }) {
   const [onlyActiveDays, setOnlyActiveDays] = useState(false)
+  const [yearlyViewMode, setYearlyViewMode] = useState('monthly') // 'monthly' | 'daily' (used when isMultiMonth)
   const [expandedDays, setExpandedDays] = useState({})
+  const [expandedMonths, setExpandedMonths] = useState({})
   const [printJob, setPrintJob] = useState(null) // { mode: 'summary' | 'detailed', printedAt: string } | null
   const printMode = printJob?.mode || null
 
@@ -114,34 +116,77 @@ export function DailyBookkeepingSection({
   }, [days])
 
   const isMultiMonth = startKey.slice(0, 7) !== endKey.slice(0, 7)
+  const showMonthlyList = isMultiMonth && yearlyViewMode === 'monthly'
 
-  const monthlySummary = useMemo(() => {
+  const monthlyGroups = useMemo(() => {
     if (!isMultiMonth) return []
     const map = new Map()
+    let runningYearBalance = 0
     for (const d of days) {
       const mKey = d.dateKey.slice(0, 7)
       if (!map.has(mKey)) {
         map.set(mKey, {
           monthKey: mKey,
+          dateKey: `${mKey}-01`,
           activeDays: 0,
           transactionCount: 0,
+          newMemberCount: 0,
+          renewCount: 0,
           membershipCount: 0,
           visitorPeopleCount: 0,
           totalIncome: 0,
           totalExpense: 0,
+          netBalance: 0,
           endingBalance: 0,
+          runningYearBalance: 0,
+          hasActivity: false,
+          transactions: [],
+          newMembers: [],
+          manualIncomes: [],
+          expenses: [],
+          byCategory: { tiketHarian: 0, membership: 0, belanja: 0 },
+          byMethod: { Tunai: 0, QRIS: 0, Transfer: 0 },
+          incomeFromTx: 0,
+          manualIncomeTotal: 0,
         })
       }
       const row = map.get(mKey)
-      if (d.hasActivity) row.activeDays += 1
+      if (d.hasActivity) {
+        row.activeDays += 1
+        row.hasActivity = true
+      }
       row.transactionCount += d.transactionCount
+      row.newMemberCount += d.newMemberCount
+      row.renewCount += d.renewCount
       row.membershipCount += d.newMemberCount + d.renewCount
       row.visitorPeopleCount += d.visitorPeopleCount
       row.totalIncome += d.totalIncome
       row.totalExpense += d.totalExpense
+      row.netBalance += d.netBalance
       row.endingBalance = d.runningBalance
+      row.transactions.push(...d.transactions)
+      row.newMembers.push(...d.newMembers)
+      row.manualIncomes.push(...d.manualIncomes)
+      row.expenses.push(...d.expenses)
+      row.byCategory.tiketHarian += d.byCategory.tiketHarian
+      row.byCategory.membership += d.byCategory.membership
+      row.byCategory.belanja += d.byCategory.belanja
+      row.byMethod.Tunai += d.byMethod.Tunai
+      row.byMethod.QRIS += d.byMethod.QRIS
+      row.byMethod.Transfer += d.byMethod.Transfer
+      row.incomeFromTx += d.incomeFromTx
+      row.manualIncomeTotal += d.manualIncomeTotal
     }
-    return Array.from(map.values())
+    const list = Array.from(map.values())
+    for (const row of list) {
+      runningYearBalance += row.netBalance
+      row.runningYearBalance = runningYearBalance
+      row.transactions.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+      row.newMembers.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+      row.manualIncomes.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+      row.expenses.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    }
+    return list
   }, [days, isMultiMonth])
 
   const visibleDays = useMemo(
@@ -149,7 +194,13 @@ export function DailyBookkeepingSection({
     [days, onlyActiveDays]
   )
 
+  const visibleMonths = useMemo(
+    () => (onlyActiveDays ? monthlyGroups.filter((m) => m.hasActivity) : monthlyGroups),
+    [monthlyGroups, onlyActiveDays]
+  )
+
   const isDayOpen = (dateKey) => Boolean(expandedDays[dateKey])
+  const isMonthOpen = (monthKey) => Boolean(expandedMonths[monthKey])
 
   const toggleDay = (dateKey) => {
     setExpandedDays((prev) => ({
@@ -158,7 +209,22 @@ export function DailyBookkeepingSection({
     }))
   }
 
+  const toggleMonth = (monthKey) => {
+    setExpandedMonths((prev) => ({
+      ...prev,
+      [monthKey]: !prev[monthKey],
+    }))
+  }
+
   const expandAllActive = () => {
+    if (showMonthlyList) {
+      const next = {}
+      visibleMonths.forEach((m) => {
+        if (m.hasActivity) next[m.monthKey] = true
+      })
+      setExpandedMonths(next)
+      return
+    }
     const next = {}
     visibleDays.forEach((d) => {
       if (d.hasActivity) next[d.dateKey] = true
@@ -167,6 +233,10 @@ export function DailyBookkeepingSection({
   }
 
   const collapseAll = () => {
+    if (showMonthlyList) {
+      setExpandedMonths({})
+      return
+    }
     const next = {}
     visibleDays.forEach((d) => {
       next[d.dateKey] = false
@@ -182,95 +252,48 @@ export function DailyBookkeepingSection({
 
   return (
     <div className="space-y-4">
-      {/* Monthly Summary Card when viewing Yearly */}
-      {isMultiMonth && monthlySummary.length > 0 ? (
-        <section className="rounded-lg border border-border-subtle bg-surface overflow-hidden">
-          <div className="border-b border-border-subtle px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="text-sm font-bold text-abyssal">Rekap Bulanan ({resolvedPeriodText})</h2>
-              <p className="text-xs text-ink-muted">
-                Total saldo dihitung akumulatif per bulan dan otomatis reset menjadi Rp0 setiap tanggal 1.
-              </p>
-            </div>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-xs">
-              <thead>
-                <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-                  <th className="py-2.5 px-4">Bulan</th>
-                  <th className="py-2.5 px-3 text-right">Transaksi</th>
-                  <th className="py-2.5 px-3 text-right">Membership</th>
-                  <th className="py-2.5 px-3 text-right">Pengunjung Harian</th>
-                  <th className="py-2.5 px-4 text-right">Pendapatan</th>
-                  <th className="py-2.5 px-4 text-right">Pengeluaran</th>
-                  <th className="py-2.5 px-4 text-right">Total Saldo Bulan</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border-subtle">
-                {monthlySummary.map((m) => (
-                  <tr key={m.monthKey} className="hover:bg-canvas/60">
-                    <td className="py-2.5 px-4 font-semibold text-abyssal whitespace-nowrap">
-                      {formatMonthHeading(m.monthKey)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums">{m.transactionCount}</td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums">{m.membershipCount}</td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums">{m.visitorPeopleCount}</td>
-                    <td className="py-2.5 px-4 text-right font-mono font-semibold text-abyssal tabular-nums">
-                      {formatRupiah(m.totalIncome)}
-                    </td>
-                    <td className="py-2.5 px-4 text-right font-mono text-signal-danger tabular-nums">
-                      {m.totalExpense > 0 ? `-${formatRupiah(m.totalExpense)}` : 'Rp0'}
-                    </td>
-                    <td
-                      className={`py-2.5 px-4 text-right font-mono font-extrabold tabular-nums ${
-                        m.endingBalance < 0
-                          ? 'text-signal-danger'
-                          : m.endingBalance > 0
-                            ? 'text-signal-success'
-                            : 'text-ink-muted'
-                      }`}
-                    >
-                      {formatSignedRupiah(m.endingBalance)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr className="border-t-2 border-border-subtle bg-canvas font-bold">
-                  <td className="py-2.5 px-4 text-abyssal">TOTAL {resolvedPeriodText.toUpperCase()}</td>
-                  <td className="py-2.5 px-3 text-right font-mono">{totals.transactionCount}</td>
-                  <td className="py-2.5 px-3 text-right font-mono">
-                    {totals.newMemberCount + totals.renewCount}
-                  </td>
-                  <td className="py-2.5 px-3 text-right font-mono">{totals.visitorPeopleCount}</td>
-                  <td className="py-2.5 px-4 text-right font-mono text-abyssal">
-                    {formatRupiah(totals.totalIncome)}
-                  </td>
-                  <td className="py-2.5 px-4 text-right font-mono text-signal-danger">
-                    {totals.totalExpense > 0 ? `-${formatRupiah(totals.totalExpense)}` : 'Rp0'}
-                  </td>
-                  <td className="py-2.5 px-4 text-right font-mono font-extrabold text-abyssal">
-                    {formatSignedRupiah(totals.netBalance)}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        </section>
-      ) : null}
-
-      {/* Daily Bookkeeping List */}
+      {/* Main Bookkeeping Card */}
       <section className="rounded-lg border border-border-subtle bg-surface overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
           <div>
             <h2 className="text-base font-bold text-abyssal">
-              Pembukuan Harian · {resolvedPeriodText} ({visibleDays.length} hari)
+              {showMonthlyList
+                ? `Pembukuan Bulanan · ${resolvedPeriodText} (${visibleMonths.length} bulan)`
+                : `Pembukuan Harian · ${resolvedPeriodText} (${visibleDays.length} hari)`}
             </h2>
             <p className="text-xs text-ink-muted mt-0.5">
-              Klik baris tanggal untuk membuka detail transaksi. Total Saldo terakumulasi harian &amp; reset tiap awal bulan.
+              {showMonthlyList
+                ? 'Klik baris bulan untuk membuka rincian transaksi bulan tersebut. Total Saldo terakumulasi sepanjang tahun.'
+                : 'Klik baris tanggal untuk membuka detail transaksi. Total Saldo terakumulasi harian & reset tiap awal bulan.'}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {isMultiMonth ? (
+              <div className="inline-flex rounded-md border border-border-subtle bg-canvas p-0.5 gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => setYearlyViewMode('monthly')}
+                  className={`min-h-[30px] rounded px-2.5 text-xs font-semibold ${
+                    yearlyViewMode === 'monthly'
+                      ? 'bg-abyssal text-white'
+                      : 'text-ink-muted hover:text-abyssal'
+                  }`}
+                >
+                  Rekap Per Bulan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setYearlyViewMode('daily')}
+                  className={`min-h-[30px] rounded px-2.5 text-xs font-semibold ${
+                    yearlyViewMode === 'daily'
+                      ? 'bg-abyssal text-white'
+                      : 'text-ink-muted hover:text-abyssal'
+                  }`}
+                >
+                  List Per Hari
+                </button>
+              </div>
+            ) : null}
             <label className="inline-flex items-center gap-2 rounded-md border border-border-subtle bg-canvas px-3 min-h-[34px] text-xs font-semibold text-abyssal cursor-pointer select-none">
               <input
                 type="checkbox"
@@ -278,7 +301,7 @@ export function DailyBookkeepingSection({
                 onChange={(e) => setOnlyActiveDays(e.target.checked)}
                 className="accent-brand-primary"
               />
-              Hanya hari ada aktivitas
+              {showMonthlyList ? 'Hanya bulan ada aktivitas' : 'Hanya hari ada aktivitas'}
             </label>
             <button
               type="button"
@@ -296,7 +319,7 @@ export function DailyBookkeepingSection({
             </button>
             <button
               type="button"
-              disabled={visibleDays.length === 0}
+              disabled={showMonthlyList ? visibleMonths.length === 0 : visibleDays.length === 0}
               onClick={() => startPrint('summary')}
               className="min-h-[34px] rounded-md border border-brand-border bg-brand-tint px-3 text-xs font-semibold text-brand-primary-hover hover:bg-brand-primary hover:text-white disabled:opacity-50"
             >
@@ -304,7 +327,7 @@ export function DailyBookkeepingSection({
             </button>
             <button
               type="button"
-              disabled={visibleDays.length === 0}
+              disabled={showMonthlyList ? visibleMonths.length === 0 : visibleDays.length === 0}
               onClick={() => startPrint('detailed')}
               className="min-h-[34px] rounded-md bg-abyssal px-3 text-xs font-semibold text-white hover:bg-abyssal/90 disabled:opacity-50"
             >
@@ -313,7 +336,129 @@ export function DailyBookkeepingSection({
           </div>
         </div>
 
-        {visibleDays.length === 0 ? (
+        {showMonthlyList ? (
+          visibleMonths.length === 0 ? (
+            <p className="p-8 text-center text-sm text-ink-muted">
+              Tidak ada catatan aktivitas pada tahun ini.
+            </p>
+          ) : (
+            <div className="divide-y divide-border-subtle">
+              {visibleMonths.map((month) => {
+                const isOpen = isMonthOpen(month.monthKey)
+                const isCurrentMonth = month.monthKey === todayKey.slice(0, 7)
+
+                return (
+                  <div key={month.monthKey}>
+                    <button
+                      type="button"
+                      onClick={() => toggleMonth(month.monthKey)}
+                      aria-expanded={isOpen}
+                      className="w-full text-left px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 transition-colors hover:bg-canvas/70"
+                    >
+                      <div className="flex items-start sm:items-center gap-3 min-w-0">
+                        <span
+                          aria-hidden="true"
+                          className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-border-subtle bg-canvas text-xs font-bold text-abyssal transition-transform ${
+                            isOpen ? 'rotate-90' : ''
+                          }`}
+                        >
+                          ›
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`text-sm font-bold ${
+                                month.hasActivity ? 'text-abyssal' : 'text-ink-muted'
+                              }`}
+                            >
+                              {formatMonthHeading(month.monthKey)}
+                            </span>
+                            {isCurrentMonth ? (
+                              <span className="rounded border border-brand-border bg-brand-tint px-1.5 py-0.5 text-[10px] font-bold text-brand-primary-hover">
+                                Bulan Ini
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
+                            {month.hasActivity ? (
+                              <>
+                                {month.activeDays} hari aktif · {month.transactionCount} transaksi ·{' '}
+                                {month.membershipCount} membership
+                                {month.visitorPeopleCount > 0
+                                  ? ` · ${month.visitorPeopleCount} pengunjung harian`
+                                  : ''}
+                              </>
+                            ) : (
+                              'Tidak ada aktivitas'
+                            )}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 lg:w-[540px] lg:shrink-0 lg:text-right pl-9 lg:pl-0">
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                            Pendapatan
+                          </p>
+                          <p className="mt-0.5 font-mono text-xs sm:text-sm font-bold text-abyssal tabular-nums whitespace-nowrap">
+                            {formatRupiah(month.totalIncome)}
+                          </p>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                            Pengeluaran
+                          </p>
+                          <p className="mt-0.5 font-mono text-xs sm:text-sm font-bold text-signal-danger tabular-nums whitespace-nowrap">
+                            {month.totalExpense > 0 ? `-${formatRupiah(month.totalExpense)}` : 'Rp 0'}
+                          </p>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                            Bersih
+                          </p>
+                          <p
+                            className={`mt-0.5 font-mono text-xs sm:text-sm font-bold tabular-nums whitespace-nowrap ${
+                              month.netBalance < 0
+                                ? 'text-signal-danger'
+                                : month.netBalance > 0
+                                  ? 'text-signal-success'
+                                  : 'text-ink-muted'
+                            }`}
+                          >
+                            {formatSignedRupiah(month.netBalance)}
+                          </p>
+                        </div>
+                        <div className="min-w-0">
+                          <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                            Total Saldo
+                          </p>
+                          <p
+                            className={`mt-0.5 font-mono text-xs sm:text-sm font-extrabold tabular-nums whitespace-nowrap ${
+                              month.runningYearBalance < 0 ? 'text-signal-danger' : 'text-abyssal'
+                            }`}
+                          >
+                            {formatSignedRupiah(month.runningYearBalance)}
+                          </p>
+                        </div>
+                      </div>
+                    </button>
+
+                    {isOpen ? (
+                      <div className="border-t border-border-subtle bg-canvas/55 px-5 py-4">
+                        <DayDetailPanel
+                          day={month}
+                          lang={lang}
+                          onOpenSavedReceipt={onOpenSavedReceipt}
+                          onViewReceiptUrl={onViewReceiptUrl}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
+                )
+              })}
+            </div>
+          )
+        ) : visibleDays.length === 0 ? (
           <p className="p-8 text-center text-sm text-ink-muted">
             Tidak ada catatan aktivitas pada periode ini.
           </p>
@@ -329,7 +474,7 @@ export function DailyBookkeepingSection({
                     type="button"
                     onClick={() => toggleDay(day.dateKey)}
                     aria-expanded={isOpen}
-                    className="w-full text-left px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 transition-colors hover:bg-canvas/70"
+                    className="w-full text-left px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 transition-colors hover:bg-canvas/70"
                   >
                     <div className="flex items-start sm:items-center gap-3 min-w-0">
                       <span
@@ -368,29 +513,29 @@ export function DailyBookkeepingSection({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-5 lg:text-right pl-9 lg:pl-0">
-                      <div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 lg:w-[540px] lg:shrink-0 lg:text-right pl-9 lg:pl-0">
+                      <div className="min-w-0">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
                           Pendapatan
                         </p>
-                        <p className="font-mono text-xs sm:text-sm font-bold text-abyssal tabular-nums">
+                        <p className="mt-0.5 font-mono text-xs sm:text-sm font-bold text-abyssal tabular-nums whitespace-nowrap">
                           {formatRupiah(day.totalIncome)}
                         </p>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
                           Pengeluaran
                         </p>
-                        <p className="font-mono text-xs sm:text-sm font-bold text-signal-danger tabular-nums">
-                          {day.totalExpense > 0 ? `-${formatRupiah(day.totalExpense)}` : 'Rp0'}
+                        <p className="mt-0.5 font-mono text-xs sm:text-sm font-bold text-signal-danger tabular-nums whitespace-nowrap">
+                          {day.totalExpense > 0 ? `-${formatRupiah(day.totalExpense)}` : 'Rp 0'}
                         </p>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
                           Bersih
                         </p>
                         <p
-                          className={`font-mono text-xs sm:text-sm font-bold tabular-nums ${
+                          className={`mt-0.5 font-mono text-xs sm:text-sm font-bold tabular-nums whitespace-nowrap ${
                             day.netBalance < 0
                               ? 'text-signal-danger'
                               : day.netBalance > 0
@@ -401,12 +546,12 @@ export function DailyBookkeepingSection({
                           {formatSignedRupiah(day.netBalance)}
                         </p>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
                           Total Saldo
                         </p>
                         <p
-                          className={`font-mono text-xs sm:text-sm font-extrabold tabular-nums ${
+                          className={`mt-0.5 font-mono text-xs sm:text-sm font-extrabold tabular-nums whitespace-nowrap ${
                             day.runningBalance < 0 ? 'text-signal-danger' : 'text-abyssal'
                           }`}
                         >
@@ -526,11 +671,11 @@ export function DailyBookkeepingSection({
                 </div>
 
                 {printMode === 'summary' ? (
-                  /* MODE 1: RINGKAS (Compact Daily List Table with Running Total Saldo) */
+                  /* MODE 1: RINGKAS (Compact Monthly or Daily List Table with Running Total Saldo) */
                   <table className="w-full text-left border-collapse text-[9.5px]">
                     <thead>
                       <tr className="border-y border-slate-700 bg-slate-100 uppercase text-[8px] text-slate-700">
-                        <th className="py-1.5 px-1.5">Tanggal</th>
+                        <th className="py-1.5 px-1.5">{showMonthlyList ? 'Bulan' : 'Tanggal'}</th>
                         <th className="py-1.5 px-1 text-right whitespace-nowrap">Transaksi</th>
                         <th className="py-1.5 px-1 text-right whitespace-nowrap">Membership</th>
                         <th className="py-1.5 px-1 text-right whitespace-nowrap">Pengunjung Harian</th>
@@ -541,34 +686,63 @@ export function DailyBookkeepingSection({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-200">
-                      {visibleDays.map((day) => (
-                        <tr key={day.dateKey} className="break-inside-avoid">
-                          <td className="py-1.5 px-1.5 font-semibold whitespace-nowrap">
-                            {formatDayHeading(day.dateKey)}
-                          </td>
-                          <td className="py-1.5 px-1 text-right font-mono tabular-nums">
-                            {day.transactionCount}
-                          </td>
-                          <td className="py-1.5 px-1 text-right font-mono tabular-nums">
-                            {day.newMemberCount + day.renewCount}
-                          </td>
-                          <td className="py-1.5 px-1 text-right font-mono tabular-nums">
-                            {day.visitorPeopleCount}
-                          </td>
-                          <td className="py-1.5 px-1.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
-                            {formatRupiah(day.totalIncome)}
-                          </td>
-                          <td className="py-1.5 px-1.5 text-right font-mono text-red-700 tabular-nums whitespace-nowrap">
-                            {day.totalExpense > 0 ? `-${formatRupiah(day.totalExpense)}` : 'Rp0'}
-                          </td>
-                          <td className="py-1.5 px-1.5 text-right font-mono tabular-nums whitespace-nowrap">
-                            {formatSignedRupiah(day.netBalance)}
-                          </td>
-                          <td className="py-1.5 px-1.5 text-right font-mono font-bold tabular-nums whitespace-nowrap">
-                            {formatSignedRupiah(day.runningBalance)}
-                          </td>
-                        </tr>
-                      ))}
+                      {showMonthlyList
+                        ? visibleMonths.map((month) => (
+                            <tr key={month.monthKey} className="break-inside-avoid">
+                              <td className="py-1.5 px-1.5 font-semibold whitespace-nowrap">
+                                {formatMonthHeading(month.monthKey)}
+                              </td>
+                              <td className="py-1.5 px-1 text-right font-mono tabular-nums">
+                                {month.transactionCount}
+                              </td>
+                              <td className="py-1.5 px-1 text-right font-mono tabular-nums">
+                                {month.membershipCount}
+                              </td>
+                              <td className="py-1.5 px-1 text-right font-mono tabular-nums">
+                                {month.visitorPeopleCount}
+                              </td>
+                              <td className="py-1.5 px-1.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
+                                {formatRupiah(month.totalIncome)}
+                              </td>
+                              <td className="py-1.5 px-1.5 text-right font-mono text-red-700 tabular-nums whitespace-nowrap">
+                                {month.totalExpense > 0 ? `-${formatRupiah(month.totalExpense)}` : 'Rp 0'}
+                              </td>
+                              <td className="py-1.5 px-1.5 text-right font-mono tabular-nums whitespace-nowrap">
+                                {formatSignedRupiah(month.netBalance)}
+                              </td>
+                              <td className="py-1.5 px-1.5 text-right font-mono font-bold tabular-nums whitespace-nowrap">
+                                {formatSignedRupiah(month.runningYearBalance)}
+                              </td>
+                            </tr>
+                          ))
+                        : visibleDays.map((day) => (
+                            <tr key={day.dateKey} className="break-inside-avoid">
+                              <td className="py-1.5 px-1.5 font-semibold whitespace-nowrap">
+                                {formatDayHeading(day.dateKey)}
+                              </td>
+                              <td className="py-1.5 px-1 text-right font-mono tabular-nums">
+                                {day.transactionCount}
+                              </td>
+                              <td className="py-1.5 px-1 text-right font-mono tabular-nums">
+                                {day.newMemberCount + day.renewCount}
+                              </td>
+                              <td className="py-1.5 px-1 text-right font-mono tabular-nums">
+                                {day.visitorPeopleCount}
+                              </td>
+                              <td className="py-1.5 px-1.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
+                                {formatRupiah(day.totalIncome)}
+                              </td>
+                              <td className="py-1.5 px-1.5 text-right font-mono text-red-700 tabular-nums whitespace-nowrap">
+                                {day.totalExpense > 0 ? `-${formatRupiah(day.totalExpense)}` : 'Rp 0'}
+                              </td>
+                              <td className="py-1.5 px-1.5 text-right font-mono tabular-nums whitespace-nowrap">
+                                {formatSignedRupiah(day.netBalance)}
+                              </td>
+                              <td className="py-1.5 px-1.5 text-right font-mono font-bold tabular-nums whitespace-nowrap">
+                                {formatSignedRupiah(day.runningBalance)}
+                              </td>
+                            </tr>
+                          ))}
                     </tbody>
                     <tfoot>
                       <tr className="border-t-2 border-slate-800 bg-slate-100 font-bold">
@@ -582,15 +756,17 @@ export function DailyBookkeepingSection({
                           {formatRupiah(totals.totalIncome)}
                         </td>
                         <td className="py-1.5 px-1.5 text-right font-mono text-red-700 whitespace-nowrap">
-                          {totals.totalExpense > 0 ? `-${formatRupiah(totals.totalExpense)}` : 'Rp0'}
+                          {totals.totalExpense > 0 ? `-${formatRupiah(totals.totalExpense)}` : 'Rp 0'}
                         </td>
                         <td className="py-1.5 px-1.5 text-right font-mono whitespace-nowrap">
                           {formatSignedRupiah(totals.netBalance)}
                         </td>
                         <td className="py-1.5 px-1.5 text-right font-mono whitespace-nowrap">
-                          {visibleDays.length > 0
-                            ? formatSignedRupiah(visibleDays[visibleDays.length - 1].runningBalance)
-                            : 'Rp0'}
+                          {showMonthlyList
+                            ? formatSignedRupiah(totals.netBalance)
+                            : visibleDays.length > 0
+                              ? formatSignedRupiah(visibleDays[visibleDays.length - 1].runningBalance)
+                              : 'Rp 0'}
                         </td>
                       </tr>
                     </tfoot>
