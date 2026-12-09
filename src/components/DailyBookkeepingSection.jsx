@@ -751,10 +751,10 @@ export function DailyBookkeepingSection({
                     Aktivitas Member
                   </p>
                   <p className="font-mono text-sm font-extrabold text-slate-900 tabular-nums mt-0.5">
-                    {totals.newMemberCount} Baru
+                    {totals.newMemberCount + totals.renewCount} Membership
                   </p>
                   <p className="text-[9px] text-slate-500">
-                    {totals.renewCount} perpanjang · {totals.visitorPeopleCount} pengunjung harian
+                    {totals.visitorPeopleCount} pengunjung harian
                   </p>
                 </div>
               </div>
@@ -789,8 +789,7 @@ export function DailyBookkeepingSection({
                     <tr className="border-y border-slate-700 bg-slate-100 uppercase text-[8.5px] text-slate-700">
                       <th className="py-1.5 px-2">Tanggal</th>
                       <th className="py-1.5 px-1.5 text-right whitespace-nowrap">Transaksi</th>
-                      <th className="py-1.5 px-1.5 text-right whitespace-nowrap">Member Baru</th>
-                      <th className="py-1.5 px-1.5 text-right whitespace-nowrap">Perpanjang</th>
+                      <th className="py-1.5 px-1.5 text-right whitespace-nowrap">Membership</th>
                       <th className="py-1.5 px-1.5 text-right whitespace-nowrap">Pengunjung Harian</th>
                       <th className="py-1.5 px-2 text-right whitespace-nowrap">Pendapatan</th>
                       <th className="py-1.5 px-2 text-right whitespace-nowrap">Pengeluaran</th>
@@ -807,10 +806,7 @@ export function DailyBookkeepingSection({
                           {day.transactionCount}
                         </td>
                         <td className="py-1.5 px-1.5 text-right font-mono tabular-nums">
-                          {day.newMemberCount}
-                        </td>
-                        <td className="py-1.5 px-1.5 text-right font-mono tabular-nums">
-                          {day.renewCount}
+                          {day.newMemberCount + day.renewCount}
                         </td>
                         <td className="py-1.5 px-1.5 text-right font-mono tabular-nums">
                           {day.visitorPeopleCount}
@@ -832,8 +828,9 @@ export function DailyBookkeepingSection({
                     <tr className="border-t-2 border-slate-800 bg-slate-100 font-bold">
                       <td className="py-1.5 px-2">TOTAL</td>
                       <td className="py-1.5 px-1.5 text-right font-mono">{totals.transactionCount}</td>
-                      <td className="py-1.5 px-1.5 text-right font-mono">{totals.newMemberCount}</td>
-                      <td className="py-1.5 px-1.5 text-right font-mono">{totals.renewCount}</td>
+                      <td className="py-1.5 px-1.5 text-right font-mono">
+                        {totals.newMemberCount + totals.renewCount}
+                      </td>
                       <td className="py-1.5 px-1.5 text-right font-mono">{totals.visitorPeopleCount}</td>
                       <td className="py-1.5 px-2 text-right font-mono">{formatRupiah(totals.totalIncome)}</td>
                       <td className="py-1.5 px-2 text-right font-mono text-red-700">
@@ -867,7 +864,7 @@ export function DailyBookkeepingSection({
                             </span>
                             <span className="ml-2 text-[10px] text-slate-600">
                               {day.hasActivity
-                                ? `${day.transactionCount} transaksi · ${day.newMemberCount} member baru · ${day.renewCount} perpanjang · ${day.visitorPeopleCount} pengunjung harian`
+                                ? `${day.transactionCount} transaksi · ${day.newMemberCount + day.renewCount} membership · ${day.visitorPeopleCount} pengunjung harian`
                                 : 'Tidak ada aktivitas'}
                             </span>
                           </div>
