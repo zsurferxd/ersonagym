@@ -754,7 +754,7 @@ export function DailyBookkeepingSection({
                     {totals.newMemberCount} Baru
                   </p>
                   <p className="text-[9px] text-slate-500">
-                    {totals.renewCount} perpanjang · {totals.visitorPeopleCount} harian
+                    {totals.renewCount} perpanjang · {totals.visitorPeopleCount} pengunjung harian
                   </p>
                 </div>
               </div>
@@ -765,7 +765,7 @@ export function DailyBookkeepingSection({
                   <span className="font-bold uppercase text-slate-600">Sumber Pendapatan: </span>
                   <span className="font-mono">
                     Membership {formatRupiah(rangeBreakdown.membership)} · Kasir{' '}
-                    {formatRupiah(rangeBreakdown.belanja)} · Harian{' '}
+                    {formatRupiah(rangeBreakdown.belanja)} · Pengunjung Harian{' '}
                     {formatRupiah(rangeBreakdown.tiketHarian)}
                     {rangeBreakdown.manualIncome > 0
                       ? ` · Manual ${formatRupiah(rangeBreakdown.manualIncome)}`
@@ -786,15 +786,15 @@ export function DailyBookkeepingSection({
                 /* MODE 1: RINGKAS (Compact Daily List Table) */
                 <table className="w-full text-left border-collapse text-[10px]">
                   <thead>
-                    <tr className="border-y border-slate-700 bg-slate-100 uppercase text-[9px] text-slate-700">
+                    <tr className="border-y border-slate-700 bg-slate-100 uppercase text-[8.5px] text-slate-700">
                       <th className="py-1.5 px-2">Tanggal</th>
-                      <th className="py-1.5 px-1.5 text-right">Trx</th>
-                      <th className="py-1.5 px-1.5 text-right">Baru</th>
-                      <th className="py-1.5 px-1.5 text-right">Perp.</th>
-                      <th className="py-1.5 px-1.5 text-right">Harian</th>
-                      <th className="py-1.5 px-2 text-right">Pendapatan</th>
-                      <th className="py-1.5 px-2 text-right">Pengeluaran</th>
-                      <th className="py-1.5 px-2 text-right">Bersih</th>
+                      <th className="py-1.5 px-1.5 text-right whitespace-nowrap">Transaksi</th>
+                      <th className="py-1.5 px-1.5 text-right whitespace-nowrap">Member Baru</th>
+                      <th className="py-1.5 px-1.5 text-right whitespace-nowrap">Perpanjang</th>
+                      <th className="py-1.5 px-1.5 text-right whitespace-nowrap">Pengunjung Harian</th>
+                      <th className="py-1.5 px-2 text-right whitespace-nowrap">Pendapatan</th>
+                      <th className="py-1.5 px-2 text-right whitespace-nowrap">Pengeluaran</th>
+                      <th className="py-1.5 px-2 text-right whitespace-nowrap">Bersih</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200">
@@ -867,7 +867,7 @@ export function DailyBookkeepingSection({
                             </span>
                             <span className="ml-2 text-[10px] text-slate-600">
                               {day.hasActivity
-                                ? `${day.transactionCount} trx · ${day.newMemberCount} baru · ${day.renewCount} perp. · ${day.visitorPeopleCount} harian`
+                                ? `${day.transactionCount} transaksi · ${day.newMemberCount} member baru · ${day.renewCount} perpanjang · ${day.visitorPeopleCount} pengunjung harian`
                                 : 'Tidak ada aktivitas'}
                             </span>
                           </div>
@@ -893,7 +893,7 @@ export function DailyBookkeepingSection({
                             <div className="flex flex-wrap justify-between gap-2 text-[9px] text-slate-600 border-b border-slate-200 pb-1">
                               <span>
                                 <strong>Sumber:</strong> Membership {formatRupiah(day.byCategory.membership)} · Kasir{' '}
-                                {formatRupiah(day.byCategory.belanja)} · Harian{' '}
+                                {formatRupiah(day.byCategory.belanja)} · Pengunjung Harian{' '}
                                 {formatRupiah(day.byCategory.tiketHarian)}
                                 {day.manualIncomeTotal > 0
                                   ? ` · Manual ${formatRupiah(day.manualIncomeTotal)}`
