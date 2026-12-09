@@ -26,6 +26,12 @@ import { t } from '../utils/i18n'
 import { useHistoryBack } from '../utils/useHistoryBack'
 import { useTodayKey } from '../utils/useTodayKey'
 
+const THREE_MONTH_PROMO_PRICE = 400000
+
+function getThreeMonthPromoDiscount(monthlyPrice) {
+  return Math.max(0, 3 * Number(monthlyPrice || 0) - THREE_MONTH_PROMO_PRICE)
+}
+
 function buildRenewFormDefaults(member, todayKey) {
   const oldEndKey = getLocalDateKey(member.endDate)
   const defaultStart = oldEndKey > todayKey ? oldEndKey : todayKey
@@ -713,7 +719,17 @@ export function MembersPage({
                     value={newForm.months}
                     onChange={(e) => {
                       const value = e.target.value
-                      setNewForm((p) => ({ ...p, months: value === 'custom' ? value : Number(value) }))
+                      const nextMonths = value === 'custom' ? value : Number(value)
+                      const promoDisc = String(getThreeMonthPromoDiscount(monthlyPrice))
+                      setNewForm((p) => {
+                        let nextDiscount = p.discount
+                        if (nextMonths === 3) {
+                          nextDiscount = promoDisc
+                        } else if (p.months === 3 && String(p.discount) === promoDisc) {
+                          nextDiscount = ''
+                        }
+                        return { ...p, months: nextMonths, discount: nextDiscount }
+                      })
                     }}
                     className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm font-medium text-abyssal"
                   >
@@ -726,6 +742,10 @@ export function MembersPage({
                   </select>
                   {isCustomDuration ? (
                     <p className="mt-1 text-xs text-ink-muted">Tarif 1 bulan. Diskon bisa diisi manual.</p>
+                  ) : newForm.months === 3 && getThreeMonthPromoDiscount(monthlyPrice) > 0 ? (
+                    <p className="mt-1 text-xs font-medium text-emerald-700">
+                      Paket 3 bulan otomatis diskon menjadi {formatRupiah(THREE_MONTH_PROMO_PRICE)}.
+                    </p>
                   ) : null}
                 </div>
               ) : null}
@@ -1609,7 +1629,19 @@ export function MembersPage({
                   <select
                     id={`${formId}-rmonths`}
                     value={renewForm.months}
-                    onChange={(e) => setRenewForm((p) => ({ ...p, months: Number(e.target.value) }))}
+                    onChange={(e) => {
+                      const nextMonths = Number(e.target.value)
+                      const promoDisc = String(getThreeMonthPromoDiscount(monthlyPrice))
+                      setRenewForm((p) => {
+                        let nextDiscount = p.discount
+                        if (nextMonths === 3) {
+                          nextDiscount = promoDisc
+                        } else if (p.months === 3 && String(p.discount) === promoDisc) {
+                          nextDiscount = ''
+                        }
+                        return { ...p, months: nextMonths, discount: nextDiscount }
+                      })
+                    }}
                     className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
                   >
                     {[1, 2, 3, 6, 12].map((m) => (
@@ -1618,6 +1650,11 @@ export function MembersPage({
                       </option>
                     ))}
                   </select>
+                  {renewForm.months === 3 && getThreeMonthPromoDiscount(monthlyPrice) > 0 ? (
+                    <p className="mt-1 text-[11px] font-medium text-emerald-700">
+                      Otomatis diskon jadi {formatRupiah(THREE_MONTH_PROMO_PRICE)}.
+                    </p>
+                  ) : null}
                 </div>
 
                 <div>
