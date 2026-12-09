@@ -29,8 +29,10 @@ export function canDeleteNewMember(member) {
 }
 
 export function canDeleteMembershipPeriod(period) {
-  if (!period?.id || period.actionType !== 'renew' || !period.createdAt) return false
-  const createdMs = new Date(period.createdAt).getTime()
+  if (!period || period.actionType !== 'renew') return false
+  const refTime = period.createdAt || period.startDate
+  if (!refTime) return false
+  const createdMs = new Date(refTime).getTime()
   if (Number.isNaN(createdMs)) return false
   const diff = Date.now() - createdMs
   return diff >= -5 * 60 * 1000 && diff < 5 * DAY_MS
@@ -309,9 +311,11 @@ export const memberRepo = {
     return true
   },
 
-  async deleteMembershipPeriod(periodId) {
+  async deleteMembershipPeriod({ memberId, periodId = null, historyIndex = null }) {
     const { error } = await supabase.rpc('delete_membership_period_atomic', {
+      p_member_id: memberId,
       p_period_id: periodId,
+      p_history_index: historyIndex,
     })
     if (error) throw new Error(error.message || 'Gagal menghapus perpanjangan member.')
     return true

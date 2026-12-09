@@ -206,12 +206,16 @@ export function MemberDetailModal({
     }
   }
 
-  const handleDeletePeriod = async (periodId) => {
+  const handleDeletePeriod = async (period) => {
     if (!onDeletePeriod) return
-    setDeletingPeriodId(periodId)
+    setDeletingPeriodId(period.id)
     setFeedback({ type: '', text: '' })
     try {
-      await onDeletePeriod(periodId)
+      await onDeletePeriod({
+        memberId: member.id,
+        periodId: period.source === 'period' ? period.periodId : null,
+        historyIndex: period.source === 'history' ? period.historyIndex : null,
+      })
       setConfirmDeletePeriodId(null)
       setFeedback({
         type: 'success',
@@ -226,10 +230,18 @@ export function MemberDetailModal({
 
   const periodsToShow =
     Array.isArray(member.membershipPeriods) && member.membershipPeriods.length > 0
-      ? member.membershipPeriods
+      ? member.membershipPeriods.map((p) => ({
+          ...p,
+          source: 'period',
+          periodId: p.id,
+          historyIndex: null,
+        }))
       : (member.membershipHistory || []).map((hist, idx) => ({
-          id: `${hist.startDate}-${idx}`,
-          actionType: hist.note?.toLowerCase().includes('perpanjang') ? 'renew' : 'new',
+          id: `hist-${idx}-${hist.startDate || ''}`,
+          source: 'history',
+          periodId: null,
+          historyIndex: idx,
+          actionType: idx > 0 || hist.note?.toLowerCase().includes('perpanjang') ? 'renew' : 'new',
           months: hist.months || 1,
           startDate: hist.startDate,
           endDate: hist.endDate,
@@ -237,7 +249,7 @@ export function MemberDetailModal({
           paymentMethod: '-',
           recordedByName: member.createdByName || '',
           notes: hist.note || 'Membership',
-          createdAt: hist.startDate,
+          createdAt: hist.createdAt || hist.startDate,
         }))
 
   return (
@@ -686,12 +698,10 @@ export function MemberDetailModal({
               {!member.isFree ? (
                 <ul className="max-h-56 overflow-y-auto divide-y divide-border-subtle rounded-md border border-border-subtle bg-surface">
                   {periodsToShow.map((period) => {
-                    const hasRealPeriods =
-                      Array.isArray(member.membershipPeriods) && member.membershipPeriods.length > 1
                     const canDeletePeriod =
                       canEditMembers &&
                       Boolean(onDeletePeriod) &&
-                      hasRealPeriods &&
+                      periodsToShow.length > 1 &&
                       canDeleteMembershipPeriod(period)
                     const isConfirming = confirmDeletePeriodId === period.id
                     const isDeleting = deletingPeriodId === period.id
@@ -751,7 +761,7 @@ export function MemberDetailModal({
                               <button
                                 type="button"
                                 disabled={isDeleting}
-                                onClick={() => handleDeletePeriod(period.id)}
+                                onClick={() => handleDeletePeriod(period)}
                                 className="min-h-[28px] rounded bg-signal-danger px-2.5 text-[11px] font-semibold text-white disabled:opacity-60"
                               >
                                 {isDeleting ? t(lang, 'saving') : 'Ya, Hapus'}
