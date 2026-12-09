@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { buildDailyBookkeeping } from '../utils/bookkeeping'
 import { formatDate, formatDateTime, formatRupiah } from '../utils/formatters'
@@ -193,6 +193,33 @@ export function DailyBookkeepingSection({
     () => (onlyActiveDays ? days.filter((d) => d.hasActivity) : days),
     [days, onlyActiveDays]
   )
+
+  const visibleDaysByMonth = useMemo(() => {
+    const groups = []
+    const byKey = new Map()
+    for (const day of visibleDays) {
+      const mKey = day.dateKey.slice(0, 7)
+      let group = byKey.get(mKey)
+      if (!group) {
+        group = {
+          monthKey: mKey,
+          days: [],
+          activeDays: 0,
+          totalIncome: 0,
+          totalExpense: 0,
+          netBalance: 0,
+        }
+        byKey.set(mKey, group)
+        groups.push(group)
+      }
+      group.days.push(day)
+      if (day.hasActivity) group.activeDays += 1
+      group.totalIncome += day.totalIncome
+      group.totalExpense += day.totalExpense
+      group.netBalance += day.netBalance
+    }
+    return groups
+  }, [visibleDays])
 
   const visibleMonths = useMemo(
     () => (onlyActiveDays ? monthlyGroups.filter((m) => m.hasActivity) : monthlyGroups),
@@ -462,6 +489,160 @@ export function DailyBookkeepingSection({
           <p className="p-8 text-center text-sm text-ink-muted">
             Tidak ada catatan aktivitas pada periode ini.
           </p>
+        ) : isMultiMonth ? (
+          <div className="bg-canvas/55 py-4 px-4 space-y-5">
+            {visibleDaysByMonth.map((group) => (
+              <div
+                key={group.monthKey}
+                className="rounded-lg border border-border-subtle bg-surface overflow-hidden"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border-subtle bg-canvas px-5 py-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-extrabold uppercase tracking-wider text-abyssal">
+                      {formatMonthHeading(group.monthKey)}
+                    </span>
+                    <span className="text-[11px] text-ink-muted tabular-nums">
+                      ({group.days.length} hari · {group.activeDays} aktif)
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] tabular-nums">
+                    <span className="text-abyssal">
+                      Masuk: <strong>{formatRupiah(group.totalIncome)}</strong>
+                    </span>
+                    <span className="text-signal-danger">
+                      Keluar:{' '}
+                      <strong>
+                        {group.totalExpense > 0 ? `-${formatRupiah(group.totalExpense)}` : 'Rp 0'}
+                      </strong>
+                    </span>
+                    <span
+                      className={
+                        group.netBalance < 0
+                          ? 'text-signal-danger'
+                          : group.netBalance > 0
+                            ? 'text-signal-success'
+                            : 'text-ink-muted'
+                      }
+                    >
+                      Bersih: <strong>{formatSignedRupiah(group.netBalance)}</strong>
+                    </span>
+                  </div>
+                </div>
+                <div className="divide-y divide-border-subtle">
+                  {group.days.map((day) => {
+                    const isOpen = isDayOpen(day.dateKey)
+                    const isToday = day.dateKey === todayKey
+
+                    return (
+                      <div key={day.dateKey} id={`bookkeeping-day-${day.dateKey}`}>
+                        <button
+                          type="button"
+                          onClick={() => toggleDay(day.dateKey)}
+                          aria-expanded={isOpen}
+                          className="w-full text-left px-5 py-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 transition-colors hover:bg-canvas/70"
+                        >
+                          <div className="flex items-start sm:items-center gap-3 min-w-0">
+                            <span
+                              aria-hidden="true"
+                              className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-border-subtle bg-canvas text-xs font-bold text-abyssal transition-transform ${
+                                isOpen ? 'rotate-90' : ''
+                              }`}
+                            >
+                              ›
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`text-sm font-bold ${
+                                    day.hasActivity ? 'text-abyssal' : 'text-ink-muted'
+                                  }`}
+                                >
+                                  {formatDayHeading(day.dateKey)}
+                                </span>
+                                {isToday ? (
+                                  <span className="rounded border border-brand-border bg-brand-tint px-1.5 py-0.5 text-[10px] font-bold text-brand-primary-hover">
+                                    Hari Ini
+                                  </span>
+                                ) : null}
+                              </div>
+                              <p className="mt-0.5 text-xs text-ink-muted tabular-nums">
+                                {day.hasActivity ? (
+                                  <>
+                                    {day.transactionCount} transaksi · {day.newMemberCount + day.renewCount} membership
+                                    {day.visitorPeopleCount > 0 ? ` · ${day.visitorPeopleCount} pengunjung harian` : ''}
+                                  </>
+                                ) : (
+                                  'Tidak ada aktivitas'
+                                )}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 lg:w-[540px] lg:shrink-0 lg:text-right pl-9 lg:pl-0">
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                                Pendapatan
+                              </p>
+                              <p className="mt-0.5 font-mono text-xs sm:text-sm font-bold text-abyssal tabular-nums whitespace-nowrap">
+                                {formatRupiah(day.totalIncome)}
+                              </p>
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                                Pengeluaran
+                              </p>
+                              <p className="mt-0.5 font-mono text-xs sm:text-sm font-bold text-signal-danger tabular-nums whitespace-nowrap">
+                                {day.totalExpense > 0 ? `-${formatRupiah(day.totalExpense)}` : 'Rp 0'}
+                              </p>
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                                Bersih
+                              </p>
+                              <p
+                                className={`mt-0.5 font-mono text-xs sm:text-sm font-bold tabular-nums whitespace-nowrap ${
+                                  day.netBalance < 0
+                                    ? 'text-signal-danger'
+                                    : day.netBalance > 0
+                                      ? 'text-signal-success'
+                                      : 'text-ink-muted'
+                                }`}
+                              >
+                                {formatSignedRupiah(day.netBalance)}
+                              </p>
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-[10px] font-semibold uppercase tracking-wider text-ink-muted">
+                                Total Saldo
+                              </p>
+                              <p
+                                className={`mt-0.5 font-mono text-xs sm:text-sm font-extrabold tabular-nums whitespace-nowrap ${
+                                  day.runningBalance < 0 ? 'text-signal-danger' : 'text-abyssal'
+                                }`}
+                              >
+                                {formatSignedRupiah(day.runningBalance)}
+                              </p>
+                            </div>
+                          </div>
+                        </button>
+
+                        {isOpen ? (
+                          <div className="border-t border-border-subtle bg-canvas/55 px-5 py-4">
+                            <DayDetailPanel
+                              day={day}
+                              lang={lang}
+                              onOpenSavedReceipt={onOpenSavedReceipt}
+                              onViewReceiptUrl={onViewReceiptUrl}
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
         ) : (
           <div className="divide-y divide-border-subtle">
             {visibleDays.map((day) => {
@@ -715,7 +896,65 @@ export function DailyBookkeepingSection({
                               </td>
                             </tr>
                           ))
-                        : visibleDays.map((day) => (
+                        : isMultiMonth
+                          ? visibleDaysByMonth.map((group, groupIdx) => (
+                              <Fragment key={group.monthKey}>
+                                {groupIdx > 0 ? (
+                                  <tr className="border-0">
+                                    <td colSpan={8} className="h-3 border-0 bg-white p-0" />
+                                  </tr>
+                                ) : null}
+                                <tr className="border-y border-slate-500 bg-slate-100 break-after-avoid">
+                                  <td colSpan={4} className="py-1.5 px-1.5 font-extrabold uppercase tracking-wider text-[9px] text-slate-800">
+                                    {formatMonthHeading(group.monthKey)}
+                                    <span className="ml-1.5 font-normal normal-case text-slate-500">
+                                      ({group.activeDays} hari aktif)
+                                    </span>
+                                  </td>
+                                  <td className="py-1.5 px-1.5 text-right font-mono font-bold tabular-nums whitespace-nowrap text-slate-900">
+                                    {formatRupiah(group.totalIncome)}
+                                  </td>
+                                  <td className="py-1.5 px-1.5 text-right font-mono font-bold tabular-nums whitespace-nowrap text-red-700">
+                                    {group.totalExpense > 0 ? `-${formatRupiah(group.totalExpense)}` : 'Rp 0'}
+                                  </td>
+                                  <td className="py-1.5 px-1.5 text-right font-mono font-bold tabular-nums whitespace-nowrap text-slate-900">
+                                    {formatSignedRupiah(group.netBalance)}
+                                  </td>
+                                  <td className="py-1.5 px-1.5 text-right font-mono text-[8.5px] text-slate-500 whitespace-nowrap">
+                                    Reset bulanan
+                                  </td>
+                                </tr>
+                                {group.days.map((day) => (
+                                  <tr key={day.dateKey} className="break-inside-avoid">
+                                    <td className="py-1.5 px-1.5 font-semibold whitespace-nowrap">
+                                      {formatDayHeading(day.dateKey)}
+                                    </td>
+                                    <td className="py-1.5 px-1 text-right font-mono tabular-nums">
+                                      {day.transactionCount}
+                                    </td>
+                                    <td className="py-1.5 px-1 text-right font-mono tabular-nums">
+                                      {day.newMemberCount + day.renewCount}
+                                    </td>
+                                    <td className="py-1.5 px-1 text-right font-mono tabular-nums">
+                                      {day.visitorPeopleCount}
+                                    </td>
+                                    <td className="py-1.5 px-1.5 text-right font-mono font-semibold tabular-nums whitespace-nowrap">
+                                      {formatRupiah(day.totalIncome)}
+                                    </td>
+                                    <td className="py-1.5 px-1.5 text-right font-mono text-red-700 tabular-nums whitespace-nowrap">
+                                      {day.totalExpense > 0 ? `-${formatRupiah(day.totalExpense)}` : 'Rp 0'}
+                                    </td>
+                                    <td className="py-1.5 px-1.5 text-right font-mono tabular-nums whitespace-nowrap">
+                                      {formatSignedRupiah(day.netBalance)}
+                                    </td>
+                                    <td className="py-1.5 px-1.5 text-right font-mono font-bold tabular-nums whitespace-nowrap">
+                                      {formatSignedRupiah(day.runningBalance)}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </Fragment>
+                            ))
+                          : visibleDays.map((day) => (
                             <tr key={day.dateKey} className="break-inside-avoid">
                               <td className="py-1.5 px-1.5 font-semibold whitespace-nowrap">
                                 {formatDayHeading(day.dateKey)}
@@ -774,17 +1013,53 @@ export function DailyBookkeepingSection({
                 ) : (
                   /* MODE 2: RINCI (Compact Per-Day Breakdown with Item Details & Running Total Saldo) */
                   <div className="space-y-2.5">
-                    {visibleDays.map((day) => {
+                    {visibleDays.map((day, dayIdx) => {
+                      const prevMonthKey = dayIdx > 0 ? visibleDays[dayIdx - 1].dateKey.slice(0, 7) : null
+                      const currentMonthKey = day.dateKey.slice(0, 7)
+                      const showMonthBanner = isMultiMonth && currentMonthKey !== prevMonthKey
+                      const monthSummary = showMonthBanner
+                        ? visibleDaysByMonth.find((g) => g.monthKey === currentMonthKey)
+                        : null
                       const membershipTxs = day.transactions.filter((tx) => tx.category === 'Membership')
                       const posTxs = day.transactions.filter((tx) => tx.category === 'Belanja')
                       const dailyTxs = day.transactions.filter((tx) => tx.category === 'Tiket Harian')
                       const freeNewMembers = day.newMembers.filter((m) => m.isFree)
 
                       return (
-                        <div
-                          key={day.dateKey}
-                          className="rounded border border-slate-300 overflow-hidden break-inside-avoid"
-                        >
+                        <Fragment key={day.dateKey}>
+                          {showMonthBanner ? (
+                            <div
+                              className={`flex flex-wrap items-center justify-between gap-2 rounded border-l-4 border-slate-800 bg-slate-100 px-3 py-1.5 break-after-avoid ${
+                                dayIdx > 0 ? 'mt-5' : ''
+                              }`}
+                            >
+                              <div className="font-extrabold uppercase tracking-wider text-[10px] text-slate-900">
+                                {formatMonthHeading(currentMonthKey)}
+                                {monthSummary ? (
+                                  <span className="ml-2 font-normal normal-case text-slate-600">
+                                    ({monthSummary.activeDays} hari aktif)
+                                  </span>
+                                ) : null}
+                              </div>
+                              {monthSummary ? (
+                                <div className="font-mono text-[9.5px] tabular-nums text-slate-700">
+                                  Masuk: <strong>{formatRupiah(monthSummary.totalIncome)}</strong>
+                                  <span className="mx-1.5 text-slate-400">|</span>
+                                  Keluar:{' '}
+                                  <strong className="text-red-700">
+                                    {monthSummary.totalExpense > 0
+                                      ? `-${formatRupiah(monthSummary.totalExpense)}`
+                                      : 'Rp 0'}
+                                  </strong>
+                                  <span className="mx-1.5 text-slate-400">|</span>
+                                  Bersih: <strong>{formatSignedRupiah(monthSummary.netBalance)}</strong>
+                                </div>
+                              ) : null}
+                            </div>
+                          ) : null}
+                          <div
+                            className="rounded border border-slate-300 overflow-hidden break-inside-avoid"
+                          >
                           <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-100 border-b border-slate-300 px-2.5 py-1.5">
                             <div>
                               <span className="font-bold text-[11px]">
@@ -984,6 +1259,7 @@ export function DailyBookkeepingSection({
                             </div>
                           ) : null}
                         </div>
+                        </Fragment>
                       )
                     })}
                   </div>
