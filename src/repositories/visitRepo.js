@@ -7,6 +7,7 @@ function mapVisit(row) {
   return {
     id: row.id,
     visitorName: row.visitor_name,
+    note: row.note || '',
     qty: row.qty,
     unitPrice: row.unit_price,
     discountAmount: Number(row.discount_amount) || 0,
@@ -30,7 +31,7 @@ export const visitRepo = {
       supabase
         .from('visits')
         .select(
-          'id, visitor_name, qty, unit_price, discount_amount, total_amount, items, payment_method, qris_proof_url, visited_at, shift_id, recorded_by, recorded_by_name'
+          'id, visitor_name, note, qty, unit_price, discount_amount, total_amount, items, payment_method, qris_proof_url, visited_at, shift_id, recorded_by, recorded_by_name'
         )
         .is('deleted_at', null)
         .order('visited_at', { ascending: false })
@@ -56,7 +57,7 @@ export const visitRepo = {
     )
   },
 
-  async createWalkIn({ requestId, visitorName, qty = 1, breakdown = null, paymentMethod, qrisProofWebp = null, discountAmount = 0 }) {
+  async createWalkIn({ requestId, visitorName, note = '', qty = 1, breakdown = null, paymentMethod, qrisProofWebp = null, discountAmount = 0 }) {
     const count = Math.max(1, Math.round(Number(qty) || 1))
     const labelName = visitorName?.trim() || 'Pengunjung Harian'
 
@@ -67,6 +68,7 @@ export const visitRepo = {
     const { data, error } = await supabase.rpc('create_walkin_atomic', {
       p_request_id: requestId,
       p_visitor_name: labelName,
+      p_note: note?.trim() || '',
       p_qty: count,
       p_payment_method: paymentMethod,
       p_qris_proof_url: qrisProofUrl,

@@ -344,19 +344,16 @@ export function OwnerDashboard({
   }, [todayKey, transactions, ledgerEntries])
 
   const bookkeepingRange = useMemo(() => {
-    const curYear = todayKey.slice(0, 4)
-    const curMonth = todayKey.slice(5, 7)
     if (bookkeepingMode === 'year') {
       const start = `${bookkeepingYear}-01-01`
-      const end = bookkeepingYear === curYear ? todayKey : `${bookkeepingYear}-12-31`
+      const end = `${bookkeepingYear}-12-31`
       return { startKey: start, endKey: end, label: `Tahun ${bookkeepingYear}` }
     }
     const start = `${bookkeepingYear}-${bookkeepingMonth}-01`
-    const monthEnd = `${bookkeepingYear}-${bookkeepingMonth}-${getLastDayOfMonth(bookkeepingYear, bookkeepingMonth)}`
-    const end = bookkeepingYear === curYear && bookkeepingMonth === curMonth ? todayKey : monthEnd
+    const end = `${bookkeepingYear}-${bookkeepingMonth}-${getLastDayOfMonth(bookkeepingYear, bookkeepingMonth)}`
     const monthName = MONTH_OPTIONS.find((m) => m.value === bookkeepingMonth)?.label || bookkeepingMonth
     return { startKey: start, endKey: end, label: `${monthName} ${bookkeepingYear}` }
-  }, [bookkeepingMode, bookkeepingYear, bookkeepingMonth, todayKey])
+  }, [bookkeepingMode, bookkeepingYear, bookkeepingMonth])
 
   const selectedChartBar = useMemo(
     () => series.find((b) => b.key === selectedChartBarKey) || null,

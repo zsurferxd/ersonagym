@@ -66,6 +66,7 @@ export function VisitorsPage({
   const todayKey = useTodayKey()
   const prevTodayRef = useRef(todayKey)
   const [visitorName, setVisitorName] = useState('')
+  const [note, setNote] = useState('')
   const [qty, setQty] = useState(1)
   const [categoryQty, setCategoryQty] = useState({})
   const [discountInput, setDiscountInput] = useState('')
@@ -155,6 +156,7 @@ export function VisitorsPage({
     return base.filter(
       (v) =>
         (v.visitorName || '').toLowerCase().includes(q) ||
+        (v.note || '').toLowerCase().includes(q) ||
         (v.recordedByName || '').toLowerCase().includes(q) ||
         (v.paymentMethod || '').toLowerCase().includes(q)
     )
@@ -196,6 +198,7 @@ export function VisitorsPage({
         const res = await visitRepo.createWalkIn({
           requestId,
           visitorName: labelName,
+          note: note.trim(),
           qty: count,
           breakdown: hasCategories
             ? breakdown.map((line) => ({ categoryId: line.categoryId, qty: line.qty }))
@@ -205,6 +208,7 @@ export function VisitorsPage({
           discountAmount: discount,
         })
         setVisitorName('')
+        setNote('')
         setQty(1)
         setCategoryQty({})
         setDiscountInput('')
@@ -352,6 +356,20 @@ export function VisitorsPage({
             />
           </div>
 
+          <div>
+            <label htmlFor={`${formId}-note`} className="block text-xs font-semibold text-abyssal mb-1">
+              Keterangan (opsional)
+            </label>
+            <input
+              id={`${formId}-note`}
+              type="text"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Contoh: Tamu warga, promo, bawa teman..."
+              className="w-full min-h-[42px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+            />
+          </div>
+
           <div className="flex items-center justify-between rounded-md border border-border-subtle bg-canvas px-4 py-3">
             <span className="text-xs font-semibold text-ink-muted">{t(lang, 'total')}</span>
             <div className="text-right">
@@ -436,7 +454,7 @@ export function VisitorsPage({
             aria-label="Cari nama pengunjung"
             value={visitSearch}
             onChange={(e) => setVisitSearch(e.target.value)}
-            placeholder="Cari nama pengunjung atau staf..."
+            placeholder="Cari nama pengunjung, keterangan, atau staf..."
             className="w-full sm:w-64 min-h-[36px] rounded-md border border-border-subtle bg-white px-3 text-xs text-abyssal"
           />
           <input
@@ -469,6 +487,7 @@ export function VisitorsPage({
                 <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                   <th className="py-3 px-4">{t(lang, 'time')}</th>
                   <th className="py-3 px-4">{t(lang, 'name')}</th>
+                  <th className="py-3 px-4">Keterangan</th>
                   <th className="py-3 px-4">{t(lang, 'qty')}</th>
                   <th className="py-3 px-4">{t(lang, 'total')}</th>
                   <th className="py-3 px-4">{t(lang, 'pay')}</th>
@@ -489,6 +508,13 @@ export function VisitorsPage({
                           {v.items.map((line) => `${line.qty} ${line.name}`).join(' · ')}
                         </p>
                       ) : null}
+                    </td>
+                    <td className="py-3 px-4 text-ink-muted max-w-[200px]">
+                      {v.note ? (
+                        <span className="text-abyssal break-words">{v.note}</span>
+                      ) : (
+                        <span className="text-ink-muted/60">-</span>
+                      )}
                     </td>
                     <td className="py-3 px-4 font-mono text-abyssal tabular-nums">{v.qty}</td>
                     <td className="py-3 px-4 font-mono font-bold text-abyssal tabular-nums">
