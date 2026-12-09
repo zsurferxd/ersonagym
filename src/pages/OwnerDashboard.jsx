@@ -102,7 +102,7 @@ export function OwnerDashboard({
   const todayKey = useTodayKey()
   const prevTodayRef = useRef(todayKey)
   const [dashboardSection, setDashboardSection] = useState('finance')
-  const [selectedChartDate, setSelectedChartDate] = useState(null)
+  const [selectedChartBarKey, setSelectedChartBarKey] = useState(null)
   const [chartGranularity, setChartGranularity] = useState(null) // null (auto) | 'daily' | 'weekly' | 'monthly' | 'yearly'
 
   const [bookkeepingMode, setBookkeepingMode] = useState('month') // 'month' | 'year'
@@ -181,19 +181,40 @@ export function OwnerDashboard({
     [transactions, ledgerEntries, startKey, endKey, cashierExpenses]
   )
 
-  const effectiveChartGranularity = useMemo(() => {
-    if (chartGranularity) return chartGranularity
+  const chartRangeMeta = useMemo(() => {
     const s = new Date(`${startKey}T12:00:00Z`)
     const e = new Date(`${endKey}T12:00:00Z`)
     const totalDays =
       Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())
         ? 1
         : Math.max(1, Math.round((e - s) / (1000 * 60 * 60 * 24)) + 1)
-    if (totalDays <= 31) return 'daily'
-    if (totalDays <= 180) return 'weekly'
-    if (totalDays <= 730) return 'monthly'
-    return 'yearly'
-  }, [chartGranularity, startKey, endKey])
+    const spansMultipleMonths = startKey.slice(0, 7) !== endKey.slice(0, 7)
+
+    const options = []
+    if (totalDays <= 93) options.push({ id: 'daily', label: 'Harian' })
+    if (totalDays > 7 && totalDays <= 366) options.push({ id: 'weekly', label: 'Mingguan' })
+    if (spansMultipleMonths || totalDays > 31) options.push({ id: 'monthly', label: 'Bulanan' })
+    if (totalDays > 365) options.push({ id: 'yearly', label: 'Tahunan' })
+    if (options.length === 0) options.push({ id: 'daily', label: 'Harian' })
+
+    const defaultMode =
+      totalDays <= 31
+        ? 'daily'
+        : totalDays <= 180
+          ? 'weekly'
+          : totalDays <= 730
+            ? 'monthly'
+            : 'yearly'
+
+    return { totalDays, options, defaultMode }
+  }, [startKey, endKey])
+
+  const effectiveChartGranularity = useMemo(() => {
+    const allowed = new Set(chartRangeMeta.options.map((o) => o.id))
+    if (chartGranularity && allowed.has(chartGranularity)) return chartGranularity
+    if (allowed.has(chartRangeMeta.defaultMode)) return chartRangeMeta.defaultMode
+    return chartRangeMeta.options[0].id
+  }, [chartGranularity, chartRangeMeta])
 
   const series = useMemo(
     () =>
@@ -337,24 +358,72 @@ export function OwnerDashboard({
     return { startKey: start, endKey: end, label: `${monthName} ${bookkeepingYear}` }
   }, [bookkeepingMode, bookkeepingYear, bookkeepingMonth, todayKey])
 
-  const activeChartDate =
-    selectedChartDate && selectedChartDate >= startKey && selectedChartDate <= endKey
-      ? selectedChartDate
-      : null
+  const selectedChartBar = useMemo(
+    () => series.find((b) => b.key === selectedChartBarKey) || null,
+    [series, selectedChartBarKey]
+  )
 
-  const selectedChartDay = useMemo(() => {
-    if (!activeChartDate) return null
+  const selectedChartPeriodDetail = useMemo(() => {
+    if (!selectedChartBar) return null
     const { days } = buildDailyBookkeeping({
-      startKey: activeChartDate,
-      endKey: activeChartDate,
+      startKey: selectedChartBar.startKey,
+      endKey: selectedChartBar.endKey,
       transactions,
       members,
       visits,
       ledgerEntries,
       cashierExpenses,
     })
-    return days[0] || null
-  }, [activeChartDate, transactions, members, visits, ledgerEntries, cashierExpenses])
+    if (days.length === 0) return null
+    if (days.length === 1) return days[0]
+
+    const merged = {
+      dateKey: selectedChartBar.startKey,
+      transactions: [],
+      newMembers: [],
+      manualIncomes: [],
+      expenses: [],
+      transactionCount: 0,
+      newMemberCount: 0,
+      renewCount: 0,
+      visitorPeopleCount: 0,
+      byCategory: { tiketHarian: 0, membership: 0, belanja: 0 },
+      byMethod: { Tunai: 0, QRIS: 0, Transfer: 0 },
+      incomeFromTx: 0,
+      manualIncomeTotal: 0,
+      totalIncome: 0,
+      totalExpense: 0,
+      netBalance: 0,
+      hasActivity: false,
+    }
+    for (const d of days) {
+      merged.transactions.push(...d.transactions)
+      merged.newMembers.push(...d.newMembers)
+      merged.manualIncomes.push(...d.manualIncomes)
+      merged.expenses.push(...d.expenses)
+      merged.transactionCount += d.transactionCount
+      merged.newMemberCount += d.newMemberCount
+      merged.renewCount += d.renewCount
+      merged.visitorPeopleCount += d.visitorPeopleCount
+      merged.byCategory.tiketHarian += d.byCategory.tiketHarian
+      merged.byCategory.membership += d.byCategory.membership
+      merged.byCategory.belanja += d.byCategory.belanja
+      merged.byMethod.Tunai += d.byMethod.Tunai
+      merged.byMethod.QRIS += d.byMethod.QRIS
+      merged.byMethod.Transfer += d.byMethod.Transfer
+      merged.incomeFromTx += d.incomeFromTx
+      merged.manualIncomeTotal += d.manualIncomeTotal
+      merged.totalIncome += d.totalIncome
+      merged.totalExpense += d.totalExpense
+      merged.netBalance += d.netBalance
+      if (d.hasActivity) merged.hasActivity = true
+    }
+    merged.transactions.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    merged.newMembers.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    merged.manualIncomes.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    merged.expenses.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+    return merged
+  }, [selectedChartBar, transactions, members, visits, ledgerEntries, cashierExpenses])
 
   const handleSaveLedger = async (e) => {
     e.preventDefault()
@@ -791,35 +860,30 @@ export function OwnerDashboard({
               <div>
                 <h2 className="text-base font-bold text-abyssal">{t(lang, 'revenueChart')}</h2>
                 <p className="text-xs text-ink-muted mt-0.5">
-                  {effectiveChartGranularity === 'daily'
-                    ? 'Klik batang tanggal pada grafik untuk melihat rincian transaksi hari tersebut di bawah.'
-                    : 'Ubah ke tampilan Harian untuk melihat rincian transaksi per tanggal.'}
+                  Klik salah satu batang grafik untuk melihat rincian transaksi periode tersebut di bawah.
                 </p>
               </div>
-              <div className="inline-flex flex-wrap rounded-md border border-border-subtle bg-canvas p-1 gap-1">
-                {[
-                  { id: 'daily', label: 'Harian' },
-                  { id: 'weekly', label: 'Mingguan' },
-                  { id: 'monthly', label: 'Bulanan' },
-                  { id: 'yearly', label: 'Tahunan' },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      setChartGranularity(opt.id)
-                      if (opt.id !== 'daily') setSelectedChartDate(null)
-                    }}
-                    className={`min-h-[32px] rounded px-2.5 text-xs font-semibold ${
-                      effectiveChartGranularity === opt.id
-                        ? 'bg-abyssal text-white'
-                        : 'text-ink-muted hover:text-abyssal'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
+              {chartRangeMeta.options.length > 1 ? (
+                <div className="inline-flex flex-wrap rounded-md border border-border-subtle bg-canvas p-1 gap-1">
+                  {chartRangeMeta.options.map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setChartGranularity(opt.id)
+                        setSelectedChartBarKey(null)
+                      }}
+                      className={`min-h-[32px] rounded px-2.5 text-xs font-semibold ${
+                        effectiveChartGranularity === opt.id
+                          ? 'bg-abyssal text-white'
+                          : 'text-ink-muted hover:text-abyssal'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
             </div>
             {series.length === 0 ? (
               <p className="text-sm text-ink-muted py-8 text-center">
@@ -829,17 +893,14 @@ export function OwnerDashboard({
               <div className="h-52 flex items-end gap-2 pt-6 border-b border-border-subtle pb-2 overflow-x-auto">
                 {series.map((bar) => {
                   const pct = Math.max(4, Math.round((bar.total / maxChartVal) * 100))
-                  const isDateKey = /^\d{4}-\d{2}-\d{2}$/.test(bar.key)
-                  const isSelected = isDateKey && activeChartDate === bar.key
+                  const isSelected = selectedChartBar?.key === bar.key
                   return (
                     <button
                       key={bar.key}
                       type="button"
-                      onClick={() => {
-                        if (isDateKey) {
-                          setSelectedChartDate((prev) => (prev === bar.key ? null : bar.key))
-                        }
-                      }}
+                      onClick={() =>
+                        setSelectedChartBarKey((prev) => (prev === bar.key ? null : bar.key))
+                      }
                       className="flex-1 min-w-[34px] h-full flex flex-col justify-end items-center gap-1.5 group cursor-pointer"
                       title={`${bar.tooltip}: ${formatRupiah(bar.total)} (klik untuk detail)`}
                     >
@@ -863,7 +924,7 @@ export function OwnerDashboard({
                         style={{ height: `${bar.total > 0 ? pct : 3}%` }}
                       />
                       <span
-                        className={`font-mono text-[11px] ${
+                        className={`font-mono text-[11px] whitespace-nowrap ${
                           isSelected ? 'font-bold text-brand-primary-hover' : 'font-medium text-ink-muted'
                         }`}
                       >
@@ -876,16 +937,20 @@ export function OwnerDashboard({
             )}
           </section>
 
-          {/* Selected Day Detail directly below Revenue Chart */}
-          {selectedChartDay ? (
+          {/* Selected Bar Detail directly below Revenue Chart (works for Harian, Mingguan, Bulanan, Tahunan) */}
+          {selectedChartBar && selectedChartPeriodDetail ? (
             <section className="rounded-lg border border-brand-border bg-surface overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle bg-canvas/70 px-5 py-3.5">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-brand-primary-hover">
-                    Detail Hari Terpilih
+                    {selectedChartBar.startKey === selectedChartBar.endKey
+                      ? 'Detail Hari Terpilih'
+                      : 'Detail Periode Terpilih'}
                   </p>
                   <h3 className="text-base font-bold text-abyssal">
-                    {formatDayHeadingId(selectedChartDay.dateKey)}
+                    {selectedChartBar.startKey === selectedChartBar.endKey
+                      ? formatDayHeadingId(selectedChartBar.startKey)
+                      : `${selectedChartBar.tooltip} (${selectedChartBar.startKey} – ${selectedChartBar.endKey})`}
                   </h3>
                 </div>
                 <div className="flex flex-wrap items-center gap-4">
@@ -893,28 +958,28 @@ export function OwnerDashboard({
                     <div>
                       <p className="text-[10px] font-semibold uppercase text-ink-muted">Pendapatan</p>
                       <p className="font-mono font-bold text-abyssal tabular-nums">
-                        {formatRupiah(selectedChartDay.totalIncome)}
+                        {formatRupiah(selectedChartPeriodDetail.totalIncome)}
                       </p>
                     </div>
                     <div>
                       <p className="text-[10px] font-semibold uppercase text-ink-muted">Pengeluaran</p>
                       <p className="font-mono font-bold text-signal-danger tabular-nums">
-                        {selectedChartDay.totalExpense > 0
-                          ? `-${formatRupiah(selectedChartDay.totalExpense)}`
+                        {selectedChartPeriodDetail.totalExpense > 0
+                          ? `-${formatRupiah(selectedChartPeriodDetail.totalExpense)}`
                           : 'Rp0'}
                       </p>
                     </div>
                     <div>
                       <p className="text-[10px] font-semibold uppercase text-ink-muted">Bersih</p>
                       <p className="font-mono font-extrabold text-signal-success tabular-nums">
-                        {selectedChartDay.netBalance < 0 ? '-' : ''}
-                        {formatRupiah(Math.abs(selectedChartDay.netBalance))}
+                        {selectedChartPeriodDetail.netBalance < 0 ? '-' : ''}
+                        {formatRupiah(Math.abs(selectedChartPeriodDetail.netBalance))}
                       </p>
                     </div>
                   </div>
                   <button
                     type="button"
-                    onClick={() => setSelectedChartDate(null)}
+                    onClick={() => setSelectedChartBarKey(null)}
                     className="min-h-[32px] rounded-md border border-border-subtle bg-surface px-3 text-xs font-semibold text-ink-muted hover:text-abyssal"
                   >
                     Tutup
@@ -923,7 +988,7 @@ export function OwnerDashboard({
               </div>
               <div className="p-5 bg-canvas/40">
                 <DayDetailPanel
-                  day={selectedChartDay}
+                  day={selectedChartPeriodDetail}
                   lang={lang}
                   onOpenSavedReceipt={onOpenSavedReceipt}
                   onViewReceiptUrl={setActiveReceiptUrl}
@@ -932,7 +997,7 @@ export function OwnerDashboard({
             </section>
           ) : (
             <div className="rounded-lg border border-dashed border-border-subtle bg-surface/60 px-5 py-4 text-center text-xs text-ink-muted">
-              Klik salah satu batang tanggal pada <strong className="text-abyssal">Grafik Pendapatan</strong> di atas untuk melihat detail transaksi pada hari tersebut.
+              Klik salah satu batang pada <strong className="text-abyssal">Grafik Pendapatan</strong> di atas untuk melihat rincian transaksi pada periode tersebut.
             </div>
           )}
         </div>
