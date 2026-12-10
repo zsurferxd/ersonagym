@@ -84,9 +84,8 @@ export function AppShell({
   const isOwner = profile?.role === 'owner'
   const navItems = [
     ...(canDashboard ? [{ id: 'dashboard', label: t(lang, 'navDashboard'), shortLabel: 'Dasbor' }] : []),
-    { id: 'visitors', label: t(lang, 'navVisitors'), shortLabel: 'Tamu' },
+    { id: 'pos', label: t(lang, 'navPos'), shortLabel: 'Bayar' },
     { id: 'members', label: t(lang, 'navMembers') },
-    { id: 'pos', label: t(lang, 'navPos') },
     { id: 'inventory', label: t(lang, 'navInventory') },
     { id: 'shift', label: t(lang, 'navShift') },
     ...(isOwner

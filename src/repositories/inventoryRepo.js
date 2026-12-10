@@ -12,6 +12,7 @@ function mapItem(row) {
     costPrice: Number(row.cost_price) || 0,
     sellPrice: Number(row.sell_price) || 0,
     posItemId: row.pos_item_id || null,
+    isForSale: row.is_for_sale !== false,
     isActive: row.is_active !== false,
     createdAt: row.created_at,
   }
@@ -38,7 +39,7 @@ export const inventoryRepo = {
       supabase
         .from('inventory_items')
         .select(
-          'id, name, unit, stock, min_stock, cost_price, sell_price, pos_item_id, is_active, created_at'
+          'id, name, unit, stock, min_stock, cost_price, sell_price, pos_item_id, is_for_sale, is_active, created_at'
         )
         .is('deleted_at', null)
         .order('name', { ascending: true })
@@ -64,15 +65,41 @@ export const inventoryRepo = {
     return (data || []).map(mapMovement)
   },
 
-  async createItem({ name, unit, stock, minStock, sellPrice }) {
+  async createItem({ name, unit, stock, minStock, sellPrice, isForSale = true, category = 'Belanja Stok' }) {
     const { data, error } = await supabase.rpc('inventory_create_item', {
       p_name: name,
       p_unit: unit,
       p_stock: Math.max(0, Number(stock) || 0),
       p_min_stock: Math.max(0, Number(minStock) || 0),
       p_sell_price: Math.max(0, Math.round(Number(sellPrice) || 0)),
+      p_category: category || 'Belanja Stok',
+      p_is_for_sale: Boolean(isForSale),
     })
     if (error || !data) throw new Error(error?.message || 'Gagal menambah barang.')
+    return mapItem(data)
+  },
+
+  async updateItem({ itemId, name, unit, minStock, sellPrice, category = null }) {
+    const { data, error } = await supabase.rpc('inventory_update_item', {
+      p_item_id: itemId,
+      p_name: name,
+      p_unit: unit || 'pcs',
+      p_min_stock: Math.max(0, Number(minStock) || 0),
+      p_sell_price: Math.max(0, Math.round(Number(sellPrice) || 0)),
+      p_category: category || null,
+    })
+    if (error || !data) throw new Error(error?.message || 'Gagal memperbarui barang.')
+    return mapItem(data)
+  },
+
+  async setForSale(itemId, forSale, sellPrice = null, category = 'Belanja Stok') {
+    const { data, error } = await supabase.rpc('inventory_set_for_sale', {
+      p_item_id: itemId,
+      p_for_sale: Boolean(forSale),
+      p_sell_price: sellPrice === null ? null : Math.max(0, Math.round(Number(sellPrice) || 0)),
+      p_category: category || 'Belanja Stok',
+    })
+    if (error || !data) throw new Error(error?.message || 'Gagal mengubah status jual barang.')
     return mapItem(data)
   },
 

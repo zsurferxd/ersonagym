@@ -1,6 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildDailyBookkeeping } from '../src/utils/bookkeeping.js'
+import { buildDailyBookkeeping, splitTransactionAmounts } from '../src/utils/bookkeeping.js'
+
+test('transaksi gabungan Tiket & Belanja membagi pendapatan tiket dan belanja proporsional setelah diskon total', () => {
+  const split = splitTransactionAmounts({
+    category: 'Tiket & Belanja',
+    totalAmount: 35000, // gross 40000 - diskon 5000
+    items: [
+      { name: 'Dewasa', qty: 1, price: 30000, itemType: 'ticket' },
+      { name: 'Es Krim', qty: 1, price: 10000, itemType: 'product' },
+    ],
+  })
+  assert.equal(split.tiketHarian + split.belanja, 35000)
+  assert.equal(split.tiketHarian, 26250)
+  assert.equal(split.belanja, 8750)
+})
 
 test('pembukuan harian mengelompokkan transaksi, member baru, pendapatan, dan pengeluaran per hari WIB', () => {
   const { days, totals } = buildDailyBookkeeping({

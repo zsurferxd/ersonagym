@@ -3,7 +3,7 @@ import { formatRupiah } from './formatters'
 export function normalizeTransactionsForPrint(transactions = []) {
   return transactions.map((tx) => {
     const items = Array.isArray(tx.items) ? tx.items : []
-    const itemsSummary = items
+    const baseItemsSummary = items
       .map((item) => {
         const qty = Number(item.qty || 1)
         const lineTotal = Number(item.price || 0) * qty
@@ -12,6 +12,11 @@ export function normalizeTransactionsForPrint(transactions = []) {
           : `${item.name} x${qty}`
       })
       .join(', ')
+    const itemsSummary = tx.note
+      ? baseItemsSummary
+        ? `${baseItemsSummary} · Ket: ${tx.note}`
+        : `Ket: ${tx.note}`
+      : baseItemsSummary
 
     return {
       id: `tx-${tx.id}`,

@@ -10,7 +10,6 @@ import { MembersPage } from './pages/MembersPage'
 import { OwnerDashboard } from './pages/OwnerDashboard'
 import { PosPage } from './pages/PosPage'
 import { ShiftPage } from './pages/ShiftPage'
-import { VisitorsPage } from './pages/VisitorsPage'
 import { authRepo, hasStaffPermission } from './repositories/authRepo'
 import { inventoryRepo } from './repositories/inventoryRepo'
 import { ledgerRepo } from './repositories/ledgerRepo'
@@ -33,11 +32,12 @@ import {
   playScanBeep,
 } from './utils/scannerService'
 
-const VALID_TABS = ['dashboard', 'visitors', 'members', 'pos', 'inventory', 'shift', 'data']
+const VALID_TABS = ['dashboard', 'pos', 'members', 'inventory', 'shift', 'data']
 
 function getInitialTabFromUrl() {
   if (typeof window === 'undefined') return 'dashboard'
   const param = new URLSearchParams(window.location.search).get('tab')
+  if (param === 'visitors') return 'pos'
   return param && VALID_TABS.includes(param) ? param : 'dashboard'
 }
 
@@ -97,10 +97,10 @@ export default function OperationalApp() {
   const effectiveTab = useMemo(() => {
     if (!profile) return activeTab
     if (!isOwner && activeTab === 'data') {
-      return canDashboard ? 'dashboard' : 'visitors'
+      return canDashboard ? 'dashboard' : 'pos'
     }
     if (!canDashboard && activeTab === 'dashboard') {
-      return 'visitors'
+      return 'pos'
     }
     return activeTab
   }, [profile, isOwner, canDashboard, activeTab])
@@ -296,7 +296,7 @@ export default function OperationalApp() {
             typeof window !== 'undefined'
               ? new URLSearchParams(window.location.search).get('tab')
               : null
-          const defaultTab = hasStaffPermission(res.profile, 'dashboard') ? 'dashboard' : 'visitors'
+          const defaultTab = hasStaffPermission(res.profile, 'dashboard') ? 'dashboard' : 'pos'
           setActiveTab(urlTab && VALID_TABS.includes(urlTab) ? urlTab : defaultTab)
           loadOperationalData(res.profile)
         }
@@ -388,7 +388,7 @@ export default function OperationalApp() {
     const res = await authRepo.signInWithUsername(username, password)
     activeUserIdRef.current = res?.profile?.id || null
     setSessionState(res)
-    setActiveTab(hasStaffPermission(res.profile, 'dashboard') ? 'dashboard' : 'visitors')
+    setActiveTab(hasStaffPermission(res.profile, 'dashboard') ? 'dashboard' : 'pos')
     await loadOperationalData(res.profile)
   }
 
@@ -657,15 +657,6 @@ export default function OperationalApp() {
               navigateToTab('members')
             }}
           />
-        ) : effectiveTab === 'visitors' ? (
-          <VisitorsPage
-            lang={lang}
-            profile={profile}
-            settings={settings}
-            visits={visits}
-            onRefresh={refreshAll}
-            onPreviewReceipt={handlePreviewReceipt}
-          />
         ) : effectiveTab === 'members' ? (
           <MembersPage
             lang={lang}
@@ -684,6 +675,7 @@ export default function OperationalApp() {
           <PosPage
             lang={lang}
             profile={profile}
+            settings={settings}
             catalog={catalog}
             inventoryItems={inventoryItems}
             transactions={transactions}
@@ -698,6 +690,7 @@ export default function OperationalApp() {
             profile={profile}
             items={inventoryItems}
             movements={inventoryMovements}
+            catalog={catalog}
             onRefresh={refreshAll}
           />
         ) : (

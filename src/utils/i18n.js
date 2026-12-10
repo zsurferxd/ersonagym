@@ -2,7 +2,7 @@ const DICT = {
   navDashboard: 'Dashboard',
   navVisitors: 'Pengunjung',
   navMembers: 'Member',
-  navPos: 'Kasir',
+  navPos: 'Pembayaran',
   navInventory: 'Stok',
   navShift: 'Shift',
   showPassword: 'Tampilkan password',

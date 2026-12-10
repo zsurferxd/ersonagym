@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { DeleteOrRequestModal } from '../components/DeleteOrRequestModal'
 import { hasStaffPermission } from '../repositories/authRepo'
 import { inventoryRepo } from '../repositories/inventoryRepo'
+import { posRepo } from '../repositories/posRepo'
 import {
   formatDate,
   formatDateTime,
@@ -31,7 +32,14 @@ function signedLabel(movement) {
   return `${movement.qty > 0 ? '+' : ''}${formatQty(movement.qty)}`
 }
 
-export function InventoryPage({ lang = 'id', profile, items = [], movements = [], onRefresh }) {
+export function InventoryPage({
+  lang = 'id',
+  profile,
+  items = [],
+  movements = [],
+  catalog = [],
+  onRefresh,
+}) {
   const formId = useId()
   const todayKey = useTodayKey()
   const [tab, setTab] = useState('stock')
@@ -52,8 +60,18 @@ export function InventoryPage({ lang = 'id', profile, items = [], movements = []
     stock: '',
     minStock: '',
     sellPrice: '',
+    isForSale: true,
   })
   const [savingAdd, setSavingAdd] = useState(false)
+
+  const [editingStockItem, setEditingStockItem] = useState(null)
+  const [savingEditStock, setSavingEditStock] = useState(false)
+
+  const [showAddMenu, setShowAddMenu] = useState(false)
+  const [menuForm, setMenuForm] = useState({ name: '', category: 'Minuman', price: '' })
+  const [editingMenuItem, setEditingMenuItem] = useState(null)
+  const [savingMenu, setSavingMenu] = useState(false)
+  const [busyMenuId, setBusyMenuId] = useState(null)
 
   const [moveTarget, setMoveTarget] = useState(null)
   const [moveType, setMoveType] = useState('in')
@@ -63,6 +81,17 @@ export function InventoryPage({ lang = 'id', profile, items = [], movements = []
   const [busyItemId, setBusyItemId] = useState(null)
 
   useHistoryBack(Boolean(moveTarget), () => setMoveTarget(null), 'inventory-move')
+  useHistoryBack(Boolean(editingStockItem), () => setEditingStockItem(null), 'inventory-edit')
+  useHistoryBack(showAddMenu, () => setShowAddMenu(false), 'inventory-add-menu')
+  useHistoryBack(Boolean(editingMenuItem), () => setEditingMenuItem(null), 'inventory-edit-menu')
+
+  const stockByPosItemId = useMemo(() => {
+    const map = new Map()
+    items.forEach((item) => {
+      if (item.posItemId) map.set(item.posItemId, item)
+    })
+    return map
+  }, [items])
 
   const { startKey, endKey } = useMemo(() => {
     if (preset === 'customRange') {
@@ -106,10 +135,22 @@ export function InventoryPage({ lang = 'id', profile, items = [], movements = []
         stock: addForm.stock,
         minStock: addForm.minStock,
         sellPrice: addForm.sellPrice,
+        isForSale: addForm.isForSale,
       })
-      setAddForm({ name: '', unit: 'pcs', stock: '', minStock: '', sellPrice: '' })
+      setAddForm({
+        name: '',
+        unit: 'pcs',
+        stock: '',
+        minStock: '',
+        sellPrice: '',
+        isForSale: true,
+      })
       setShowAdd(false)
-      setStatusMessage('Barang baru ditambahkan dan otomatis muncul di menu kasir.')
+      setStatusMessage(
+        addForm.isForSale
+          ? 'Barang baru ditambahkan dan tampil di tab Pembayaran.'
+          : 'Barang baru ditambahkan ke stok (tidak dijual di Pembayaran).'
+      )
       await onRefresh()
     } catch (err) {
       setError(err.message || 'Gagal menambah barang.')
@@ -145,6 +186,124 @@ export function InventoryPage({ lang = 'id', profile, items = [], movements = []
       setError(err.message || 'Gagal menyimpan mutasi stok.')
     } finally {
       setSavingMove(false)
+    }
+  }
+
+  const handleToggleForSale = async (item) => {
+    resetMessages()
+    setBusyItemId(item.id)
+    try {
+      const nextForSale = !item.isForSale
+      await inventoryRepo.setForSale(item.id, nextForSale)
+      setStatusMessage(
+        nextForSale
+          ? `"${item.name}" sekarang tampil di tab Pembayaran.`
+          : `"${item.name}" disembunyikan dari tab Pembayaran (tetap dicatat di stok).`
+      )
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal mengubah status jual.')
+    } finally {
+      setBusyItemId(null)
+    }
+  }
+
+  const handleSaveEditStock = async (e) => {
+    e.preventDefault()
+    if (!editingStockItem || !editingStockItem.name.trim()) return
+    resetMessages()
+    setSavingEditStock(true)
+    try {
+      await inventoryRepo.updateItem({
+        itemId: editingStockItem.id,
+        name: editingStockItem.name.trim(),
+        unit: editingStockItem.unit.trim() || 'pcs',
+        minStock: editingStockItem.minStock,
+        sellPrice: editingStockItem.sellPrice,
+      })
+      setEditingStockItem(null)
+      setStatusMessage('Data barang stok diperbarui.')
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal memperbarui barang.')
+    } finally {
+      setSavingEditStock(false)
+    }
+  }
+
+  const handleAddExtraMenu = async (e) => {
+    e.preventDefault()
+    if (!menuForm.name.trim()) return
+    resetMessages()
+    setSavingMenu(true)
+    try {
+      await posRepo.addCatalogItem({
+        name: menuForm.name.trim(),
+        category: menuForm.category.trim() || 'Minuman',
+        price: Math.max(0, Math.round(Number(menuForm.price) || 0)),
+      })
+      setMenuForm({ name: '', category: 'Minuman', price: '' })
+      setShowAddMenu(false)
+      setStatusMessage('Menu baru di luar stok ditambahkan ke tab Pembayaran.')
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal menambah menu.')
+    } finally {
+      setSavingMenu(false)
+    }
+  }
+
+  const handleSaveEditMenu = async (e) => {
+    e.preventDefault()
+    if (!editingMenuItem || !editingMenuItem.name.trim()) return
+    resetMessages()
+    setSavingMenu(true)
+    try {
+      const linkedStock = stockByPosItemId.get(editingMenuItem.id)
+      if (linkedStock) {
+        await inventoryRepo.updateItem({
+          itemId: linkedStock.id,
+          name: editingMenuItem.name.trim(),
+          unit: linkedStock.unit,
+          minStock: linkedStock.minStock,
+          sellPrice: Math.max(0, Math.round(Number(editingMenuItem.price) || 0)),
+          category: editingMenuItem.category.trim() || 'Belanja Stok',
+        })
+      } else {
+        await posRepo.updateCatalogItem({
+          id: editingMenuItem.id,
+          name: editingMenuItem.name.trim(),
+          category: editingMenuItem.category.trim() || 'Minuman',
+          price: Math.max(0, Math.round(Number(editingMenuItem.price) || 0)),
+        })
+      }
+      setEditingMenuItem(null)
+      setStatusMessage('Produk jualan diperbarui.')
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal memperbarui produk.')
+    } finally {
+      setSavingMenu(false)
+    }
+  }
+
+  const handleRemoveFromSale = async (menuItem) => {
+    resetMessages()
+    setBusyMenuId(menuItem.id)
+    try {
+      const linkedStock = stockByPosItemId.get(menuItem.id)
+      if (linkedStock) {
+        await inventoryRepo.setForSale(linkedStock.id, false)
+        setStatusMessage(`"${menuItem.name}" tidak lagi dijual (tetap ada di daftar stok).`)
+      } else {
+        await posRepo.deactivateCatalogItem(menuItem.id)
+        setStatusMessage(`Menu "${menuItem.name}" dinonaktifkan.`)
+      }
+      await onRefresh()
+    } catch (err) {
+      setError(err.message || 'Gagal menonaktifkan produk.')
+    } finally {
+      setBusyMenuId(null)
     }
   }
 
@@ -253,7 +412,7 @@ export function InventoryPage({ lang = 'id', profile, items = [], movements = []
               <div>
                 <h2 className="text-base font-bold text-abyssal">Daftar Stok Barang</h2>
                 <p className="text-xs text-ink-muted mt-0.5">
-                  Barang yang ditambahkan di sini otomatis menjadi menu jualan di Kasir.
+                  Atur stok barang dan tentukan barang mana saja yang dijual di tab Pembayaran.
                 </p>
               </div>
               <button
@@ -337,7 +496,16 @@ export function InventoryPage({ lang = 'id', profile, items = [], movements = []
                     className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-3 font-mono text-sm text-abyssal"
                   />
                 </div>
-                <div className="sm:col-span-2 lg:col-span-6 flex justify-end">
+                <div className="sm:col-span-2 lg:col-span-6 flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-abyssal cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={addForm.isForSale}
+                      onChange={(e) => setAddForm((p) => ({ ...p, isForSale: e.target.checked }))}
+                      className="h-4 w-4 rounded border-border-subtle"
+                    />
+                    Dijual di tab Pembayaran
+                  </label>
                   <button
                     type="submit"
                     disabled={savingAdd}
@@ -362,6 +530,7 @@ export function InventoryPage({ lang = 'id', profile, items = [], movements = []
                       <th className="py-3 px-4 text-right">Stok</th>
                       <th className="py-3 px-4 text-right">Min.</th>
                       <th className="py-3 px-4 text-right">Harga Jual</th>
+                      <th className="py-3 px-4">Dijual</th>
                       <th className="py-3 px-4">Status</th>
                       <th className="py-3 px-4 text-right">{t(lang, 'actions')}</th>
                     </tr>
@@ -385,6 +554,21 @@ export function InventoryPage({ lang = 'id', profile, items = [], movements = []
                           </td>
                           <td className="py-3 px-4 text-right font-mono text-abyssal tabular-nums">
                             {formatRupiah(item.sellPrice)}
+                          </td>
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            <button
+                              type="button"
+                              disabled={busyItemId === item.id || !item.isActive}
+                              onClick={() => handleToggleForSale(item)}
+                              title="Klik untuk ubah status dijual di tab Pembayaran"
+                              className={`min-h-[28px] rounded-full px-2.5 text-[11px] font-bold border transition-colors disabled:opacity-50 ${
+                                item.isForSale
+                                  ? 'border-brand-border bg-brand-tint text-brand-primary-hover hover:bg-brand-tint/80'
+                                  : 'border-border-subtle bg-canvas text-ink-muted hover:text-abyssal'
+                              }`}
+                            >
+                              {item.isForSale ? 'Dijual' : 'Tidak Dijual'}
+                            </button>
                           </td>
                           <td className="py-3 px-4">
                             <span
@@ -424,6 +608,21 @@ export function InventoryPage({ lang = 'id', profile, items = [], movements = []
                               </button>
                               <button
                                 type="button"
+                                onClick={() =>
+                                  setEditingStockItem({
+                                    id: item.id,
+                                    name: item.name,
+                                    unit: item.unit,
+                                    minStock: String(item.minStock),
+                                    sellPrice: String(item.sellPrice),
+                                  })
+                                }
+                                className="min-h-[30px] rounded border border-border-subtle bg-surface px-2.5 text-[11px] font-semibold text-abyssal hover:bg-surface-muted"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
                                 disabled={busyItemId === item.id}
                                 onClick={() => handleToggleActive(item)}
                                 className="min-h-[30px] rounded border border-border-subtle bg-surface px-2.5 text-[11px] font-semibold text-abyssal hover:bg-surface-muted disabled:opacity-60"
@@ -458,6 +657,108 @@ export function InventoryPage({ lang = 'id', profile, items = [], movements = []
                                   </button>
                                 )
                               })() : null}
+                            </div>
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* Card Tersendiri: Produk yang Dijual di Tab Pembayaran */}
+          <section className="rounded-lg border border-border-subtle bg-surface p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-abyssal">
+                  Produk yang Dijual (Tab Pembayaran)
+                </h2>
+                <p className="text-xs text-ink-muted mt-0.5">
+                  Daftar semua produk &amp; menu yang tampil di tab Pembayaran, termasuk menu di luar stok.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  resetMessages()
+                  setShowAddMenu(true)
+                }}
+                className="min-h-[38px] rounded-md bg-brand-primary px-3.5 text-xs font-semibold text-white hover:bg-brand-primary-hover"
+              >
+                + Tambah Menu Di Luar Stok
+              </button>
+            </div>
+
+            {catalog.length === 0 ? (
+              <p className="py-8 text-center text-sm text-ink-muted">
+                Belum ada produk yang dijual. Aktifkan status &ldquo;Dijual&rdquo; pada daftar stok di atas atau tambahkan menu di luar stok.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                      <th className="py-3 px-4">Nama Produk</th>
+                      <th className="py-3 px-4">Kategori</th>
+                      <th className="py-3 px-4">Sumber</th>
+                      <th className="py-3 px-4 text-right">Harga Jual</th>
+                      <th className="py-3 px-4 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border-subtle text-xs">
+                    {catalog.map((menu) => {
+                      const linkedStock = stockByPosItemId.get(menu.id)
+                      return (
+                        <tr key={menu.id} className="hover:bg-canvas/60">
+                          <td className="py-3 px-4 font-semibold text-abyssal">
+                            {menu.name}
+                            {linkedStock ? (
+                              <span className="ml-2 font-mono text-[11px] font-normal text-ink-muted">
+                                (Sisa {formatQty(linkedStock.stock)} {linkedStock.unit})
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className="py-3 px-4 text-ink-muted">{menu.category}</td>
+                          <td className="py-3 px-4">
+                            <span
+                              className={`inline-block rounded px-2 py-0.5 text-[10px] font-bold border ${
+                                linkedStock
+                                  ? 'border-brand-border bg-brand-tint text-brand-primary-hover'
+                                  : 'border-border-subtle bg-canvas text-ink-muted'
+                              }`}
+                            >
+                              {linkedStock ? 'Dari Stok' : 'Di Luar Stok'}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-right font-mono font-bold text-abyssal tabular-nums">
+                            {formatRupiah(menu.price)}
+                          </td>
+                          <td className="py-3 px-4 text-right whitespace-nowrap">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingMenuItem({
+                                    id: menu.id,
+                                    name: menu.name,
+                                    category: menu.category || 'Minuman',
+                                    price: String(menu.price),
+                                  })
+                                }
+                                className="min-h-[30px] rounded border border-border-subtle bg-surface px-2.5 text-[11px] font-semibold text-abyssal hover:bg-surface-muted"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busyMenuId === menu.id}
+                                onClick={() => handleRemoveFromSale(menu)}
+                                className="min-h-[30px] rounded border border-red-200 bg-surface px-2.5 text-[11px] font-semibold text-signal-danger hover:bg-red-50 disabled:opacity-50"
+                              >
+                                {linkedStock ? 'Hentikan Jual' : 'Nonaktifkan'}
+                              </button>
                             </div>
                           </td>
                         </tr>
@@ -797,6 +1098,278 @@ export function InventoryPage({ lang = 'id', profile, items = [], movements = []
             document.body
           )
         : null}
+
+      {editingStockItem ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Tutup"
+            onClick={savingEditStock ? undefined : () => setEditingStockItem(null)}
+            className="fixed inset-0 bg-abyssal/50 cursor-default"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-stock-title"
+            className="relative z-10 w-full max-w-md rounded-lg border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+              <h3 id="edit-stock-title" className="text-base font-bold text-abyssal">
+                Edit Barang Stok
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingStockItem(null)}
+                className="min-h-[34px] min-w-[34px] rounded border border-border-subtle text-sm font-bold text-ink-muted"
+              >
+                ×
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditStock} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-abyssal mb-1">Nama Barang</label>
+                <input
+                  type="text"
+                  required
+                  value={editingStockItem.name}
+                  onChange={(e) =>
+                    setEditingStockItem((p) => ({ ...p, name: e.target.value }))
+                  }
+                  className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-abyssal mb-1">Satuan</label>
+                  <input
+                    type="text"
+                    value={editingStockItem.unit}
+                    onChange={(e) =>
+                      setEditingStockItem((p) => ({ ...p, unit: e.target.value }))
+                    }
+                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-abyssal mb-1">Stok Min.</label>
+                  <input
+                    type="number"
+                    min={0}
+                    step="any"
+                    value={editingStockItem.minStock}
+                    onChange={(e) =>
+                      setEditingStockItem((p) => ({ ...p, minStock: e.target.value }))
+                    }
+                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-abyssal mb-1">
+                    Harga Jual (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    value={editingStockItem.sellPrice}
+                    onChange={(e) =>
+                      setEditingStockItem((p) => ({ ...p, sellPrice: e.target.value }))
+                    }
+                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingStockItem(null)}
+                  className="min-h-[40px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal"
+                >
+                  {t(lang, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEditStock}
+                  className="min-h-[40px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                >
+                  {savingEditStock ? t(lang, 'saving') : 'Simpan Perubahan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {showAddMenu ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Tutup"
+            onClick={savingMenu ? undefined : () => setShowAddMenu(false)}
+            className="fixed inset-0 bg-abyssal/50 cursor-default"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-menu-title"
+            className="relative z-10 w-full max-w-md rounded-lg border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+              <h3 id="add-menu-title" className="text-base font-bold text-abyssal">
+                Tambah Menu Di Luar Stok
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowAddMenu(false)}
+                className="min-h-[34px] min-w-[34px] rounded border border-border-subtle text-sm font-bold text-ink-muted"
+              >
+                ×
+              </button>
+            </div>
+            <form onSubmit={handleAddExtraMenu} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-abyssal mb-1">Nama Menu</label>
+                <input
+                  type="text"
+                  required
+                  value={menuForm.name}
+                  onChange={(e) => setMenuForm((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="Contoh: Sewa Handuk, Sewa Loker, Kopi Sachet"
+                  className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-abyssal mb-1">Kategori</label>
+                  <input
+                    type="text"
+                    value={menuForm.category}
+                    onChange={(e) => setMenuForm((p) => ({ ...p, category: e.target.value }))}
+                    placeholder="Minuman / Jasa / Lainnya"
+                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-abyssal mb-1">
+                    Harga Jual (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    value={menuForm.price}
+                    onChange={(e) => setMenuForm((p) => ({ ...p, price: e.target.value }))}
+                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowAddMenu(false)}
+                  className="min-h-[40px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal"
+                >
+                  {t(lang, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingMenu}
+                  className="min-h-[40px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                >
+                  {savingMenu ? t(lang, 'saving') : 'Tambah Menu'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {editingMenuItem ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <button
+            type="button"
+            aria-label="Tutup"
+            onClick={savingMenu ? undefined : () => setEditingMenuItem(null)}
+            className="fixed inset-0 bg-abyssal/50 cursor-default"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="edit-menu-title"
+            className="relative z-10 w-full max-w-md rounded-lg border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
+              <h3 id="edit-menu-title" className="text-base font-bold text-abyssal">
+                Edit Produk Jualan
+              </h3>
+              <button
+                type="button"
+                onClick={() => setEditingMenuItem(null)}
+                className="min-h-[34px] min-w-[34px] rounded border border-border-subtle text-sm font-bold text-ink-muted"
+              >
+                ×
+              </button>
+            </div>
+            <form onSubmit={handleSaveEditMenu} className="space-y-3">
+              <div>
+                <label className="block text-xs font-semibold text-abyssal mb-1">Nama Produk</label>
+                <input
+                  type="text"
+                  required
+                  value={editingMenuItem.name}
+                  onChange={(e) =>
+                    setEditingMenuItem((p) => ({ ...p, name: e.target.value }))
+                  }
+                  className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-abyssal mb-1">Kategori</label>
+                  <input
+                    type="text"
+                    value={editingMenuItem.category}
+                    onChange={(e) =>
+                      setEditingMenuItem((p) => ({ ...p, category: e.target.value }))
+                    }
+                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-abyssal mb-1">
+                    Harga Jual (Rp)
+                  </label>
+                  <input
+                    type="number"
+                    required
+                    min={0}
+                    value={editingMenuItem.price}
+                    onChange={(e) =>
+                      setEditingMenuItem((p) => ({ ...p, price: e.target.value }))
+                    }
+                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingMenuItem(null)}
+                  className="min-h-[40px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal"
+                >
+                  {t(lang, 'cancel')}
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingMenu}
+                  className="min-h-[40px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+                >
+                  {savingMenu ? t(lang, 'saving') : 'Simpan Perubahan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
 
       <DeleteOrRequestModal
         item={deleteTarget}

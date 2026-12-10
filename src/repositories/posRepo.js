@@ -1,5 +1,6 @@
 import { uploadPaymentProofs } from '../lib/mediaClient'
 import { fetchAllRows, supabase } from '../lib/supabase'
+import { splitTransactionAmounts } from '../utils/bookkeeping'
 import { formatStaffName, getLocalDateKey } from '../utils/formatters'
 
 function inDateRange(iso, startKey, endKey) {
@@ -13,6 +14,7 @@ export function mapTransaction(row) {
     receiptNo: row.receipt_no,
     category: row.category,
     customerName: row.customer_name,
+    note: row.note || '',
     memberId: row.member_id || null,
     visitId: row.visit_id || null,
     shiftId: row.shift_id || null,
@@ -93,7 +95,7 @@ export const posRepo = {
       supabase
         .from('transactions')
         .select(
-          'id, receipt_no, category, customer_name, member_id, visit_id, shift_id, payment_method, qris_proof_url, items, discount_amount, total_amount, recorded_by, recorded_by_name, created_at'
+          'id, receipt_no, category, customer_name, note, member_id, visit_id, shift_id, payment_method, qris_proof_url, items, discount_amount, total_amount, recorded_by, recorded_by_name, created_at'
         )
         .is('deleted_at', null)
         .order('created_at', { ascending: false })
@@ -103,6 +105,55 @@ export const posRepo = {
 
     if (error) throw new Error(error.message || 'Gagal memuat transaksi.')
     return (data || []).map(mapTransaction)
+  },
+
+  async createPayment({
+    requestId,
+    customerName = '',
+    note = '',
+    paymentMethod,
+    qrisProofWebp = null,
+    ticketBreakdown = [],
+    productItems = [],
+    discountAmount = 0,
+  }) {
+    const qrisProofUrl = ['QRIS', 'Transfer'].includes(paymentMethod)
+      ? await uploadPaymentProofs(qrisProofWebp)
+      : null
+
+    const cleanTickets = (ticketBreakdown || [])
+      .filter((t) => Number(t.qty) > 0)
+      .map((t) => ({
+        categoryId: t.categoryId,
+        qty: Math.max(1, Math.round(Number(t.qty) || 1)),
+      }))
+
+    const cleanProducts = (productItems || [])
+      .filter((item) => Number(item.qty) > 0)
+      .map((item) => ({
+        id: item.id,
+        qty: Math.max(1, Math.round(Number(item.qty) || 1)),
+      }))
+
+    const { data, error } = await supabase.rpc('create_payment_atomic', {
+      p_request_id: requestId,
+      p_customer_name: String(customerName || '').trim(),
+      p_note: String(note || '').trim(),
+      p_payment_method: paymentMethod,
+      p_qris_proof_url: qrisProofUrl,
+      p_discount: Math.max(0, Math.round(Number(discountAmount) || 0)),
+      p_ticket_breakdown: cleanTickets.length > 0 ? cleanTickets : null,
+      p_product_items: cleanProducts.length > 0 ? cleanProducts : null,
+    })
+
+    if (error || !data?.transaction) {
+      throw new Error(error?.message || 'Gagal menyimpan pembayaran.')
+    }
+
+    return {
+      transaction: mapTransaction(data.transaction),
+      visit: data.visit || null,
+    }
   },
 
   async createSale({ requestId, customerName, paymentMethod, qrisProofWebp = null, items = [], discountAmount = 0 }) {
@@ -176,9 +227,10 @@ export const posRepo = {
     }
 
     txs.forEach((tx) => {
-      if (tx.category === 'Tiket Harian') breakdown.tiketHarian += tx.totalAmount
-      else if (tx.category === 'Membership') breakdown.membership += tx.totalAmount
-      else breakdown.belanja += tx.totalAmount
+      const split = splitTransactionAmounts(tx)
+      breakdown.tiketHarian += split.tiketHarian
+      breakdown.membership += split.membership
+      breakdown.belanja += split.belanja
       breakdown.total += tx.totalAmount
     })
 

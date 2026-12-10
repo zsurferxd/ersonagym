@@ -1126,7 +1126,7 @@ export function DailyBookkeepingSection({
                       )
                       const posTxs = day.transactions.filter((tx) => tx.category === 'Belanja')
                       const dailyTxs = day.transactions.filter(
-                        (tx) => tx.category === 'Tiket Harian'
+                        (tx) => tx.category === 'Tiket Harian' || tx.category === 'Tiket & Belanja'
                       )
                       const freeNewMembers = day.newMembers.filter((m) => m.isFree)
 

@@ -793,7 +793,7 @@ export function OwnerDashboard({
               <div>
                 <button
                   type="button"
-                  onClick={() => onNavigate('visitors')}
+                  onClick={() => onNavigate('pos')}
                   className="min-h-[34px] rounded border border-border-subtle bg-canvas px-3 text-xs font-semibold text-abyssal hover:bg-surface-muted"
                 >
                   {t(lang, 'record')}

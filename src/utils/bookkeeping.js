@@ -1,5 +1,34 @@
 import { getLocalDateKey } from './formatters.js'
 
+export function splitTransactionAmounts(tx) {
+  const amt = Number(tx?.totalAmount) || 0
+  if (tx?.category === 'Tiket Harian') {
+    return { tiketHarian: amt, belanja: 0, membership: 0 }
+  }
+  if (tx?.category === 'Membership') {
+    return { tiketHarian: 0, belanja: 0, membership: amt }
+  }
+  if (tx?.category === 'Tiket & Belanja') {
+    const items = Array.isArray(tx.items) ? tx.items : []
+    let ticketGross = 0
+    let productGross = 0
+    for (const item of items) {
+      const lineTotal = (Number(item?.price) || 0) * (Number(item?.qty) || 1)
+      if (item?.itemType === 'ticket') ticketGross += lineTotal
+      else productGross += lineTotal
+    }
+    const grossSum = ticketGross + productGross
+    if (grossSum <= 0) return { tiketHarian: amt, belanja: 0, membership: 0 }
+    const tiketShare = Math.round((amt * ticketGross) / grossSum)
+    return {
+      tiketHarian: tiketShare,
+      belanja: amt - tiketShare,
+      membership: 0,
+    }
+  }
+  return { tiketHarian: 0, belanja: amt, membership: 0 }
+}
+
 function listDateKeysDesc(startKey, endKey) {
   if (!startKey || !endKey || startKey > endKey) return []
   const keys = []
@@ -68,13 +97,13 @@ export function buildDailyBookkeeping({
     day.transactions.push(tx)
     day.transactionCount += 1
     day.incomeFromTx += amt
-    if (tx.category === 'Tiket Harian') day.byCategory.tiketHarian += amt
-    else if (tx.category === 'Membership') {
-      day.byCategory.membership += amt
+    const split = splitTransactionAmounts(tx)
+    day.byCategory.tiketHarian += split.tiketHarian
+    day.byCategory.membership += split.membership
+    day.byCategory.belanja += split.belanja
+    if (tx.category === 'Membership') {
       const firstItem = String(tx.items?.[0]?.name || '').toLowerCase()
       if (firstItem.includes('perpanjang')) day.renewCount += 1
-    } else if (tx.category === 'Belanja') {
-      day.byCategory.belanja += amt
     }
     if (tx.paymentMethod === 'Tunai') day.byMethod.Tunai += amt
     else if (tx.paymentMethod === 'QRIS') day.byMethod.QRIS += amt
