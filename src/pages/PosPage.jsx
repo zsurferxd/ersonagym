@@ -36,6 +36,7 @@ export function PosPage({
   const formId = useId()
   const todayKey = useTodayKey()
 
+  const [activeSubTab, setActiveSubTab] = useState('payment') // 'payment' | 'expense'
   const [selectedCatalogCategory, setSelectedCatalogCategory] = useState('all')
   const [ticketQty, setTicketQty] = useState({})
   const [cart, setCart] = useState([])
@@ -47,13 +48,13 @@ export function PosPage({
 
   const [activeTxProofModal, setActiveTxProofModal] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
-  const [showExpenseForm, setShowExpenseForm] = useState(false)
   const [expenseForm, setExpenseForm] = useState({
     title: '',
     amount: '',
     paymentMethod: 'Tunai',
     notes: '',
   })
+  const [expenseSearch, setExpenseSearch] = useState('')
   const [savingExpense, setSavingExpense] = useState(false)
   const [deletingExpenseId, setDeletingExpenseId] = useState(null)
 
@@ -68,7 +69,6 @@ export function PosPage({
   const [error, setError] = useState('')
 
   useHistoryBack(Boolean(deleteTarget), () => setDeleteTarget(null), 'pos-delete')
-  useHistoryBack(showExpenseForm, () => setShowExpenseForm(false), 'pos-expense')
 
   // Daily visitor ticket pricing for today
   const unitWalkinPrice = settings?.walkinPrice ?? 30000
@@ -277,9 +277,21 @@ export function PosPage({
 
   // Cashier expenses
   const todayExpenses = useMemo(
-    () => cashierExpenses.filter((e) => getLocalDateKey(e.createdAt) === todayKey).slice(0, 5),
+    () => cashierExpenses.filter((e) => getLocalDateKey(e.createdAt) === todayKey),
     [cashierExpenses, todayKey]
   )
+
+  const filteredExpenses = useMemo(() => {
+    const q = expenseSearch.trim().toLowerCase()
+    if (!q) return cashierExpenses
+    return cashierExpenses.filter(
+      (e) =>
+        (e.title || '').toLowerCase().includes(q) ||
+        (e.notes || '').toLowerCase().includes(q) ||
+        (e.recordedByName || '').toLowerCase().includes(q) ||
+        (e.paymentMethod || '').toLowerCase().includes(q)
+    )
+  }, [cashierExpenses, expenseSearch])
 
   const handleSaveExpense = async (e) => {
     e.preventDefault()
@@ -290,7 +302,6 @@ export function PosPage({
     try {
       await cashierExpenseRepo.create(expenseForm)
       setExpenseForm({ title: '', amount: '', paymentMethod: 'Tunai', notes: '' })
-      setShowExpenseForm(false)
       setStatusMessage('Pengeluaran kasir tersimpan.')
       await onRefresh()
     } catch (err) {
@@ -364,8 +375,47 @@ export function PosPage({
         </div>
       ) : null}
 
-      {/* Top Split: Selection (Left) + Unified Cart/Checkout (Right) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+      {/* Sub-tabs: Pembayaran | Pengeluaran Kasir */}
+      <nav className="flex flex-wrap items-center gap-2 rounded-lg border border-border-subtle bg-surface p-2">
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('payment')}
+          className={`min-h-[40px] rounded-md px-4 text-xs sm:text-sm font-semibold ${
+            activeSubTab === 'payment'
+              ? 'bg-brand-primary text-white'
+              : 'bg-canvas text-ink-muted hover:bg-surface-muted hover:text-abyssal'
+          }`}
+        >
+          Pembayaran
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSubTab('expense')}
+          className={`min-h-[40px] rounded-md px-4 text-xs sm:text-sm font-semibold inline-flex items-center gap-2 ${
+            activeSubTab === 'expense'
+              ? 'bg-brand-primary text-white'
+              : 'bg-canvas text-ink-muted hover:bg-surface-muted hover:text-abyssal'
+          }`}
+        >
+          <span>Pengeluaran Kasir</span>
+          {todayExpenses.length > 0 ? (
+            <span
+              className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                activeSubTab === 'expense'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-amber-100 text-amber-900'
+              }`}
+            >
+              {todayExpenses.length}
+            </span>
+          ) : null}
+        </button>
+      </nav>
+
+      {activeSubTab === 'payment' ? (
+        <div className="space-y-6">
+          {/* Top Split: Selection (Left) + Unified Cart/Checkout (Right) */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Left: Daily Visitor Tickets + Product Catalog */}
         <div className="xl:col-span-7 space-y-5">
           {/* Card 1: Tiket Pengunjung Harian */}
@@ -437,23 +487,11 @@ export function PosPage({
 
           {/* Card 2: Produk & Menu Belanja */}
           <section className="rounded-lg border border-border-subtle bg-surface p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle pb-3">
-              <div>
-                <h2 className="text-base font-bold text-abyssal">Produk &amp; Menu Belanja</h2>
-                <p className="text-xs text-ink-muted mt-0.5">
-                  Klik produk untuk menambahkan ke struk. Pengaturan &amp; edit produk ada di tab Stok.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setError('')
-                  setShowExpenseForm(true)
-                }}
-                className="min-h-[34px] rounded-md border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-900 hover:bg-amber-100"
-              >
-                Catat Pengeluaran Kasir
-              </button>
+            <div className="border-b border-border-subtle pb-3">
+              <h2 className="text-base font-bold text-abyssal">Produk &amp; Menu Belanja</h2>
+              <p className="text-xs text-ink-muted mt-0.5">
+                Klik produk untuk menambahkan ke struk. Pengaturan &amp; edit produk ada di tab Stok.
+              </p>
             </div>
 
             {catalogCategories.length > 2 ? (
@@ -769,47 +807,6 @@ export function PosPage({
               </button>
             </form>
           </section>
-
-          {todayExpenses.length > 0 ? (
-            <section className="rounded-lg border border-border-subtle bg-surface p-4 space-y-2.5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-ink-muted">
-                  Pengeluaran Kasir Hari Ini
-                </h3>
-                <span className="font-mono text-xs font-bold text-signal-danger tabular-nums">
-                  -{formatRupiah(todayExpenses.reduce((s, e) => s + Number(e.amount || 0), 0))}
-                </span>
-              </div>
-              <ul className="divide-y divide-border-subtle text-xs">
-                {todayExpenses.map((exp) => (
-                  <li key={exp.id} className="py-2 flex items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-abyssal truncate">{exp.title}</p>
-                      <p className="text-[11px] text-ink-muted">
-                        {exp.paymentMethod} · {exp.recordedByName}
-                        {exp.notes ? ` · ${exp.notes}` : ''}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="font-mono font-bold text-signal-danger tabular-nums">
-                        -{formatRupiah(exp.amount)}
-                      </span>
-                      {canDirectDeleteHistory(profile, exp.createdAt) ? (
-                        <button
-                          type="button"
-                          disabled={deletingExpenseId === exp.id}
-                          onClick={() => handleDeleteExpense(exp)}
-                          className="rounded border border-red-200 px-2 py-0.5 text-[10px] font-semibold text-signal-danger hover:bg-red-50 disabled:opacity-50"
-                        >
-                          Hapus
-                        </button>
-                      ) : null}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
         </div>
       </div>
 
@@ -1038,35 +1035,18 @@ export function PosPage({
           </>
         )}
       </section>
-
-      {/* Modal: Catat Pengeluaran Kasir */}
-      {showExpenseForm ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <button
-            type="button"
-            aria-label="Tutup"
-            onClick={savingExpense ? undefined : () => setShowExpenseForm(false)}
-            className="fixed inset-0 bg-abyssal/50 cursor-default"
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pos-expense-title"
-            className="relative z-10 w-full max-w-md rounded-lg border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
-          >
-            <div className="flex items-center justify-between border-b border-border-subtle pb-3">
-              <h3 id="pos-expense-title" className="text-base font-bold text-abyssal">
-                Catat Pengeluaran Kasir
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowExpenseForm(false)}
-                className="min-h-[34px] min-w-[34px] rounded border border-border-subtle text-sm font-bold text-ink-muted"
-              >
-                ×
-              </button>
+        </div>
+      ) : (
+        /* Sub-tab 2: Pengeluaran Kasir */
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+          <section className="xl:col-span-4 rounded-lg border border-border-subtle bg-surface p-5 space-y-4">
+            <div className="border-b border-border-subtle pb-3">
+              <h2 className="text-base font-bold text-abyssal">Catat Pengeluaran Kasir</h2>
+              <p className="text-xs text-ink-muted mt-0.5">
+                Pengeluaran harian dari laci kasir (galon, es batu, plastik, dll). Otomatis mengurangi kas shift &amp; masuk pembukuan.
+              </p>
             </div>
-            <form onSubmit={handleSaveExpense} className="space-y-3">
+            <form onSubmit={handleSaveExpense} className="space-y-3.5">
               <div>
                 <label className="block text-xs font-semibold text-abyssal mb-1">
                   Keperluan / Keterangan
@@ -1122,29 +1102,105 @@ export function PosPage({
                   type="text"
                   value={expenseForm.notes}
                   onChange={(e) => setExpenseForm((f) => ({ ...f, notes: e.target.value }))}
+                  placeholder="Detail tambahan..."
                   className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
                 />
               </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowExpenseForm(false)}
-                  className="min-h-[40px] rounded-md border border-border-subtle px-4 text-xs font-semibold text-abyssal"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingExpense}
-                  className="min-h-[40px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
-                >
-                  {savingExpense ? 'Menyimpan...' : 'Simpan Pengeluaran'}
-                </button>
-              </div>
+              <button
+                type="submit"
+                disabled={savingExpense}
+                className="w-full min-h-[44px] rounded-md bg-brand-primary px-4 text-sm font-semibold text-white hover:bg-brand-primary-hover disabled:opacity-60"
+              >
+                {savingExpense ? 'Menyimpan...' : 'Simpan Pengeluaran'}
+              </button>
             </form>
-          </div>
+          </section>
+
+          <section className="xl:col-span-8 rounded-lg border border-border-subtle bg-surface overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-subtle px-5 py-4">
+              <div>
+                <h2 className="text-base font-bold text-abyssal">Riwayat Pengeluaran Kasir</h2>
+                <p className="text-xs text-ink-muted mt-0.5">
+                  Hari ini:{' '}
+                  <span className="font-mono font-bold text-signal-danger tabular-nums">
+                    -{formatRupiah(todayExpenses.reduce((s, e) => s + Number(e.amount || 0), 0))}
+                  </span>{' '}
+                  ({todayExpenses.length} catatan)
+                </p>
+              </div>
+              <input
+                type="search"
+                aria-label="Cari pengeluaran kasir"
+                value={expenseSearch}
+                onChange={(e) => setExpenseSearch(e.target.value)}
+                placeholder="Cari keperluan, catatan, atau staf..."
+                className="w-full sm:w-64 min-h-[36px] rounded-md border border-border-subtle bg-canvas px-3 text-xs text-abyssal"
+              />
+            </div>
+
+            {filteredExpenses.length === 0 ? (
+              <p className="p-8 text-center text-sm text-ink-muted">
+                Belum ada catatan pengeluaran kasir.
+              </p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                      <th className="py-3 px-4">Waktu</th>
+                      <th className="py-3 px-4">Keperluan</th>
+                      <th className="py-3 px-4">Metode</th>
+                      <th className="py-3 px-4">Staf</th>
+                      <th className="py-3 px-4 text-right">Nominal</th>
+                      <th className="py-3 px-4 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border-subtle text-xs">
+                    {filteredExpenses.map((exp) => (
+                      <tr key={exp.id} className="hover:bg-canvas/60">
+                        <td className="py-3 px-4 font-mono text-ink-muted tabular-nums whitespace-nowrap">
+                          {formatDateTime(exp.createdAt)}
+                        </td>
+                        <td className="py-3 px-4">
+                          <p className="font-semibold text-abyssal">{exp.title}</p>
+                          {exp.notes ? (
+                            <p className="text-[11px] text-ink-muted mt-0.5">{exp.notes}</p>
+                          ) : null}
+                        </td>
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <span className="rounded bg-canvas px-2 py-0.5 font-semibold text-abyssal border border-border-subtle">
+                            {exp.paymentMethod}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-ink-muted whitespace-nowrap">
+                          {exp.recordedByName || 'Staf Costa Gym'}
+                        </td>
+                        <td className="py-3 px-4 text-right font-mono font-bold text-signal-danger tabular-nums whitespace-nowrap">
+                          -{formatRupiah(exp.amount)}
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          {canDirectDeleteHistory(profile, exp.createdAt) ? (
+                            <button
+                              type="button"
+                              disabled={deletingExpenseId === exp.id}
+                              onClick={() => handleDeleteExpense(exp)}
+                              className="min-h-[30px] rounded border border-red-200 bg-surface px-2.5 text-[11px] font-semibold text-signal-danger hover:bg-red-50 disabled:opacity-50"
+                            >
+                              Hapus
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-ink-muted">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
         </div>
-      ) : null}
+      )}
 
       {activeTxProofModal ? (
         <TransactionProofModal
