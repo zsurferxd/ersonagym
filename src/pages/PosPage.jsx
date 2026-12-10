@@ -1135,15 +1135,14 @@ export function PosPage({
         </div>
       ) : null}
 
-      <TransactionProofModal
-        transaction={activeTxProofModal}
-        lang={lang}
-        onClose={() => setActiveTxProofModal(null)}
-        onSaved={async () => {
-          setActiveTxProofModal(null)
-          await onRefresh()
-        }}
-      />
+      {activeTxProofModal ? (
+        <TransactionProofModal
+          transaction={activeTxProofModal}
+          lang={lang}
+          onClose={() => setActiveTxProofModal(null)}
+          onRefresh={onRefresh}
+        />
+      ) : null}
 
       <DeleteOrRequestModal
         item={deleteTarget}
