@@ -4,3 +4,6 @@
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(self), serial=(self), geolocation=(), microphone=(), payment=()
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://media-costa.ersona.site; font-src 'self' data:; connect-src 'self' https://qpvfgseqxhvkeqkdtmxv.supabase.co wss://qpvfgseqxhvkeqkdtmxv.supabase.co https://veqlugnoougoqjrokidy.supabase.co wss://veqlugnoougoqjrokidy.supabase.co https://media-costa.ersona.site; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+
+/version.json
+  Cache-Control: no-store, no-cache, must-revalidate

@@ -1043,7 +1043,7 @@ export function PosPage({
             <div className="border-b border-border-subtle pb-3">
               <h2 className="text-base font-bold text-abyssal">Catat Pengeluaran Kasir</h2>
               <p className="text-xs text-ink-muted mt-0.5">
-                Pengeluaran harian dari laci kasir (galon, es batu, plastik, dll). Otomatis mengurangi kas shift &amp; masuk pembukuan.
+                Catat di sini jika uang tunai di laci kasir terpakai (misal beli galon, es batu, plastik). Otomatis mengurangi kas shift &amp; masuk pembukuan.
               </p>
             </div>
             <form onSubmit={handleSaveExpense} className="space-y-3.5">
@@ -1060,39 +1060,25 @@ export function PosPage({
                   className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
                 />
               </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-abyssal mb-1">
-                    Nominal (Rp)
-                  </label>
-                  <input
-                    type="number"
-                    required
-                    min={1}
-                    value={expenseForm.amount}
-                    onChange={(e) =>
-                      setExpenseForm((f) => ({
-                        ...f,
-                        amount: e.target.value.replace(/[^\d]/g, ''),
-                      }))
-                    }
-                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-abyssal mb-1">Metode</label>
-                  <select
-                    value={expenseForm.paymentMethod}
-                    onChange={(e) =>
-                      setExpenseForm((f) => ({ ...f, paymentMethod: e.target.value }))
-                    }
-                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
-                  >
-                    <option value="Tunai">Tunai</option>
-                    <option value="QRIS">QRIS</option>
-                    <option value="Transfer">Transfer</option>
-                  </select>
-                </div>
+              <div>
+                <label className="block text-xs font-semibold text-abyssal mb-1">
+                  Nominal Tunai (Rp)
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={1}
+                  value={expenseForm.amount}
+                  onChange={(e) =>
+                    setExpenseForm((f) => ({
+                      ...f,
+                      amount: e.target.value.replace(/[^\d]/g, ''),
+                      paymentMethod: 'Tunai',
+                    }))
+                  }
+                  placeholder="0"
+                  className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
+                />
               </div>
               <div>
                 <label className="block text-xs font-semibold text-abyssal mb-1">
@@ -1149,7 +1135,6 @@ export function PosPage({
                     <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                       <th className="py-3 px-4">Waktu</th>
                       <th className="py-3 px-4">Keperluan</th>
-                      <th className="py-3 px-4">Metode</th>
                       <th className="py-3 px-4">Staf</th>
                       <th className="py-3 px-4 text-right">Nominal</th>
                       <th className="py-3 px-4 text-right">Aksi</th>
@@ -1166,11 +1151,6 @@ export function PosPage({
                           {exp.notes ? (
                             <p className="text-[11px] text-ink-muted mt-0.5">{exp.notes}</p>
                           ) : null}
-                        </td>
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          <span className="rounded bg-canvas px-2 py-0.5 font-semibold text-abyssal border border-border-subtle">
-                            {exp.paymentMethod}
-                          </span>
                         </td>
                         <td className="py-3 px-4 text-ink-muted whitespace-nowrap">
                           {exp.recordedByName || 'Staf Costa Gym'}

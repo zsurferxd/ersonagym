@@ -1,6 +1,7 @@
 import { hasStaffPermission } from '../repositories/authRepo'
 import { formatDateTime } from '../utils/formatters'
 import { t } from '../utils/i18n'
+import { useAppUpdateChecker } from '../utils/useAppUpdateChecker'
 
 function NavIcon({ tab }) {
   const cls = 'h-4 w-4 shrink-0'
@@ -82,6 +83,7 @@ export function AppShell({
 }) {
   const canDashboard = hasStaffPermission(profile, 'dashboard')
   const isOwner = profile?.role === 'owner'
+  const updateAvailable = useAppUpdateChecker()
   const navItems = [
     ...(canDashboard ? [{ id: 'dashboard', label: t(lang, 'navDashboard'), shortLabel: 'Dasbor' }] : []),
     { id: 'pos', label: t(lang, 'navPos'), shortLabel: 'Bayar' },
@@ -239,6 +241,32 @@ export function AppShell({
             </p>
           ) : null}
         </div>
+
+        {/* New Deployment Available Banner */}
+        {updateAvailable ? (
+          <div className="px-4 sm:px-6 lg:px-8 pt-4">
+            <div
+              role="status"
+              className="rounded-lg border border-brand-border bg-brand-tint px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-abyssal">
+                  Pembaruan aplikasi tersedia
+                </p>
+                <p className="text-xs text-ink-muted">
+                  Versi terbaru Costa Gym sudah aktif. Klik Refresh setelah selesai melayani pelanggan.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="min-h-[38px] shrink-0 rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover transition-colors"
+              >
+                Refresh Sekarang
+              </button>
+            </div>
+          </div>
+        ) : null}
 
         {/* Live QR Check-In Toast Banner */}
         {scanBanner ? (
