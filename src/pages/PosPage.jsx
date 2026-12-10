@@ -79,11 +79,17 @@ export function PosPage({
   const ticketCategories = pricing.categories
 
   const getTicketQty = (catId) => Math.max(0, Math.round(Number(ticketQty[catId]) || 0))
+  const setTicketQtyDirect = (catId, raw) => {
+    setError('')
+    const digits = String(raw || '').replace(/[^\d]/g, '')
+    const next = digits === '' ? 0 : Math.max(0, parseInt(digits, 10) || 0)
+    setTicketQty((prev) => ({ ...prev, [catId]: next }))
+  }
   const updateTicketQty = (catId, delta) => {
     setError('')
     setTicketQty((prev) => {
       const cur = Math.max(0, Math.round(Number(prev[catId]) || 0))
-      const next = Math.max(0, Math.min(50, cur + delta))
+      const next = Math.max(0, cur + delta)
       return { ...prev, [catId]: next }
     })
   }
@@ -405,15 +411,20 @@ export function PosPage({
                       >
                         −
                       </button>
-                      <span className="flex w-9 h-9 items-center justify-center border-x border-border-subtle font-mono text-sm font-bold text-abyssal tabular-nums">
-                        {count}
-                      </span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        aria-label={`Jumlah ${cat.name}`}
+                        value={String(count)}
+                        onChange={(e) => setTicketQtyDirect(cat.id, e.target.value)}
+                        onFocus={(e) => e.target.select()}
+                        className="w-12 h-9 border-x border-border-subtle bg-transparent text-center font-mono text-sm font-bold text-abyssal tabular-nums outline-none"
+                      />
                       <button
                         type="button"
                         aria-label={`Tambah ${cat.name}`}
                         onClick={() => updateTicketQty(cat.id, 1)}
-                        disabled={count >= 50}
-                        className="flex w-9 h-9 items-center justify-center text-lg font-bold text-abyssal hover:bg-brand-tint disabled:cursor-not-allowed disabled:opacity-40"
+                        className="flex w-9 h-9 items-center justify-center text-lg font-bold text-abyssal hover:bg-brand-tint"
                       >
                         +
                       </button>
