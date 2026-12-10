@@ -101,10 +101,6 @@ export function InventoryPage({
   }, [preset, customStart, customEnd, todayKey])
 
   const activeItems = useMemo(() => items.filter((i) => i.isActive), [items])
-  const lowStockCount = useMemo(
-    () => activeItems.filter((i) => i.stock <= i.minStock).length,
-    [activeItems]
-  )
   const movementsInRange = useMemo(
     () => inventoryRepo.getMovementsInRange(movements, startKey, endKey),
     [movements, startKey, endKey]
@@ -291,14 +287,8 @@ export function InventoryPage({
     resetMessages()
     setBusyMenuId(menuItem.id)
     try {
-      const linkedStock = stockByPosItemId.get(menuItem.id)
-      if (linkedStock) {
-        await inventoryRepo.setForSale(linkedStock.id, false)
-        setStatusMessage(`"${menuItem.name}" tidak lagi dijual (tetap ada di daftar stok).`)
-      } else {
-        await posRepo.deactivateCatalogItem(menuItem.id)
-        setStatusMessage(`Menu "${menuItem.name}" dinonaktifkan.`)
-      }
+      await posRepo.deactivateCatalogItem(menuItem.id)
+      setStatusMessage(`Menu "${menuItem.name}" dinonaktifkan.`)
       await onRefresh()
     } catch (err) {
       setError(err.message || 'Gagal menonaktifkan produk.')
@@ -401,7 +391,7 @@ export function InventoryPage({
           </button>
         ))}
         <span className="ml-auto font-mono text-[11px] text-ink-muted tabular-nums">
-          {activeItems.length} barang · {lowStockCount} perlu restock
+          {activeItems.length} barang aktif
         </span>
       </nav>
 
@@ -427,7 +417,7 @@ export function InventoryPage({
             {showAdd ? (
               <form
                 onSubmit={handleAdd}
-                className="rounded-md border border-border-subtle bg-canvas p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3"
+                className="rounded-md border border-border-subtle bg-canvas p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"
               >
                 <div className="lg:col-span-2">
                   <label htmlFor={`${formId}-name`} className="block text-xs font-semibold text-abyssal mb-1">
@@ -470,20 +460,6 @@ export function InventoryPage({
                   />
                 </div>
                 <div>
-                  <label htmlFor={`${formId}-min`} className="block text-xs font-semibold text-abyssal mb-1">
-                    Stok Minimum
-                  </label>
-                  <input
-                    id={`${formId}-min`}
-                    type="number"
-                    min={0}
-                    step="any"
-                    value={addForm.minStock}
-                    onChange={(e) => setAddForm((p) => ({ ...p, minStock: e.target.value }))}
-                    className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-3 font-mono text-sm text-abyssal"
-                  />
-                </div>
-                <div>
                   <label htmlFor={`${formId}-sell`} className="block text-xs font-semibold text-abyssal mb-1">
                     Harga Jual (Rp)
                   </label>
@@ -496,7 +472,7 @@ export function InventoryPage({
                     className="w-full min-h-[38px] rounded border border-border-subtle bg-white px-3 font-mono text-sm text-abyssal"
                   />
                 </div>
-                <div className="sm:col-span-2 lg:col-span-6 flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div className="sm:col-span-2 lg:col-span-5 flex flex-wrap items-center justify-between gap-3 pt-1">
                   <label className="inline-flex items-center gap-2 text-xs font-semibold text-abyssal cursor-pointer">
                     <input
                       type="checkbox"
@@ -528,7 +504,6 @@ export function InventoryPage({
                     <tr className="border-b border-border-subtle bg-canvas text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                       <th className="py-3 px-4">Barang</th>
                       <th className="py-3 px-4 text-right">Stok</th>
-                      <th className="py-3 px-4 text-right">Min.</th>
                       <th className="py-3 px-4 text-right">Harga Jual</th>
                       <th className="py-3 px-4">Dijual</th>
                       <th className="py-3 px-4">Status</th>
@@ -536,51 +511,41 @@ export function InventoryPage({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border-subtle text-xs">
-                    {items.map((item) => {
-                      const low = item.stock <= item.minStock
-                      return (
+                    {items.map((item) => (
                         <tr key={item.id} className={item.isActive ? 'hover:bg-canvas/60' : 'opacity-60'}>
                           <td className="py-3 px-4">
                             <p className="font-semibold text-abyssal">{item.name}</p>
                             <p className="text-[11px] text-ink-muted">{item.unit}</p>
                           </td>
-                          <td className="py-3 px-4 text-right font-mono font-bold tabular-nums">
-                            <span className={low ? 'text-signal-danger' : 'text-abyssal'}>
-                              {formatQty(item.stock)}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4 text-right font-mono text-ink-muted tabular-nums">
-                            {formatQty(item.minStock)}
+                          <td className="py-3 px-4 text-right font-mono font-bold text-abyssal tabular-nums">
+                            {formatQty(item.stock)}
                           </td>
                           <td className="py-3 px-4 text-right font-mono text-abyssal tabular-nums">
                             {formatRupiah(item.sellPrice)}
                           </td>
                           <td className="py-3 px-4 whitespace-nowrap">
-                            <button
-                              type="button"
-                              disabled={busyItemId === item.id || !item.isActive}
-                              onClick={() => handleToggleForSale(item)}
-                              title="Klik untuk ubah status dijual di tab Pembayaran"
-                              className={`min-h-[28px] rounded-full px-2.5 text-[11px] font-bold border transition-colors disabled:opacity-50 ${
-                                item.isForSale
-                                  ? 'border-brand-border bg-brand-tint text-brand-primary-hover hover:bg-brand-tint/80'
-                                  : 'border-border-subtle bg-canvas text-ink-muted hover:text-abyssal'
-                              }`}
-                            >
-                              {item.isForSale ? 'Dijual' : 'Tidak Dijual'}
-                            </button>
+                            <label className="inline-flex items-center gap-2 text-xs font-semibold text-abyssal cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(item.isForSale)}
+                                disabled={busyItemId === item.id || !item.isActive}
+                                onChange={() => handleToggleForSale(item)}
+                                className="h-4 w-4 rounded border-border-subtle accent-brand-primary disabled:opacity-50"
+                              />
+                              <span className={item.isForSale ? 'text-abyssal' : 'text-ink-muted'}>
+                                {item.isForSale ? 'Dijual' : 'Tidak'}
+                              </span>
+                            </label>
                           </td>
                           <td className="py-3 px-4">
                             <span
                               className={`rounded px-2 py-0.5 text-[10px] font-bold ${
                                 !item.isActive
                                   ? 'bg-canvas text-ink-muted'
-                                  : low
-                                    ? 'bg-red-100 text-[#B91C1C]'
-                                    : 'bg-[#F0FDF4] text-[#15803D]'
+                                  : 'bg-[#F0FDF4] text-[#15803D]'
                               }`}
                             >
-                              {!item.isActive ? 'Nonaktif' : low ? 'Restock' : 'Aman'}
+                              {!item.isActive ? 'Nonaktif' : 'Aktif'}
                             </span>
                           </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap">
@@ -660,8 +625,7 @@ export function InventoryPage({
                             </div>
                           </td>
                         </tr>
-                      )
-                    })}
+                    ))}
                   </tbody>
                 </table>
               </div>
@@ -736,30 +700,34 @@ export function InventoryPage({
                             {formatRupiah(menu.price)}
                           </td>
                           <td className="py-3 px-4 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setEditingMenuItem({
-                                    id: menu.id,
-                                    name: menu.name,
-                                    category: menu.category || 'Minuman',
-                                    price: String(menu.price),
-                                  })
-                                }
-                                className="min-h-[30px] rounded border border-border-subtle bg-surface px-2.5 text-[11px] font-semibold text-abyssal hover:bg-surface-muted"
-                              >
-                                Edit
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busyMenuId === menu.id}
-                                onClick={() => handleRemoveFromSale(menu)}
-                                className="min-h-[30px] rounded border border-red-200 bg-surface px-2.5 text-[11px] font-semibold text-signal-danger hover:bg-red-50 disabled:opacity-50"
-                              >
-                                {linkedStock ? 'Hentikan Jual' : 'Nonaktifkan'}
-                              </button>
-                            </div>
+                            {!linkedStock ? (
+                              <div className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditingMenuItem({
+                                      id: menu.id,
+                                      name: menu.name,
+                                      category: menu.category || 'Minuman',
+                                      price: String(menu.price),
+                                    })
+                                  }
+                                  className="min-h-[30px] rounded border border-border-subtle bg-surface px-2.5 text-[11px] font-semibold text-abyssal hover:bg-surface-muted"
+                                >
+                                  Edit
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busyMenuId === menu.id}
+                                  onClick={() => handleRemoveFromSale(menu)}
+                                  className="min-h-[30px] rounded border border-red-200 bg-surface px-2.5 text-[11px] font-semibold text-signal-danger hover:bg-red-50 disabled:opacity-50"
+                                >
+                                  Nonaktifkan
+                                </button>
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-ink-muted">—</span>
+                            )}
                           </td>
                         </tr>
                       )
@@ -1138,7 +1106,7 @@ export function InventoryPage({
                   className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
                 />
               </div>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-abyssal mb-1">Satuan</label>
                   <input
@@ -1148,19 +1116,6 @@ export function InventoryPage({
                       setEditingStockItem((p) => ({ ...p, unit: e.target.value }))
                     }
                     className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 text-sm text-abyssal"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-abyssal mb-1">Stok Min.</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step="any"
-                    value={editingStockItem.minStock}
-                    onChange={(e) =>
-                      setEditingStockItem((p) => ({ ...p, minStock: e.target.value }))
-                    }
-                    className="w-full min-h-[40px] rounded-md border border-border-subtle bg-surface px-3 font-mono text-sm text-abyssal"
                   />
                 </div>
                 <div>
