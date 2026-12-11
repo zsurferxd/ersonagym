@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { hasStaffPermission } from '../repositories/authRepo'
 import { formatDateTime } from '../utils/formatters'
 import { t } from '../utils/i18n'
@@ -84,6 +85,7 @@ export function AppShell({
   const canDashboard = hasStaffPermission(profile, 'dashboard')
   const isOwner = profile?.role === 'owner'
   const updateAvailable = useAppUpdateChecker()
+  const [updateDismissed, setUpdateDismissed] = useState(false)
   const navItems = [
     ...(canDashboard ? [{ id: 'dashboard', label: t(lang, 'navDashboard'), shortLabel: 'Dasbor' }] : []),
     { id: 'pos', label: t(lang, 'navPos'), shortLabel: 'Bayar' },
@@ -242,28 +244,39 @@ export function AppShell({
           ) : null}
         </div>
 
-        {/* New Deployment Available Banner */}
-        {updateAvailable ? (
-          <div className="px-4 sm:px-6 lg:px-8 pt-4">
+        {/* New Deployment Available Pop-Up */}
+        {updateAvailable && !updateDismissed ? (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-abyssal/45 p-4">
             <div
-              role="status"
-              className="rounded-lg border border-brand-border bg-brand-tint px-4 py-3 shadow-sm flex flex-wrap items-center justify-between gap-3"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="app-update-title"
+              className="w-full max-w-sm rounded-xl border border-border-subtle bg-surface p-5 shadow-xl space-y-4"
             >
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-abyssal">
+              <div className="space-y-1.5">
+                <h2 id="app-update-title" className="text-base font-bold text-abyssal">
                   Pembaruan aplikasi tersedia
-                </p>
-                <p className="text-xs text-ink-muted">
+                </h2>
+                <p className="text-xs leading-relaxed text-ink-muted">
                   Versi terbaru Costa Gym sudah aktif. Klik Refresh setelah selesai melayani pelanggan.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => window.location.reload()}
-                className="min-h-[38px] shrink-0 rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover transition-colors"
-              >
-                Refresh Sekarang
-              </button>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setUpdateDismissed(true)}
+                  className="min-h-[38px] rounded-md border border-border-subtle bg-canvas px-3.5 text-xs font-semibold text-abyssal hover:bg-surface-muted transition-colors"
+                >
+                  Nanti
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.location.reload()}
+                  className="min-h-[38px] rounded-md bg-brand-primary px-4 text-xs font-semibold text-white hover:bg-brand-primary-hover transition-colors"
+                >
+                  Refresh Sekarang
+                </button>
+              </div>
             </div>
           </div>
         ) : null}
