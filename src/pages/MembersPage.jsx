@@ -245,6 +245,7 @@ export function MembersPage({
       if (statusFilter === 'expiring' && m.status !== 'hampir_habis') return false
       if (statusFilter === 'expired' && m.status !== 'expired') return false
       if (statusFilter === 'belum_aktif' && m.status !== 'belum_aktif') return false
+      if (statusFilter === 'free' && !m.isFree) return false
       if (!q) return true
       return (
         m.name.toLowerCase().includes(q) ||
@@ -1356,7 +1357,9 @@ export function MembersPage({
                         ? 'Member hampir habis'
                         : statusFilter === 'expired'
                           ? 'Member expired'
-                          : 'Total member'}
+                          : statusFilter === 'free'
+                            ? 'Member free'
+                            : 'Total member'}
                 </span>
               </p>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -1365,6 +1368,7 @@ export function MembersPage({
                   { id: 'belum_aktif', label: 'Belum Aktif' },
                   { id: 'expiring', label: t(lang, 'expiringSoon') },
                   { id: 'expired', label: t(lang, 'expired') },
+                  { id: 'free', label: 'Free' },
                   { id: 'all', label: t(lang, 'all') },
                 ].map((tab) => (
                   <button
